@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add optional server-side `sqlState` and `constraint` fields on `DbError` / `DbErrorDetails`,
+  export `DbErrorPhase`, `DbErrorBoundaryContext`, and `DbDriverErrorMapper` from
+  `@netscript/database/contracts`, and support `mapError?: DbDriverErrorMapper` on
+  `createPostgresCommandClient` to distinguish `acquire`, `transaction`, `begin`, `query`, and
+  `commit` deadlines and driver failures.
+
 - Add `db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, non-retryable) and `db.query.failed`
   (HTTP 500 `INTERNAL_SERVER_ERROR`, non-retryable) to `DbErrorCode` so invalid data inputs,
   schema faults, raised SQL exceptions, and unclassified query failures no longer collapse into

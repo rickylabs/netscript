@@ -1,10 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertRejects,
-  assertStrictEquals,
-  assertThrows,
-} from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
 import {
   createPostgresCommandClient,
   createPostgresCommandOutboxRelayStore,

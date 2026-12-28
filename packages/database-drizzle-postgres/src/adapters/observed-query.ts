@@ -1,10 +1,7 @@
 import type { DbDriverErrorMapper } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import {
-  markPostgresDriverError,
-  resolvePostgresBoundary,
-} from '../domain/error-boundary.ts';
+import { markPostgresDriverError, resolvePostgresBoundary } from '../domain/error-boundary.ts';
 import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */

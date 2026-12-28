@@ -4,10 +4,7 @@ import { currentDbExecutionContext, type DbTransactionScope } from '@netscript/d
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import {
-  resolvePostgresCallbackError,
-  resolvePostgresError,
-} from '../domain/error-boundary.ts';
+import { resolvePostgresCallbackError, resolvePostgresError } from '../domain/error-boundary.ts';
 import { quoteIdent, requireNonEmptyToken } from '../domain/identifiers.ts';
 import { TENANT_SETTING_KEY } from '../domain/principals.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';

@@ -6,31 +6,17 @@
  * (d) 57014 statement timeout vs 57014 administrative cancellation (pg_cancel_backend)
  * (e) simulated lost COMMIT acknowledgement via local TCP proxy vs pre-COMMIT dropped connection
  */
-import {
-  assert,
-  assertEquals,
-  assertFalse,
-  assertRejects,
-  assertStrictEquals,
-} from '@std/assert';
+import { assert, assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
 import {
   type DbDriverErrorMapper,
   DbError,
   type DbErrorBoundaryContext,
 } from '@netscript/database/contracts';
-import {
-  type DbQueryRecord,
-  instrument,
-} from '@netscript/database-drizzle/telemetry';
+import { type DbQueryRecord, instrument } from '@netscript/database-drizzle/telemetry';
 import { sql } from 'drizzle-orm';
 import { integer, pgSchema, text } from 'drizzle-orm/pg-core';
 import { createPool } from 'drizzle-orm/postgres';
-import {
-  defineAppDatabase,
-  defineDbSpace,
-  postgres,
-  unwrapDrizzle,
-} from '../mod.ts';
+import { defineAppDatabase, defineDbSpace, postgres, unwrapDrizzle } from '../mod.ts';
 import { createTestDatabase } from '../src/testing/mod.ts';
 
 const adminUrl = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ||
@@ -283,7 +269,9 @@ Deno.test({
       () =>
         defaultDb.transaction(async (tx) => {
           const d = unwrapDrizzle(defaultDb, space, tx);
-          await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (30, 'deferred_p0001')`);
+          await d.execute(
+            sql`INSERT INTO orders.orders (id, status) VALUES (30, 'deferred_p0001')`,
+          );
         }),
       DbError,
     );
@@ -296,7 +284,9 @@ Deno.test({
       () =>
         defaultDb.transaction(async (tx) => {
           const d = unwrapDrizzle(defaultDb, space, tx);
-          await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (31, 'deferred_23000')`);
+          await d.execute(
+            sql`INSERT INTO orders.orders (id, status) VALUES (31, 'deferred_23000')`,
+          );
         }),
       DbError,
     );
@@ -370,7 +360,9 @@ Deno.test({
       if (ctx.phase === 'query' && ctx.sqlState === 'P0001' && /Cancellation/i.test(msg)) {
         return new CancellationImmutableError('cannot mutate cancelled order');
       }
-      if (ctx.phase === 'commit' && ctx.sqlState === 'P0001' && /Deferred cancellation/i.test(msg)) {
+      if (
+        ctx.phase === 'commit' && ctx.sqlState === 'P0001' && /Deferred cancellation/i.test(msg)
+      ) {
         return new DeferredCancellationError('deferred cancellation rejected');
       }
       if (ctx.sqlState === '57014') {
@@ -399,7 +391,9 @@ Deno.test({
       () =>
         hookedDb.transaction(async (tx) => {
           const d = unwrapDrizzle(hookedDb, space, tx);
-          await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (41, 'deferred_p0001')`);
+          await d.execute(
+            sql`INSERT INTO orders.orders (id, status) VALUES (41, 'deferred_p0001')`,
+          );
         }),
       DeferredCancellationError,
     );
@@ -574,7 +568,9 @@ Deno.test({
         () =>
           proxyDb.transaction(async (tx) => {
             const d = unwrapDrizzle(proxyDb, space, tx);
-            await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (200, 'uncommitted')`);
+            await d.execute(
+              sql`INSERT INTO orders.orders (id, status) VALUES (200, 'uncommitted')`,
+            );
             // Sever the proxied sockets BEFORE returning to COMMIT and allow TCP FIN to arrive.
             for (const sock of activeSockets) {
               try {

@@ -34,7 +34,7 @@ const webMax = limits.limitFor('web', 0); // 8
 | Subpath | Purpose |
 | --- | --- |
 | `.` | Narrow ports (`DbHealthPort`, `DbConnectionPort`, `TransactionPort`), `DbError` / `requireRow`, `allocateConnections`, `withTransaction`, and URI helpers |
-| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbRpcCode`, and `requireRow` |
+| `./contracts` | Browser-safe `DbError` (with optional server-side `sqlState` and `constraint`), `DbErrorCode`, `DbErrorPhase`, `DbErrorBoundaryContext`, `DbDriverErrorMapper`, `DbRpcCode`, and `requireRow` |
 | `./ports` | Database kernel ports (`DbHealthPort`, `DbCapabilities`, `TransactionPort`, `MigrationPort`, `SeedPort`, `DbOperations`, `TransactionOptions`) |
 | `./ports/operations` | Narrow `DbOperations` contract for service-layer data access |
 | `./runtime` | Request-scoped database execution context helpers |
@@ -75,6 +75,10 @@ const notify = createPostgresOutboxNotifier(client.root, 'command_outbox');
 await notify.close();
 await client.close();
 ```
+
+Pass an optional synchronous `mapError?: DbDriverErrorMapper` to `createPostgresCommandClient` to
+distinguish `acquire` pool-wait timeouts, `transaction` deadlines, `begin` errors, `query`
+statement timeouts (`57014`), and `commit` failures by `context.phase`.
 
 ## Aspire Connection Strings
 

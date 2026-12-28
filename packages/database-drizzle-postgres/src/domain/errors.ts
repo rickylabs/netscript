@@ -213,7 +213,9 @@ function classifyFromChain(
 ): DbError | undefined {
   // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine from the same entry), never by message text.
   if (diag.sqlState !== undefined) {
-    if (diag.sqlState === '42501' && context.rlsContext && hasRlsPolicyEvidence(diag.sqlStateEntry)) {
+    if (
+      diag.sqlState === '42501' && context.rlsContext && hasRlsPolicyEvidence(diag.sqlStateEntry)
+    ) {
       return new DbError('db.rls.denied', details);
     }
     const mapped = classifySqlstate(diag.sqlState, { routine: diag.sqlStateRoutine })!;

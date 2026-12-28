@@ -19,12 +19,7 @@ import {
 } from '@netscript/database-drizzle/telemetry';
 import { eq, sql } from 'drizzle-orm';
 import { integer, pgSchema, text } from 'drizzle-orm/pg-core';
-import {
-  defineDbSpace,
-  mapPostgresError,
-  postgres,
-  unwrapDrizzle,
-} from '../mod.ts';
+import { defineDbSpace, mapPostgresError, postgres, unwrapDrizzle } from '../mod.ts';
 import {
   compilePreparedQuery,
   createGuardedDrizzleDatabase,
@@ -162,7 +157,14 @@ Deno.test('telemetry raw-driver classification matches mapPostgresError for ever
     '42P01',
     '42601',
     'XX000',
-    '99999',
+    '0A000',
+    '22009',
+    '22012',
+    '22030',
+    '25P04',
+    '25006',
+    '26000',
+    '58P01',
   ];
   await c.run('orders.read', { rlsActive: false, txDepth: 0 }, () => {
     for (const code of states) {
@@ -237,7 +239,10 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
         if (commitError !== undefined) return Promise.reject(commitError);
         return Promise.resolve({ rows: [], rowCount: 0, command: 'COMMIT' });
       }
-      if (sqlText.startsWith('SAVEPOINT') || sqlText.startsWith('ROLLBACK TO SAVEPOINT') || sqlText.startsWith('RELEASE SAVEPOINT')) {
+      if (
+        sqlText.startsWith('SAVEPOINT') || sqlText.startsWith('ROLLBACK TO SAVEPOINT') ||
+        sqlText.startsWith('RELEASE SAVEPOINT')
+      ) {
         return Promise.resolve({ rows: [], rowCount: 0, command: sqlText });
       }
       if (queryError !== undefined) return Promise.reject(queryError);
@@ -247,8 +252,14 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
         command: 'SELECT',
       });
     },
-    bulkInsert: () => (queryError !== undefined ? Promise.reject(queryError) : Promise.resolve({ rows: [], rowCount: 0 })),
-    bulkUpdate: () => (queryError !== undefined ? Promise.reject(queryError) : Promise.resolve({ rows: [], rowCount: 0 })),
+    bulkInsert:
+      () => (queryError !== undefined
+        ? Promise.reject(queryError)
+        : Promise.resolve({ rows: [], rowCount: 0 })),
+    bulkUpdate:
+      () => (queryError !== undefined
+        ? Promise.reject(queryError)
+        : Promise.resolve({ rows: [], rowCount: 0 })),
   };
 
   const fakeClient: PostgresClientPort = {
@@ -516,7 +527,9 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
   );
   assertEquals(hookCalls.length, 1);
 
-  const pipeRes = await db.spaces.orders.pipeline((d) => d.pipeline([preparedById.bind({ id: 1 })]));
+  const pipeRes = await db.spaces.orders.pipeline((d) =>
+    d.pipeline([preparedById.bind({ id: 1 })])
+  );
   assertEquals(pipeRes[0]?.status, 'rejected');
   assert(pipeRes[0]?.status === 'rejected' && pipeRes[0].reason instanceof AdminCancelDomainError);
 
@@ -545,7 +558,10 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
     constraint: 'orders_deferred_chk',
   });
   hookCalls.length = 0;
-  await assertRejects(() => db.transaction(() => Promise.resolve('ok')), CancellationImmutableError);
+  await assertRejects(
+    () => db.transaction(() => Promise.resolve('ok')),
+    CancellationImmutableError,
+  );
   assertEquals(hookCalls, [{ phase: 'commit', sqlState: 'P0001', defaultCode: 'db.query.failed' }]);
   clientClosed = false;
 
@@ -591,7 +607,10 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
   );
   assertEquals(closedBeforeCommit.code, 'db.connection.unavailable');
   assertEquals(closedBeforeCommit.retryable, true);
-  assertFalse(executedSql.includes('COMMIT'), 'COMMIT must not be sent on an already-closed socket');
+  assertFalse(
+    executedSql.includes('COMMIT'),
+    'COMMIT must not be sent on an already-closed socket',
+  );
   assertEquals(hookCalls, [{
     phase: 'commit',
     sqlState: undefined,

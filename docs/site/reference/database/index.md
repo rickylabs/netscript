@@ -38,14 +38,20 @@ see the [Drizzle integration](../database-drizzle/index.md) and the dialect adap
 Import `DbError` and `requireRow` from `@netscript/database/contracts` in the browser or on the
 server. The module loads no drivers. `requireRow(rows)` returns the first row. An empty array
 raises a `DbError` with code `db.query.not_found`, HTTP status 404 and RPC code `NOT_FOUND`.
-Use `nextAction` for guidance. If the commit outcome is unknown, check whether the change
-committed before retrying.
+When reported by the database server, `DbError` also carries optional validated `sqlState` (five
+characters matching `[0-9A-Z]`) and `constraint` (a bounded schema identifier) for server-side
+branching. Table names, column names, `detail`, `hint`, and raw driver messages are excluded, and
+wire error handlers omit `sqlState` and `constraint` from client responses. Use `nextAction` for
+guidance. If the commit outcome is unknown, check whether the change committed before retrying.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `DbError` | class | `class DbError extends Error` | Structured database error carrying code, HTTP status, RPC code, and next action. |
+| `DbError` | class | `class DbError extends Error` | Structured database error carrying code, HTTP status, RPC code, optional server-side `sqlState` and `constraint`, and next action. |
 | `DbErrorCode` | type alias | `type DbErrorCode` | Closed vocabulary of framework database error codes. |
-| `DbErrorDetails` | interface | `interface DbErrorDetails` | Optional structured diagnostics attached to a `DbError`. |
+| `DbErrorDetails` | interface | `interface DbErrorDetails` | Optional structured diagnostics attached to a `DbError`, including `sqlState` and `constraint`. |
+| `DbErrorPhase` | type alias | `type DbErrorPhase` | Driver-boundary phase (`'acquire' \| 'begin' \| 'query' \| 'transaction' \| 'commit' \| 'rollback'`). |
+| `DbErrorBoundaryContext` | interface | `interface DbErrorBoundaryContext` | Frozen phase, target, space, `sqlState`, `constraint`, and `defaultError` passed to a `DbDriverErrorMapper`. |
+| `DbDriverErrorMapper` | type alias | `type DbDriverErrorMapper` | Synchronous opt-in hook `(raw: unknown, context: DbErrorBoundaryContext) => Error \| undefined` run at the driver boundary before raw driver details are discarded. |
 | `DbRpcCode` | type alias | `type DbRpcCode` | Closed RPC status code mapping for `DbError`. |
 | `requireRow` | function | `function requireRow<T>(rows: readonly T[]): T` | Return the first row or throw `DbError('db.query.not_found')`. |
 
@@ -224,7 +230,7 @@ and [outbox relay](/services-sdk/command-relay/#compose-one-relay-in-your-existi
 | --- | --- | --- | --- |
 | `createPostgresCommandClient` | function | `function createPostgresCommandClient(options): PostgresCommandClientHandle` | Construct a lazy `postgres` command client with callback-bound transactions and explicit close. |
 | `PostgresCommandClientHandle` | interface | `interface PostgresCommandClientHandle` | Lifecycle handle exposing `transactions`, `root`, `close()`, and `[Symbol.asyncDispose]()`. |
-| `PostgresCommandClientOptions` | interface | `interface PostgresCommandClientOptions` | Connection string, pool sizing, `searchPath`, and timeout options. |
+| `PostgresCommandClientOptions` | interface | `interface PostgresCommandClientOptions` | Connection string, pool sizing, `searchPath`, timeout, and optional `mapError` options. |
 | `createPostgresCommandStore` | function | `function createPostgresCommandStore(transactions, options): CommandStorePort` | Create a PostgreSQL command store bound to a `TransactionClientPort`. |
 | `PostgresCommandStoreOptions` | interface | `interface PostgresCommandStoreOptions` | Finite `transactionTimeoutMs` and optional lock/claim controls. |
 | `PostgresCommandClient` | interface | `interface PostgresCommandClient` | Raw SQL execution surface passed inside a command transaction callback. |
@@ -236,7 +242,11 @@ timeout; busy causes rollback with no later side query. A locally claimed receip
 before commit. Serialization/deadlock failures are retryable without callback retries. Cooperative
 cancellation checks framework boundaries, and `createPostgresCommandClient` enforces both `maxWait`
 admission timeouts and finite transaction `timeout` deadlines (`statement_timeout`,
-`idle_in_transaction_session_timeout`, and callback deadline). Raw diagnostics stay in the trusted
+`idle_in_transaction_session_timeout`, and callback deadline). Supply an optional synchronous
+`mapError?: DbDriverErrorMapper` on `createPostgresCommandClient` to distinguish `acquire` wait
+timeouts, `transaction` deadlines, `begin` setup errors, `query` statement timeouts (`57014`), and
+`commit` failures by `context.phase`; returning `undefined` or throwing keeps the default behavior.
+Raw diagnostics stay in the trusted
 cause. Note: when passing pre-stringified JSON into `$queryRawUnsafe` / `$executeRawUnsafe` over
 `postgres@4.3.0`, cast `($1::text)::jsonb` (or pass the structured JS value directly) so the driver
 does not double-encode the string into a JSONB scalar.

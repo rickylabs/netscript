@@ -56,7 +56,7 @@ and on RLS spaces with `db.capability.unsupported`.
 
 | Symbol | Purpose |
 | --- | --- |
-| `postgres`, `PostgresTargetOptions`, `PostgresTargetConfig` | Configure a PostgreSQL 18 target with connection source, pool limits, hooks, telemetry and tenant role. |
+| `postgres`, `PostgresTargetOptions`, `PostgresTargetConfig` | Configure a PostgreSQL 18 target with connection source, pool limits, hooks, telemetry, `mapError`, and tenant role. |
 | `fromAspire` | Read `ConnectionStrings__<target>` lazily and normalize URI or ADO.NET strings without leaking secrets. |
 | `defineDbSpace` | Re-exported helper that declares a validated space with schema, dependencies, views, extensions and migrations. |
 | `defineDatabase`, `PostgresDatabaseDefinition`, `PostgresDatabaseHandle` | Bind explicit targets and spaces at the composition root and open pooled connections on `connect()`. |
@@ -64,9 +64,43 @@ and on RLS spaces with `db.capability.unsupported`.
 | `PostgresSpaceHandle` | Per-space execution handle (`execute`, `pipeline`, `parallel`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `PostgresDatabase` for one authorized space inside an active transaction. |
 | `postgresCapabilities` | Static verified `DbCapabilities` record for the PostgreSQL 18 pure TypeScript transport. |
-| `mapPostgresError` | Map driver errors, SQLSTATE codes (constraints, data errors, outages, timeouts, schema faults and raised SQL exceptions) and lost commits into sanitized `DbError` instances without raw SQL or details. |
+| `mapPostgresError` | Map driver errors, SQLSTATE codes (constraints, data errors, outages, timeouts, schema faults and raised SQL exceptions) and lost commits into sanitized `DbError` instances carrying optional validated `sqlState` and `constraint` without raw SQL or details. |
 | `createSystemDbCapability`, `SystemDbCapability`, `SystemDbRunOptions` | Run allowlisted cross-tenant operations with mandatory non-empty actor and fail-closed durable auditing. |
 | `createPostgresAuditSink`, `SystemDbAuditSink`, `SystemDbAuditEntry` | Commit durable audit records out-of-band via `outsideTransaction` so entries survive callback rollbacks. |
+
+### Error boundaries
+
+Application errors thrown inside `transaction()`, `withSpaces()`, `space.execute()`, `pipeline()`,
+`parallel()`, or nested savepoints pass through unchanged (preserving both `instanceof` and object
+identity) after rollback. If `ROLLBACK` itself fails, the adapter retires the physical connection
+and still rethrows the caller's error. Driver-originated errors, including driver errors caught and
+rethrown by the callback, stay mapped through the driver boundary.
+
+`DbError` attaches optional server-side `sqlState` (five characters matching `[0-9A-Z]`) and
+`constraint` (a bounded schema identifier) when PostgreSQL reports them. Table names, column names,
+`detail`, `hint`, and raw error messages stay out, and wire transports omit `sqlState` and
+`constraint` from client responses.
+
+A failure at `COMMIT` produces one of three distinct outcomes:
+
+- **Server refused (`SQLSTATE` received):** nothing committed. The adapter maps the SQLSTATE
+  normally with its `sqlState` and `constraint` (for example a deferred `P0001` or `23000`
+  constraint trigger), not `db.tx.unknown_commit_outcome`.
+- **Outcome unknown (socket lost or deadline hit after `COMMIT` was sent):** the adapter retires
+  the connection and throws `db.tx.unknown_commit_outcome` (HTTP 500, `retryable: false`).
+- **Failed before `COMMIT` was sent (connection already closed or signal already aborted):**
+  `COMMIT` is not sent; the adapter retires the connection and throws `db.connection.unavailable`
+  (HTTP 503, `retryable: true`) or `db.connection.timeout` (HTTP 504, `retryable: true`).
+
+To distinguish two driver errors that share an SQLSTATE (such as a `57014` statement timeout versus
+`pg_cancel_backend`, or two `P0001` triggers), pass a synchronous `mapError?: DbDriverErrorMapper`
+on `postgres({ ... })`. One shared boundary resolver invokes `mapError(raw, context)` across pool
+acquisition, `BEGIN`, queries (`execute`, `prepare`, `pipeline`, `parallel`), and `COMMIT` before
+raw driver details are discarded. `context` provides `phase`, `target`, `space`, `sqlState`,
+`constraint`, and `defaultError`. Return an application `Error` to replace `defaultError`, or
+`undefined` to keep it. If `mapError` throws, returns a non-`Error`, or returns a Promise, the
+adapter falls back to `defaultError`. Raw driver errors never reach telemetry, logs, or wire
+responses.
 
 ## Migrations
 

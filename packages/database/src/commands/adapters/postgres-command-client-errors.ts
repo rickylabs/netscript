@@ -9,17 +9,75 @@ import {
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 const CONSTRAINT_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_$.-]{0,127}$/;
 
-const NON_SQLSTATE_CODES = new Set([
-  'EPERM',
-  'EBADF',
-  'ENXIO',
-  'E2BIG',
-  'EBUSY',
-  'EXDEV',
-  'EFBIG',
-  'EROFS',
-  'ELOOP',
-  'EPIPE',
+const VALID_SQLSTATE_CLASSES = new Set([
+  '00',
+  '01',
+  '02',
+  '03',
+  '07',
+  '08',
+  '09',
+  '0A',
+  '0B',
+  '0D',
+  '0E',
+  '0F',
+  '0K',
+  '0L',
+  '0M',
+  '0N',
+  '0P',
+  '0S',
+  '0T',
+  '0U',
+  '0V',
+  '0W',
+  '0X',
+  '0Y',
+  '0Z',
+  '10',
+  '20',
+  '21',
+  '22',
+  '23',
+  '24',
+  '25',
+  '26',
+  '27',
+  '28',
+  '2B',
+  '2C',
+  '2D',
+  '2E',
+  '2F',
+  '2H',
+  '30',
+  '33',
+  '34',
+  '35',
+  '36',
+  '38',
+  '39',
+  '3B',
+  '3C',
+  '3D',
+  '3F',
+  '40',
+  '42',
+  '44',
+  '45',
+  '53',
+  '54',
+  '55',
+  '57',
+  '58',
+  '72',
+  'F0',
+  'HV',
+  'HY',
+  'HZ',
+  'P0',
+  'XX',
 ]);
 
 const TIMEOUT_DRIVER_CODES = new Set([
@@ -71,8 +129,10 @@ const INVALID_INPUT_SQLSTATES: ReadonlySet<string> = new Set([
   '22003',
   '22007',
   '22008',
+  '22009',
   '22021',
   '22026',
+  '22030',
   '22032',
   '22P02',
   '22P03',
@@ -108,13 +168,12 @@ function defaultCommandDbError(raw: unknown, phase: DbErrorPhase): DbError {
     typeof rawConstraint === 'string' && CONSTRAINT_NAME_PATTERN.test(rawConstraint)
       ? rawConstraint
       : undefined;
-  const sqlState =
-    SQLSTATE_PATTERN.test(code) &&
-      !NON_SQLSTATE_CODES.has(code) &&
+  const sqlState = SQLSTATE_PATTERN.test(code) &&
+      VALID_SQLSTATE_CLASSES.has(code.slice(0, 2)) &&
       !TIMEOUT_DRIVER_CODES.has(code) &&
       !CONNECTION_DRIVER_CODES.has(code)
-      ? code
-      : undefined;
+    ? code
+    : undefined;
   const details = {
     ...(sqlState ? { sqlState } : {}),
     ...(constraint ? { constraint } : {}),
