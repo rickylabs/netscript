@@ -71,6 +71,7 @@ export function createMigrationPort(
     signal?: AbortSignal,
   ): Promise<DbOperations.MigrationReceipt> {
     const applied: string[] = [];
+    const alreadyBuilt: string[] = [];
     checkTarget(target);
     cancelled(signal);
     try {
@@ -80,8 +81,9 @@ export function createMigrationPort(
       }
       for (const step of live.pending) {
         cancelled(signal);
-        await session.commit(step, signal);
-        applied.push(step.namespace + '.' + step.id);
+        const id = step.namespace + '.' + step.id;
+        if (await session.commit(step, signal) === 'already-built') alreadyBuilt.push(id);
+        applied.push(id);
       }
     } catch (error) {
       if (error instanceof DbError && error.code === 'db.tx.unknown_commit_outcome') {
@@ -94,6 +96,7 @@ export function createMigrationPort(
       target,
       planDigest: planDigestValue,
       applied: Object.freeze(applied),
+      ...(alreadyBuilt.length ? { alreadyBuilt: Object.freeze(alreadyBuilt) } : {}),
     });
   }
 

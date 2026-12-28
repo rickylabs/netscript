@@ -58,7 +58,7 @@ export class MemoryMigrationStore implements MigrationStore, MigrationSession {
     return Promise.resolve();
   }
 
-  async commit(step: MigrationStep): Promise<void> {
+  async commit(step: MigrationStep): Promise<void | 'already-built'> {
     if (!this.held) throw new Error('Commit outside lock.');
     const { namespace, id, digest, statements } = step;
     const state = await this.inspect(namespace);

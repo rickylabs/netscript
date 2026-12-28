@@ -24,13 +24,21 @@ live('create, rebuild and drop between ordinary migrations in one run', async (f
     `${HEADER}CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "Members Name" ON "app"."members" (name);`,
     `${HEADER}REINDEX INDEX CONCURRENTLY members_email;`,
     `${HEADER}REINDEX TABLE CONCURRENTLY members;`,
-    `${HEADER}DROP INDEX CONCURRENTLY members_email;`,
+    `${HEADER}DROP INDEX CONCURRENTLY IF EXISTS members_email;`,
     'CREATE TABLE teams (id int PRIMARY KEY);',
   );
   const plan = await migrations.plan('main');
   assertEquals(plan.migrations.length, 8);
+  assertEquals(plan.withoutTransaction, [
+    'app.0002',
+    'app.0004',
+    'app.0005',
+    'app.0006',
+    'app.0007',
+  ]);
   const receipt = await migrations.apply(plan);
   assertEquals(receipt.applied.length, 8);
+  assertEquals(receipt.alreadyBuilt, undefined);
   assertEquals(await journal(), ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008']);
   assertEquals(await indexes(), { 'Members Name': true, members_pkey: true });
   assertEquals((await rows(`SELECT 1 FROM pg_class WHERE oid = 'app.teams'::regclass`)).length, 1);
@@ -121,6 +129,9 @@ live('a cancelled build releases the lock and is noticed by the next run', async
     await until(() => building(fixture));
     cancel.abort();
     assertEquals((await run).name, 'AbortError');
+    // The server may not know yet that the runner is gone, and would complete the index.
+    await stopBuild(fixture);
+    await until(async () => !(await building(fixture)));
   } finally {
     await open.end();
   }

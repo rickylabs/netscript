@@ -11,6 +11,8 @@ export interface IndexState {
   readonly sameTable: boolean;
   /** Whether it is unique. */
   readonly unique: boolean;
+  /** The statement that PostgreSQL writes for it, with its tablespace and its constraint. */
+  readonly definition: string;
 }
 
 /** What the catalog says about the objects of one statement. */
@@ -23,7 +25,14 @@ export interface IndexReport {
 
 const COLUMNS = `pg_catalog.format('%I.%I', n.nspname, i.relname) AS name,
          x.indisvalid AND x.indisready AND x.indislive AS complete,
-         x.indisunique AS "unique"`;
+         x.indisunique AS "unique",
+         pg_catalog.pg_get_indexdef(i.oid) || pg_catalog.concat(
+           (SELECT pg_catalog.format(' (tablespace %I)', s.spcname)
+              FROM pg_catalog.pg_tablespace s WHERE s.oid = i.reltablespace),
+           (SELECT pg_catalog.format(' (constraint %s)', pg_catalog.pg_get_constraintdef(c.oid))
+              FROM pg_catalog.pg_constraint c
+             WHERE c.conindid = i.oid AND c.contype IN ('p', 'u', 'x'))
+         ) AS definition`;
 
 /** A new index goes into the schema of its table. */
 const CREATED = `SELECT ${COLUMNS}, x.indrelid = t.oid AS "sameTable"

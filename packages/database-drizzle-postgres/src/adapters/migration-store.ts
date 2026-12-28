@@ -315,7 +315,10 @@ export function createPostgresMigrationStore(
               throw mapPostgresError(error, { target });
             }
           },
-          async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
+          async commit(
+            step: MigrationStep,
+            stepSignal?: AbortSignal,
+          ): Promise<void | 'already-built'> {
             checkAborted(stepSignal);
             if (step.concurrent) {
               const { concurrent: statement } = step;

@@ -3,11 +3,17 @@ import { DbError } from '@netscript/database/contracts';
 import { commitConcurrentIndex } from '../src/adapters/concurrent-index.ts';
 import type { PostgresClientPort } from '../src/ports/pool.ts';
 
-const INDEX = { name: 'app.members_email', complete: true, sameTable: true, unique: false };
+const INDEX = {
+  name: 'app.members_email',
+  complete: true,
+  sameTable: true,
+  unique: false,
+  definition: 'CREATE INDEX members_email ON app.members USING btree (email)',
+};
 const STATEMENT = 'CREATE INDEX CONCURRENTLY IF NOT EXISTS members_email ON members (email)';
 
 /** A connection that answers like PostgreSQL until `fail` throws for a statement. */
-function connect(fail: (sql: string, params: readonly unknown[]) => void) {
+function connect(fail: (sql: string, params: readonly unknown[]) => void, built = false) {
   const sent: string[] = [];
   let closed = false;
   const client: PostgresClientPort = {
@@ -25,10 +31,14 @@ function connect(fail: (sql: string, params: readonly unknown[]) => void) {
       } catch (error) {
         return Promise.reject(error);
       }
+      built ||= sql === STATEMENT;
+      const [table] = params;
       const rows: readonly unknown[] = sql.includes('current_setting')
         ? [{ path: '"$user", public' }]
-        : sql.includes('to_regclass')
-        ? [INDEX]
+        : sql.includes('AS original')
+        ? [{ original: 'app.members', copy: `${params[1]}.members` }]
+        : sql.includes('to_regclass') && built
+        ? [{ ...INDEX, definition: INDEX.definition.replace('app.members', String(table)) }]
         : [];
       return Promise.resolve({ rows: rows as readonly Row[], rowCount: rows.length });
     },
@@ -46,22 +56,22 @@ function connect(fail: (sql: string, params: readonly unknown[]) => void) {
       statement: {
         action: 'create',
         index: 'members_email',
-        table: 'members',
+        table: 'app.members',
         unique: false,
-        ifNotExists: true,
+        definition: '(email)',
       },
       signal,
     });
   return { client, sent, run };
 }
 
+const short = (sent: readonly string[]) =>
+  sent.map((sql) => sql.startsWith('search_path') ? sql : sql.split(/\s+/, 2).join(' '));
+
 Deno.test('the statement runs between two transactions, and the entry follows the check', async () => {
   const { sent, run, client } = connect(() => {});
-  await run();
-  const short = sent.map((sql) =>
-    sql.startsWith('search_path') ? sql : sql.split(/\s+/, 2).join(' ')
-  );
-  assertEquals(short, [
+  assertEquals(await run(), undefined);
+  assertEquals(short(sent), [
     'BEGIN',
     'CREATE SCHEMA',
     'SET LOCAL',
@@ -76,6 +86,32 @@ Deno.test('the statement runs between two transactions, and the entry follows th
     'search_path="$user", public',
   ]);
   assertEquals(client.closed, false);
+});
+
+Deno.test('the comparison with an existing index ends with a rollback', async () => {
+  const { sent, run } = connect(() => {}, true);
+  assertEquals(await run(), 'already-built');
+  assertEquals(sent.includes(STATEMENT), false);
+  assertEquals(short(sent).slice(sent.indexOf('BEGIN', 1), -1), [
+    'BEGIN',
+    "SELECT pg_catalog.format('%I.%I',",
+    'CREATE SCHEMA',
+    'CREATE TABLE',
+    'CREATE INDEX',
+    "SELECT pg_catalog.format('%I.%I',",
+    'ROLLBACK',
+    'INSERT INTO',
+  ]);
+
+  // A session that cannot roll back must not go on.
+  const lost = connect((sql) => {
+    if (sql.startsWith('CREATE TABLE ns_copy') || sql === 'ROLLBACK') {
+      throw new DbError('db.connection.timeout');
+    }
+  }, true);
+  assertEquals((await assertRejects(() => lost.run(), DbError)).code, 'db.connection.timeout');
+  assert(lost.client.closed);
+  assertEquals(lost.sent.some((sql) => sql.startsWith('INSERT')), false);
 });
 
 Deno.test('a connection lost after the statement leaves the outcome open', async () => {

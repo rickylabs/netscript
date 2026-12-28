@@ -93,10 +93,11 @@ export interface MigrationSession extends MigrationReader {
    * leave the `pending` row + throw `db.tx.unknown_commit_outcome` on mid-step failure
    * so subsequent `inspect` calls refuse further applies until explicit recovery.
    * A step with `concurrent` runs its statement outside a transaction. The journal entry
-   * follows after the store has checked that the index is complete.
+   * follows after the store has checked that the index is complete. Resolve with
+   * `already-built` when an earlier run had built the index and only the entry was missing.
    * Resolve only after acknowledgment. Reject uncertain outcomes with db.tx.unknown_commit_outcome.
    */
-  commit(step: MigrationStep, signal?: AbortSignal): Promise<void>;
+  commit(step: MigrationStep, signal?: AbortSignal): Promise<void | 'already-built'>;
 }
 
 /** A validated statement list from the local bundle. */

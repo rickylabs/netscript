@@ -5,6 +5,7 @@ import type {
 } from '@netscript/database-drizzle/migrations';
 import { quoteIdent } from '../domain/identifiers.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
+import { type CreateIndex, createIndex, definitionOnCopy } from './index-comparison.ts';
 import { type IndexReport, type IndexState, readIndexes } from './index-state.ts';
 import { openJournal, recordStep } from './migration-journal.ts';
 
@@ -22,39 +23,43 @@ interface Finding {
   readonly action: string;
 }
 
-const dropCommand = (indexes: readonly IndexState[]) =>
-  indexes.map(({ name }) => `\`DROP INDEX CONCURRENTLY ${name};\``).join(' and ');
+const inToast = ({ name }: IndexState) => name.startsWith('pg_toast.');
 
 const unfinished = (indexes: readonly IndexState[]): Finding => ({
   problem: `The index ${
     indexes.map(({ name }) => name).join(', ')
   } is invalid. A build did not finish.`,
-  action: `Run ${dropCommand(indexes)}, then apply again.`,
+  action: `Run ${
+    indexes.map(({ name }) => `\`DROP INDEX CONCURRENTLY ${name};\``).join(' and ')
+  }, then apply again.${
+    indexes.some(inToast) ? ' Only a superuser can drop an index in `pg_toast`.' : ''
+  }`,
 });
 
-/** What an earlier run left behind that this statement would skip, repeat or hide. */
-function blocker(statement: ConcurrentIndexStatement, report: IndexReport): Finding | undefined {
-  const { index, leftovers } = report;
-  if (leftovers.length) return unfinished(leftovers);
-  if (statement.action === 'create' && index) {
-    if (!index.complete) return unfinished([index]);
-    if (!statement.ifNotExists) {
-      return {
-        problem: `The index ${index.name} already exists. An earlier run may have built it ` +
-          `and stopped before it recorded the migration.`,
-        action: `Run ${dropCommand([index])}, then apply again. To keep the index, ` +
-          `write \`IF NOT EXISTS\` into the migration and generate again.`,
-      };
-    }
-  }
-  if (statement.action === 'drop' && !index && !statement.ifExists) {
-    return {
-      problem: `The index ${statement.index} does not exist. An earlier run may have dropped it ` +
-        `and stopped before it recorded the migration.`,
-      action: 'Write `IF EXISTS` into the migration, generate again and apply again.',
-    };
-  }
-  return undefined;
+/**
+ * Compare the index that already has the name with the one of the statement.
+ *
+ * @returns What stops the run. Nothing when the two are the same.
+ */
+async function difference(
+  { client, signal }: ConcurrentIndexRun,
+  statement: CreateIndex,
+  index: IndexState,
+): Promise<Finding | undefined> {
+  if (!index.complete && index.sameTable) return unfinished([index]);
+  const wanted = await definitionOnCopy(client, statement, signal);
+  if (index.complete && index.definition === wanted) return undefined;
+  const { name, definition } = index;
+  return {
+    problem: wanted === undefined
+      ? `The index ${name} already exists as \`${definition}\`. PostgreSQL cannot build the ` +
+        `index of the migration on an empty copy of its table, so the two cannot be compared. ` +
+        `The migration asks for \`${createIndex(statement, statement.table)}\`.`
+      : `The index ${name} already exists with another definition, \`${definition}\`. ` +
+        `The migration asks for \`${wanted}\`.`,
+    action: `Give the existing index another name with ` +
+      `\`ALTER INDEX ${name} RENAME TO <new name>;\`, then apply again.`,
+  };
 }
 
 /** What is missing before the migration counts as complete. */
@@ -70,13 +75,17 @@ function defect(statement: ConcurrentIndexStatement, report: IndexReport): Findi
   if (statement.action === 'reindex' && statement.object === 'table') return undefined;
   if (!index) {
     const name = statement.action === 'create' ? statement.index : statement.name;
-    return { problem: `The index ${name} does not exist.`, action: 'Check the names in it.' };
+    return {
+      problem: `The index ${name} does not exist after the statement. ` +
+        `A table, view or sequence may have this name.`,
+      action: 'Give that object another name, then apply again.',
+    };
   }
   if (!index.complete) return unfinished([index]);
   if (statement.action === 'create' && (!index.sameTable || index.unique !== statement.unique)) {
     return {
-      problem: `The index ${index.name} already exists with another definition.`,
-      action: 'Give the new index another name and generate again.',
+      problem: `Another session created the index ${index.name} at the same time.`,
+      action: 'Apply again. The next run compares the two.',
     };
   }
   return undefined;
@@ -108,7 +117,7 @@ async function prepareJournal({ client, step, signal }: ConcurrentIndexRun): Pro
 }
 
 /** Resolve names in the space, as `SET LOCAL` does for a migration inside a transaction. */
-async function inNamespace(run: ConcurrentIndexRun, work: () => Promise<void>): Promise<void> {
+async function inNamespace<T>(run: ConcurrentIndexRun, work: () => Promise<T>): Promise<T> {
   const { client, step, signal } = run;
   const { rows } = await client.query<{ readonly path: string }>(
     `SELECT pg_catalog.current_setting('search_path') AS path`,
@@ -119,14 +128,14 @@ async function inNamespace(run: ConcurrentIndexRun, work: () => Promise<void>): 
     client.query(`SELECT pg_catalog.set_config('search_path', $1, false)`, [path]);
   await resolveIn(`${quoteIdent(step.namespace, 'namespace')}, pg_catalog`);
   try {
-    await work();
+    return await work();
   } finally {
     // A session that cannot be put back must not serve the next migration.
     if (!signal?.aborted) await resolveIn(rows[0].path).catch(() => client.destroy());
   }
 }
 
-async function runStatement(run: ConcurrentIndexRun): Promise<void> {
+async function runStatement(run: ConcurrentIndexRun): Promise<void | 'already-built'> {
   const { client, target, step, statement, signal } = run;
   const migration = `${step.namespace}.${step.id}`;
   const failure = (code: DbErrorCode, finding: Finding, cause?: unknown) =>
@@ -136,8 +145,26 @@ async function runStatement(run: ConcurrentIndexRun): Promise<void> {
       ...(cause instanceof DbError ? { cause } : {}),
     });
 
-  const before = blocker(statement, await readIndexes(client, statement, signal));
-  if (before) throw failure('db.migration.stale_plan', before);
+  const unrecorded = (cause: unknown) =>
+    failure('db.tx.unknown_commit_outcome', {
+      problem: 'The statement is complete, but the migration may not be recorded.',
+      action: 'Apply again. The next run checks the index first.',
+    }, cause);
+
+  const before = await readIndexes(client, statement, signal);
+  if (before.leftovers.length) {
+    throw failure('db.migration.stale_plan', unfinished(before.leftovers));
+  }
+  if (statement.action === 'create' && before.index) {
+    const found = await difference(run, statement, before.index);
+    if (found) throw failure('db.migration.stale_plan', found);
+    try {
+      await recordStep(client, step, signal);
+    } catch (error) {
+      throw unrecorded(error);
+    }
+    return 'already-built';
+  }
 
   try {
     await client.query(step.statements[0], [], { signal });
@@ -171,10 +198,7 @@ async function runStatement(run: ConcurrentIndexRun): Promise<void> {
     after = defect(statement, await readIndexes(client, statement, signal));
     if (!after) await recordStep(client, step, signal);
   } catch (error) {
-    throw failure('db.tx.unknown_commit_outcome', {
-      problem: 'The statement is complete, but the migration may not be recorded.',
-      action: 'Apply again. The next run checks the index first.',
-    }, error);
+    throw unrecorded(error);
   }
   if (after) throw failure('db.migration.stale_plan', after);
 }
@@ -184,12 +208,16 @@ async function runStatement(run: ConcurrentIndexRun): Promise<void> {
  *
  * PostgreSQL commits a concurrent statement in several steps of its own. When it stops halfway,
  * an invalid index stays in the catalog. Nothing is recorded before the index is complete.
+ *
+ * @returns `already-built` when an earlier run stopped between the index and the entry.
  */
-export async function commitConcurrentIndex(run: ConcurrentIndexRun): Promise<void> {
+export async function commitConcurrentIndex(
+  run: ConcurrentIndexRun,
+): Promise<void | 'already-built'> {
   const { client, signal } = run;
   try {
     await prepareJournal(run);
-    await inNamespace(run, () => runStatement(run));
+    return await inNamespace(run, () => runStatement(run));
   } catch (error) {
     if (!signal?.aborted) throw error;
     // The server may still work on the statement. Give up the session, and with it the lock.
