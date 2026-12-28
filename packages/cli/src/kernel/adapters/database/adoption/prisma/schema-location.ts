@@ -23,7 +23,8 @@ const DIRECTORY = String
   .raw`(?:import\.meta\.dirname|__dirname|(?:path\.)?dirname\(fileURLToPath\(import\.meta\.url\)\))`;
 const TEXT = String.raw`(?:'[^'\\\n]*'|"[^"\\\n]*"|${'`'}[^${'`'}\\$]*${'`'})`;
 const PATH_CALL = new RegExp(
-  String.raw`^(?:path\.)?(?:join|resolve)\(\s*(?:${DIRECTORY}\s*,\s*)?(${TEXT}(?:\s*,\s*${TEXT})*)\s*,?\s*\)$`,
+  String
+    .raw`^(?:path\.)?(?:join|resolve)\(\s*(?:${DIRECTORY}\s*,\s*)?(${TEXT}(?:\s*,\s*${TEXT})*)\s*,?\s*\)$`,
 );
 
 async function readTextIfExists(path: string): Promise<string | undefined> {
@@ -115,8 +116,9 @@ function readConfig(source: string, file: string): PrismaSchemaLocation | undefi
     message,
   });
   const text = blankComments(source);
-  const head = /\bdefineConfig\s*(?:<[^(]*>)?\s*\(\s*\{|\bexport\s+default\s*\{|\bmodule\.exports\s*=\s*\{/
-    .exec(text);
+  const head =
+    /\bdefineConfig\s*(?:<[^(]*>)?\s*\(\s*\{|\bexport\s+default\s*\{|\bmodule\.exports\s*=\s*\{/
+      .exec(text);
   if (!head) {
     return unknown('The settings are not written as an object in this file.');
   }
@@ -130,7 +132,7 @@ function readConfig(source: string, file: string): PrismaSchemaLocation | undefi
   const path = value === undefined ? undefined : literalPath(value);
   if (path === undefined) {
     return unknown(
-      'The path in `schema` is not written as text. Write it as text, such as `schema: \'schema\'`.',
+      "The path in `schema` is not written as text. Write it as text, such as `schema: 'schema'`.",
     );
   }
   return {

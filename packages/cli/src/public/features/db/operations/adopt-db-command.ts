@@ -75,6 +75,9 @@ export function formatAdoptConfirmationSummary(
     for (const { table, definition } of space.keptDefinitions ?? []) {
       lines.push(`  Stays on the table: "${table}" ${definition}`);
     }
+    for (const { table, definition } of space.droppedDefinitions ?? []) {
+      lines.push(`  Goes with a column that the space does not have: "${table}" ${definition}`);
+    }
   }
   return [...lines, ...(schema ? describeSchema(schema) : [])].join('\n');
 }

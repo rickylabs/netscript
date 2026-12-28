@@ -91,9 +91,7 @@ function writeRelation(relation: ResolvedRelation, table: ResolvedTable): string
     return items.length === 1 ? items[0] : `[${items.join(', ')}]`;
   };
   return [
-    `    ${relation.property}: r.${
-      relation.many ? 'many' : 'one'
-    }.${relation.target.symbol}({`,
+    `    ${relation.property}: r.${relation.many ? 'many' : 'one'}.${relation.target.symbol}({`,
     `      from: ${side(table, relation.from, through?.from)},`,
     `      to: ${side(relation.target, relation.to, through?.to)},`,
     ...(relation.many || relation.optional ? [] : ['      optional: false,']),

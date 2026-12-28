@@ -47,6 +47,15 @@ export interface AdoptDuplicateTable {
   readonly table: string;
 }
 
+/** Index or constraint of a plugin table that the space does not define. */
+export interface AdoptExtraDefinition {
+  readonly table: string;
+  /** Kind and name, such as `index "a_b_idx"`. */
+  readonly definition: string;
+  /** Text of the definition in the database. */
+  readonly text: string;
+}
+
 /** Per-space plan computed during Phase 0 preflight. */
 export interface AdoptSpacePlan {
   readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
@@ -59,7 +68,9 @@ export interface AdoptSpacePlan {
   /** Ordered migration IDs still pending application/baselining for this space. */
   readonly pendingMigrationIds?: readonly string[];
   /** Indexes and constraints that the space does not define and that stay on its tables. */
-  readonly keptDefinitions?: readonly { readonly table: string; readonly definition: string }[];
+  readonly keptDefinitions?: readonly AdoptExtraDefinition[];
+  /** Indexes and constraints that go together with a column that the space does not have. */
+  readonly droppedDefinitions?: readonly AdoptExtraDefinition[];
 }
 
 /** Complete Phase 0 read-only preflight report. */

@@ -5,6 +5,7 @@
  * another definition of the same table.
  */
 
+import type { AdoptExtraDefinition } from '../../../../application/database/adopt-prisma-database.ts';
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
 import type { CatalogConstraint, CatalogTable, SchemaCatalog } from './schema-catalog.ts';
 
@@ -22,8 +23,8 @@ export interface AlignmentOptions {
 /** Statements to align tables, and the definitions that stay without a counterpart. */
 export interface Alignment {
   readonly statements: readonly string[];
-  /** Definitions that only the current table has and that stay, such as `index "a_b_idx"`. */
-  readonly kept: readonly { readonly table: string; readonly definition: string }[];
+  /** Definitions that only the current table has and that stay. */
+  readonly kept: readonly AdoptExtraDefinition[];
 }
 
 interface TableAlignment {
@@ -107,7 +108,7 @@ function alignConstraints(
   replaceForeignKeys: boolean,
   texts: ReadonlyMap<string, string> | undefined,
   out: TableAlignment,
-  keep: (definition: string) => void,
+  keep: (definition: string, text: string) => void,
 ): void {
   const primaryKey = [...target.constraints].find(([, { kind }]) => kind === 'p')?.[0];
   const renamed = renamedConstraints(current, target);
@@ -126,7 +127,7 @@ function alignConstraints(
     } else if (wanted || (constraint.kind === 'p' && primaryKey !== undefined)) {
       // A table has one primary key, so another name also replaces it.
       (constraint.kind === 'f' ? out.dropForeignKeys : out.dropConstraints).push(name);
-    } else keep(`constraint ${quoteIdentifier(name)}`);
+    } else keep(`constraint ${quoteIdentifier(name)}`, constraint.definition);
   }
   for (const [name, constraint] of target.constraints) {
     if (present.has(name)) continue;
@@ -145,7 +146,7 @@ function alignIndexes(
   target: CatalogTable,
   obsolete: ReadonlySet<string>,
   out: TableAlignment,
-  keep: (definition: string) => void,
+  keep: (definition: string, text: string) => void,
 ): void {
   for (const [name, definition] of current.indexes) {
     if (target.indexes.get(name) === definition) continue;
@@ -153,7 +154,7 @@ function alignIndexes(
     // A unique constraint brings an index with its own name.
     if (constraint && takesIndex(current, name, constraint)) continue;
     if (target.indexes.has(name) || constraint || obsolete.has(name)) out.dropIndexes.push(name);
-    else keep(`index ${quoteIdentifier(name)}`);
+    else keep(`index ${quoteIdentifier(name)}`, definition);
   }
   for (const [name, definition] of target.indexes) {
     if (current.indexes.get(name) !== definition) out.addIndexes.push(definition);
@@ -188,7 +189,7 @@ export function alignCatalog(
   target: SchemaCatalog,
   options: AlignmentOptions = {},
 ): Alignment {
-  const kept: { table: string; definition: string }[] = [];
+  const kept: AdoptExtraDefinition[] = [];
   const pairs = [...target.tables].flatMap(([name, wanted]) => {
     const from = current.tables.get(name);
     return from ? [{ name, from, wanted }] : [];
@@ -206,8 +207,8 @@ export function alignCatalog(
       addIndexes: [],
       addForeignKeys: [],
     };
-    const keep = (definition: string): void => {
-      kept.push({ table: name, definition });
+    const keep = (definition: string, text: string): void => {
+      kept.push({ table: name, definition, text });
     };
     alignConstraints(from, wanted, replaceForeignKeys, options.constraintTexts, out, keep);
     alignIndexes(from, wanted, options.obsoleteIndexes ?? new Set(), out, keep);

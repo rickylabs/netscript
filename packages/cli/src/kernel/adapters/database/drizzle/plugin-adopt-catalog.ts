@@ -516,6 +516,7 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         'job_definitions_tags_idx',
         'task_definitions_tags_idx',
         'job_execution_history_completed_at_idx',
+        'job_execution_history_correlation_id_idx',
       ],
       checkProbes: [],
       initSql: NS_WORKERS_INIT_SQL,

@@ -231,7 +231,12 @@ export function resolvePrismaSchema(
     if (block.fields.length > 0) tables.set(block.name, resolveTable(block, table, code));
     else diagnostics.at(block)('The model has no fields.');
   }
-  reportDuplicates([...names.keys()], (block) => names.get(block as PrismaModelBlock)!, 'table', diagnostics);
+  reportDuplicates(
+    [...names.keys()],
+    (block) => names.get(block as PrismaModelBlock)!,
+    'table',
+    diagnostics,
+  );
 
   // An enum that only a plugin model uses belongs to the plugin.
   const usedBy = (list: readonly PrismaModelBlock[], name: string): boolean =>

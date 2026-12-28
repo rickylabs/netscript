@@ -9,6 +9,7 @@
  */
 
 import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
+import type { AdoptExtraDefinition } from '../../../application/database/adopt-prisma-database.ts';
 import { alignCatalog } from '../adoption/catalog/catalog-alignment.ts';
 import type {
   CatalogColumn,
@@ -27,10 +28,13 @@ export interface AdoptSpaceCatalogs {
   readonly initial: SchemaCatalog;
 }
 
-/** Statements for one space, and the definitions of a person that stay on its tables. */
+/** Statements for one space, and what becomes of the definitions that a person added. */
 export interface AdoptSpaceStatements {
   readonly statements: readonly string[];
-  readonly kept: readonly { readonly table: string; readonly definition: string }[];
+  /** Indexes and constraints that stay on the tables. */
+  readonly kept: readonly AdoptExtraDefinition[];
+  /** Indexes and constraints that PostgreSQL drops together with a column of 0.0.x. */
+  readonly dropped: readonly AdoptExtraDefinition[];
 }
 
 function quoteIdent(id: string): string {
@@ -122,7 +126,9 @@ function convertColumns(name: string, live: CatalogTable, wanted: CatalogTable):
       clauses.push(`ALTER COLUMN ${id} TYPE ${target.type} USING ${cast ?? id}`);
       columns.set(column, { type: target.type, notNull: from.notNull });
     }
-    if (backfill) updates.push(`UPDATE ${quoteIdent(name)} SET ${id} = ${backfill} WHERE ${id} IS NULL`);
+    if (backfill) {
+      updates.push(`UPDATE ${quoteIdent(name)} SET ${id} = ${backfill} WHERE ${id} IS NULL`);
+    }
   }
   return {
     table: { ...live, columns },
@@ -156,6 +162,7 @@ export function buildSpaceReconciliationStatements(
   );
   const convert: string[] = [];
   const dropColumns: string[] = [];
+  const droppedColumns = new Map<string, readonly string[]>();
   const tables = new Map<string, CatalogTable>();
   for (const [name, table] of live.tables) {
     const wanted = initial.tables.get(name);
@@ -167,6 +174,7 @@ export function buildSpaceReconciliationStatements(
       table.columns.has(column) && !wanted.columns.has(column)
     );
     if (obsolete.length > 0) {
+      droppedColumns.set(name, obsolete);
       dropColumns.push(
         `ALTER TABLE ${quoteIdent(name)} ${
           obsolete.map((column) => `DROP COLUMN ${quoteIdent(column)}`).join(', ')
@@ -178,6 +186,11 @@ export function buildSpaceReconciliationStatements(
     obsoleteIndexes: new Set(spec.legacyIndexes),
     constraintTexts: checkTexts(spec.initSql),
   });
+  const goes = ({ table, text }: AdoptExtraDefinition): boolean =>
+    (droppedColumns.get(table) ?? []).some((column) =>
+      // The part before `USING` has the name of the index and of the table.
+      new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(text.replace(/^.*? USING /, ''))
+    );
   return {
     statements: [
       ...move,
@@ -189,6 +202,7 @@ export function buildSpaceReconciliationStatements(
         !/^\s*CREATE\s+SCHEMA\b/i.test(statement)
       ),
     ],
-    kept: alignment.kept,
+    kept: alignment.kept.filter((found) => !goes(found)),
+    dropped: alignment.kept.filter(goes),
   };
 }

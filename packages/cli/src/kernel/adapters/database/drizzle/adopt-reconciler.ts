@@ -208,7 +208,7 @@ async function planSpace(
       live,
       initial: target.initial,
     })
-    : { statements: [], kept: [] };
+    : { statements: [], kept: [], dropped: [] };
   // A definition of a later migration is not an addition of the application.
   const kept = first.kept.filter(({ table, definition }) => {
     const wanted = target.final.tables.get(table);
@@ -228,6 +228,7 @@ async function planSpace(
       plannedSql: steps.flatMap(({ statements }) => statements),
       pendingMigrationIds: steps.map(({ id }) => id),
       ...(kept.length > 0 ? { keptDefinitions: kept } : {}),
+      ...(first.dropped.length > 0 ? { droppedDefinitions: first.dropped } : {}),
     },
     steps,
   };

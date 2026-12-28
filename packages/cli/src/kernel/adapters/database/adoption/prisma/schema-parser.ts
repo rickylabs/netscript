@@ -274,9 +274,7 @@ class PrismaParser {
     if (token.kind !== 'name') return { kind: token.kind, text: token.text };
     let text = token.text;
     while (this.#take('.')) text += `.${this.#name('the rest of the name')}`;
-    return this.#is('(')
-      ? { kind: 'call', text, args: this.#arguments() }
-      : { kind: 'name', text };
+    return this.#is('(') ? { kind: 'call', text, args: this.#arguments() } : { kind: 'name', text };
   }
 }
 

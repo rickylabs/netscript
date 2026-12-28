@@ -238,7 +238,9 @@ export function scalarColumnType(
   native?: { readonly name: string; readonly args: readonly number[] },
 ): ColumnType | undefined {
   const types = SCALARS[scalar];
-  if (native) return Object.hasOwn(types, native.name) ? types[native.name](native.args) : undefined;
+  if (native) {
+    return Object.hasOwn(types, native.name) ? types[native.name](native.args) : undefined;
+  }
   return Object.values(types)[0](DEFAULT_ARGUMENTS[scalar] ?? []);
 }
 

@@ -23,8 +23,7 @@ export interface DefaultTarget {
 }
 
 const NUMBERS = new Set(['Int', 'BigInt', 'Float', 'Decimal']);
-const DATE_TIME =
-  /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
 
 /** Write a date as Prisma Migrate does, such as `2020-01-02 03:04:05.100 +00:00`. */
 function dateText(text: string): string | undefined {
@@ -40,7 +39,10 @@ function dateText(text: string): string | undefined {
 
 function hexText(base64: string): string | undefined {
   try {
-    const hex = Array.from(atob(base64), (char) => char.charCodeAt(0).toString(16).padStart(2, '0'));
+    const hex = Array.from(
+      atob(base64),
+      (char) => char.charCodeAt(0).toString(16).padStart(2, '0'),
+    );
     return `\\x${hex.join('')}`;
   } catch {
     return undefined;

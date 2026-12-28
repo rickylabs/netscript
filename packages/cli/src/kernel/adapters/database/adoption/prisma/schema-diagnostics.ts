@@ -48,7 +48,9 @@ export function readArguments(
   for (const { name = known[0], value } of attribute.args) {
     if (name === undefined || !known.includes(name) || values.has(name)) {
       report(
-        `The argument ${name === undefined ? '' : `"${name}" `}of @${attribute.name} is not supported.`,
+        `The argument ${
+          name === undefined ? '' : `"${name}" `
+        }of @${attribute.name} is not supported.`,
         attribute.line,
       );
     } else {

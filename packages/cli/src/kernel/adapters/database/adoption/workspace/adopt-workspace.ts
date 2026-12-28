@@ -18,12 +18,7 @@ import { parseMigrationsModule } from '../../drizzle/fast-schema-parser.ts';
 import type { AppSchemaComparison } from '../catalog/app-schema-comparison.ts';
 import { readPrismaSchemaSource } from '../prisma/schema-source.ts';
 import { BASELINE_ID, draftAppSchema } from './app-schema-draft.ts';
-import {
-  type BaselineMigration,
-  compareBaseline,
-  isRecorded,
-  recordBaseline,
-} from './baseline.ts';
+import { type BaselineMigration, compareBaseline, isRecorded, recordBaseline } from './baseline.ts';
 import {
   checkFileChanges,
   describeFileChanges,

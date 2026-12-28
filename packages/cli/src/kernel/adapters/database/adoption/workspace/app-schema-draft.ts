@@ -77,7 +77,11 @@ function reportMissingModels(
   return source.files.flatMap(({ file, content }) =>
     [...content.matchAll(/^[ \t]*model[ \t]+(\w+)/gm)]
       .filter(([, model]) => !converted.has(`${file}\n${model}`))
-      .map(([, model]) => ({ file, model, message: 'The generated schema does not have this model.' }))
+      .map(([, model]) => ({
+        file,
+        model,
+        message: 'The generated schema does not have this model.',
+      }))
   );
 }
 
@@ -126,7 +130,9 @@ async function generateMigration(schema: ResolvedSchema): Promise<GeneratedMigra
     // Migrations cannot install extensions, because that is the task of an administrator.
     sql: schema.extensions.length === 0
       ? sql
-      : `-- Install these extensions in a new database first: ${schema.extensions.join(', ')}\n${sql}`,
+      : `-- Install these extensions in a new database first: ${
+        schema.extensions.join(', ')
+      }\n${sql}`,
     kitSnapshot,
   };
 }
