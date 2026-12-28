@@ -184,6 +184,12 @@ the target lock. For interactive or automatic runs without an approved digest,
 call `applyLatest` to plan and apply pending steps under one target lock. The
 storage adapter must commit each step with its journal entry.
 
+A PostgreSQL migration whose first line is `-- @netscript-no-transaction` holds one
+statement that builds, drops or rebuilds an index concurrently. Its step has
+`concurrent`, and the adapter writes the journal entry after it has checked the
+index. The digest covers the first line. The guide lists the
+[accepted statements](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql).
+
 | Symbol | Purpose |
 | --- | --- |
 | `createMigrationPort`, `DrizzleMigrationPort`, `MigrationRegistration` | Bind approved extensions, spaces and a store to one target. `DrizzleMigrationPort` extends `MigrationPort` with `applyLatest` for single-lock planning and application. |
@@ -191,6 +197,8 @@ storage adapter must commit each step with its journal entry.
 | `MigrationSpace` | Select a space with its dependencies and migration history. |
 | `MigrationReader`, `MigrationState` | Read the catalog fingerprint and ordered journal without writing. |
 | `MigrationStore`, `MigrationSession`, `MigrationStep` | Hold the target lock while installing extensions and committing ordered statements. |
+| `ConcurrentIndexStatement` | Read the action, the index and the table of a step that runs outside a transaction. |
+| `MigrationStepError` | Read which `migration` cannot run or stopped halfway, and the `nextAction` that repairs it. Extends `DbError`. |
 | `ExtensionRequirement`, `ApprovedExtension` | Compare a requested extension with operator policy. Use `preProvisioned` to require an existing installation. |
 | `ExtensionState`, `ExtensionInstall` | Check privileges and resolve the selected version and schema. |
 | `migrationDigest` | Hash UTF-8 SQL with SHA-256 after converting CRLF to LF. |
@@ -208,6 +216,8 @@ and replan all affected spaces before retrying.
 | --- | --- |
 | `emitDto`, `WireFields` | Generate a standalone Zod schema from the same field metadata as the server codec. |
 | `emitSpace`, `SpaceEmission`, `GeneratedSpace` | Return `space.generated.ts`, `dto.ts` and `migrations.generated.ts` as text in memory. |
+| `migrationMode`, `MigrationMode` | Read from the SQL text whether a migration runs in a transaction, runs one concurrent index statement outside of it, or cannot run. |
+| `recordMigrations`, `MigrationFiles`, `RecordedMigrations` | Add new `migration.sql` files and edited index migrations to the entries of `migrations.generated.ts`. Other entries keep their text and digest. |
 | `verifyEmission` | Reject missing, extra or changed generated text. |
 | `normalizePull`, `StagedFiles` | Normalize TypeScript module references in the files returned by a pull. |
 | `runKit`, `KitRequest`, `KitResult` | Run a PostgreSQL Kit operation in temporary storage and inspect the result before saving files. |

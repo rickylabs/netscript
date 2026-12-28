@@ -59,7 +59,7 @@ resolve the same package exports when running under Node.
 | Record a span for each query | `@netscript/database-drizzle/telemetry` | `databaseTelemetry` |
 | Measure a reserved connection | `@netscript/database-drizzle/telemetry` | `instrument` |
 | Review changes for one target | `@netscript/database-drizzle/migrations` | `createMigrationPort` |
-| Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit` |
+| Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit`, `recordMigrations` |
 
 Keep Drizzle and Kit on the server. Import the generated `dto.ts` in the browser.
 It uses only Zod. Use `wireCodec` on the server to convert wire values to native
@@ -98,7 +98,8 @@ function telemetry(spaces: readonly DbSpaceDescriptor[]) {
 The root, `/dto` and `/hooks` run in memory. The telemetry exporter and migration
 store need permissions for their configured destinations. Only the adapter needs
 database access to apply a reviewed plan. It must lock the target and commit each
-migration and journal entry together.
+migration and journal entry together. For a concurrent PostgreSQL index, it writes
+the journal entry after it has checked the index.
 
 In `/control-plane`, the emitters return text in memory. Kit executes trusted
 schema code and needs environment access and read and write access to temporary

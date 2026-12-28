@@ -155,6 +155,80 @@ Confirm the database is migrated and seeded in order of authority:
 3. **Aspire dashboard:** The `main` resource is healthy and PgWeb (on PostgreSQL) shows your app and
    plugin schemas (`app`, `ns_workers`, `ns_sagas`, `ns_triggers`, `ns_auth`).
 
+## Build an index concurrently on PostgreSQL
+
+`CREATE INDEX` blocks writes to its table until the build ends. `CREATE INDEX CONCURRENTLY` lets
+writes continue, and PostgreSQL refuses it inside a transaction. A migration whose first line is
+`-- @netscript-no-transaction` runs its statement outside a transaction.
+
+1. Declare the index in `schema.ts` and generate a migration that holds nothing else:
+
+   ```bash
+   netscript db generate --db main --name orders_status
+   ```
+
+2. Edit the new `migration.sql`. Add the first line, `CONCURRENTLY` and `IF NOT EXISTS`:
+
+   ```sql
+   -- @netscript-no-transaction
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS "orders_status" ON "app"."orders" ("status");
+   ```
+
+3. Generate again. The command records the edited text and its digest in `migrations.generated.ts`.
+   `db plan` lists the migration under `withoutTransaction`:
+
+   ```bash
+   netscript db generate --db main
+   netscript db plan --db main
+   netscript db migrate --db main
+   ```
+
+To drop or rebuild an index, create `migrations/<id>/migration.sql` by hand and run
+`netscript db generate`. New directories are recorded in the order of their names, after the
+migrations that `migrations.generated.ts` already lists.
+
+A migration with this first line holds exactly one of these statements:
+
+| Statement | Before the statement runs | Before the migration is recorded |
+| --- | --- | --- |
+| `CREATE [UNIQUE] INDEX CONCURRENTLY [IF NOT EXISTS] <name> ON …` | An invalid index with this name stops the run. Without `IF NOT EXISTS`, so does a valid one. | The index is valid, ready, on the named table, and unique if the statement says so. |
+| `DROP INDEX CONCURRENTLY [IF EXISTS] <name>` | A missing index stops the run unless the statement has `IF EXISTS`. | The index is gone. |
+| `REINDEX INDEX CONCURRENTLY <name>` | An invalid index from an earlier rebuild on the same table stops the run. | The index is valid, and no index of the rebuild is left. |
+| `REINDEX TABLE CONCURRENTLY <name>` | An invalid index on the table or one of its partitions stops the run. | No index of the table is invalid. |
+
+`db generate` and `db plan` refuse any other statement with this first line, a second statement in
+the file, and the first line on MySQL, SQL Server, SQLite or Turso. They also refuse one of these
+statements without the first line. `db check` reports the same without a database connection, and
+reports an edited index migration whose text is not recorded.
+
+### Lock and timeouts
+
+The statement runs on the connection that holds the migration lock, with the session options of
+that connection. A build waits for open transactions that wrote to the table or hold an older
+snapshot. `lock_timeout` limits each of these waits, and `statement_timeout` limits the whole build.
+Set both in the connection string:
+
+```text
+postgres://owner@db.example:5432/app?options=-c%20lock_timeout%3D30s
+```
+
+A second runner asks for the migration lock every 50 to 500 ms and holds no snapshot in between, so
+the build does not wait for it. The second runner stops with `db.connection.timeout` when its own
+`lock_timeout` or `statement_timeout` ends. When `db migrate` runs through Aspire,
+`ASPIRE_CLI_START_TIMEOUT` limits the whole command. The default is 300 seconds.
+
+### Repair an interrupted build
+
+A build that stops halfway leaves an invalid index behind: queries ignore it, and writes still
+maintain it. The migration is not recorded, and the next run stops before the statement:
+
+```text
+Migration app.0002_orders_status: The index app.orders_status is invalid. A build did not finish. Run `DROP INDEX CONCURRENTLY app.orders_status;`, then apply again.
+```
+
+Run the command from the message, then `netscript db migrate`. A unique index over duplicate values
+fails the same way. Correct the duplicates first, then drop the invalid index.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -162,6 +236,7 @@ Confirm the database is migrated and seeded in order of authority:
 | A `db` command reports that the resident AppHost is stopped. | Start `aspire start` from `aspire/`, wait for `aspire wait main --status healthy --timeout 60`, and re-run from the workspace root. |
 | The `main` resource never turns healthy. | Confirm Docker or Podman is running and check `aspire logs main --tail 50`. |
 | `db check --live` reports schema drift after a TypeScript edit. | Run `netscript db generate --db main`, review the generated SQL file under `database/postgres/spaces/app/migrations/`, then run `netscript db migrate --db main`. |
+| `db migrate` stops with `The index … is invalid. A build did not finish.` | [Repair the interrupted build](#repair-an-interrupted-build). |
 | Contracts miss a new column added to a table. | Update `database/postgres/spaces/app/dto.ts` or run `netscript db dto-emit --db main`, then run `deno task check`. |
 
 ## Next steps

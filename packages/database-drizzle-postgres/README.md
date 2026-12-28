@@ -50,6 +50,21 @@ module.
 | Stream logical WAL realtime collections, CDC projections and materialized views | `@netscript/database-drizzle-postgres/realtime` | `defineRealtimeQueries`, `createEmbeddedRealtime`, `defineCdcStreamProjection`, `createPostgresCdcPort`, `createMaterializedViewRefresher` |
 | Isolate PostgreSQL test databases and rollbacks | `@netscript/database-drizzle-postgres/testing` | `createTestDatabase`, `withRollback`, `provisionTestPrincipals` |
 
+## Build an index without blocking writes
+
+PostgreSQL refuses `CREATE INDEX CONCURRENTLY` inside a transaction. Start the
+migration with this line, and the migration store runs its one statement outside
+a transaction:
+
+```sql
+-- @netscript-no-transaction
+CREATE INDEX CONCURRENTLY IF NOT EXISTS members_email ON members (email);
+```
+
+The store records the migration only after `pg_index` reports the index as valid
+and ready. After an interrupted build, the next run stops and names the
+`DROP INDEX CONCURRENTLY` command that removes the invalid index.
+
 ## Enforce tenant isolation
 
 Declare a tenant column and policy with `/rls`, provision `migration_owner`,
