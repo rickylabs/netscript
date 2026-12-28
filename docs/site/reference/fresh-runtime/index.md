@@ -134,9 +134,73 @@ script is delayed, then activating a different control in the same island.
 | Symbol | Role |
 | --- | --- |
 | `fresh`, `FreshPluginOptions` | Configure the Vite plugin, including route exclusions, additional roots and island specifiers. |
-| `nitroPreset`, `NitroOptions` | Select the Deno or Node server preset and output location. |
+| `nitroPreset`, `NitroOptions` | Select the `deno-server`, `node-server`, or `bun` preset and output location. |
 | `fileApp` | Assemble file routes under the generated server's shell and asset map. |
 | `boot`, `BootState`, `IslandStateEntry` | Hydrate islands and connect the serialized signals and events to their DOM markers. |
 
 Use the generated build and start tasks in an app. The build supplies the internal entrypoints
-and writes the deployment under `.output/`. The host controls the listener and request lifetime.
+and writes the deployment under `.output/`.
+
+### Production server entrypoints
+
+Every `deno-server`, `node-server`, and `bun` build emits two server entrypoints under
+`.output/server/` from a single Nitro pass, plus TypeScript declarations in
+`.output/server/fetch.d.mts`:
+
+| File | Export | Listener behavior |
+| --- | --- | --- |
+| `.output/server/index.mjs` | `{}` | Starts the HTTP server on module evaluation, installs `SIGINT` and `SIGTERM` shutdown hooks, and backs the generated `start` task. |
+| `.output/server/fetch.mjs` | `default { fetch, close, [Symbol.asyncDispose] }` plus named `fetch` and `close` | Opens no socket, installs no signal handlers, writes no log output, and defers Nitro initialization until the first request. |
+
+Both entrypoints share the same compiled Nitro and Fresh bundle. `.output/server/fetch.mjs` serves
+pages, islands, public assets with identical cache headers and ETags, Fresh API routes, Nitro
+`server/` routes and middleware, server hooks, error responses, and streaming SSR. Public assets
+resolve from `import.meta.url`, so the entry works from any working directory and on Windows `file:`
+URLs.
+
+Run `.output/server/fetch.mjs` with `deno serve` (pass `--unstable-no-legacy-abort` so disconnects
+cancel streaming renders cleanly):
+
+```bash
+deno serve --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+```
+
+### Guarding static assets and owning the listener
+
+Nitro serves compiled public assets (including `/assets/*`) before Fresh route middleware runs. To
+enforce authentication on static assets as well as pages and APIs, import `.output/server/fetch.mjs`
+and wrap `app.fetch` in your host listener before delegating:
+
+```ts no-check: imports build output ./.output/server/fetch.mjs
+import app from './.output/server/fetch.mjs';
+
+function hasSession(req: Request): boolean {
+  return req.headers.get('cookie')?.includes('session=') ?? false;
+}
+
+const server = Deno.serve(
+  { hostname: '127.0.0.1', port: 0 },
+  (req, info) => {
+    if (!hasSession(req)) {
+      return new Response('Unauthorized', { status: 401 });
+    }
+    return app.fetch(req, info);
+  },
+);
+
+Deno.addSignalListener('SIGTERM', async () => {
+  await server.shutdown();
+  await app.close();
+});
+```
+
+Forward the original `Request` and `Deno.ServeHandlerInfo` (`app.fetch(req, info)`) without cloning
+the request so `Deno.upgradeWebSocket(ctx.req)` and request cancellation stay intact.
+
+### Host responsibilities for `waitUntil`, WebSockets, and shutdown
+
+| Capability | With `.output/server/index.mjs` | With `.output/server/fetch.mjs` |
+| --- | --- | --- |
+| `ctx.waitUntil(promise)` | `srvx` defines `request.waitUntil` and awaits tracked tasks on server close. | Preserves a host-supplied `request.waitUntil`. If absent, `server/fetch.mjs` tracks tasks internally and awaits them in `app.close()`. |
+| Shutdown hooks (`close` and unified-service disposal) | `srvx` invokes Nitro `close` hooks on `SIGINT` and `SIGTERM`. | The host calls `await server.shutdown()` then `await app.close()` (or `await using`). `deno serve` drains HTTP connections on exit without calling `app.close()`. |
+| WebSocket upgrades | Handled by the preset server adapter. | On `deno-server`, forwarding `(req, info)` supports `Deno.upgradeWebSocket(ctx.req)` and Nitro `crossws` upgrades when enabled. On `node-server` and `bun`, the host wires `http.Server` `upgrade` events or `Bun.serve({ websocket })`. |

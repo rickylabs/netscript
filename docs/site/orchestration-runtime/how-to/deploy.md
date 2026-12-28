@@ -165,6 +165,23 @@ you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-ser
 server, because some packages contain native code. An app with the AI chat route also loads the
 `ai/` folder of the project when it runs, so start that app in the project.
 
+For container workflows driven by `deno serve` or hosts that bind their own socket (such as desktop
+hosts or custom auth proxies), use `.output/server/fetch.mjs`. It exports
+`default { fetch, close, [Symbol.asyncDispose] }` without listening on import, resolves public
+assets relative to `import.meta.url`, and serves the same pages, islands, public assets, and API
+routes as `.output/server/index.mjs`:
+
+```bash
+deno serve --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+```
+
+Programmatic hosts using `Deno.serve` should call `await server.shutdown()` followed by
+`await app.close()` so pending `ctx.waitUntil` tasks and unified-service shutdown hooks complete
+before exit. To gate static assets under `/assets/*` before Nitro serves them, check the session in
+a wrapper around `app.fetch(req, info)`. See
+[`@netscript/fresh-runtime`](/reference/fresh-runtime/#production-server-entrypoints) for the full
+entrypoint contract.
+
 If your project has an older `start` task without `--node-modules-dir=manual`, add the flag in
 `apps/dashboard/deno.json`. Without it, the built app does not find the packages of the service.
 

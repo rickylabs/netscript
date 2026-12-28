@@ -57,6 +57,40 @@ addEventListener('unload', () => void rpc.close());
 Keep window creation, exit-on-last-window, updater scheduling, and application shutdown in this
 composition root. Reusable UI must not decide those policies.
 
+### Host the built Fresh app on loopback
+
+A `deno-server` build emits `.output/server/fetch.mjs` alongside `.output/server/index.mjs` so the
+desktop process can bind `127.0.0.1:0` itself, gate every request (including `/assets/*`) behind a
+local session token before Nitro serves public assets, and close both the listener and Nitro hooks
+on exit:
+
+```ts no-check: imports build output ./.output/server/fetch.mjs
+import app from './.output/server/fetch.mjs';
+
+const sessionToken = crypto.randomUUID();
+
+const server = Deno.serve(
+  { hostname: '127.0.0.1', port: 0 },
+  (req, info) => {
+    if (req.headers.get('x-desktop-session') !== sessionToken) {
+      return new Response('Unauthorized', { status: 401 });
+    }
+    return app.fetch(req, info);
+  },
+);
+
+async function shutdown() {
+  await server.shutdown();
+  await app.close();
+}
+```
+
+Pass `--unstable-no-legacy-abort` to Deno so cancelled streaming renders propagate `req.signal`
+aborts. When compiling the desktop entry with `deno compile`, include both `--include .output/public`
+and `--include .output/server` so Nitro's `import.meta.url` asset lookup reads embedded static files
+from any working directory. See [`@netscript/fresh-runtime`](/reference/fresh-runtime/#production-server-entrypoints)
+for `waitUntil`, WebSocket, and shutdown details.
+
 ## 3. Call the contract from the webview
 
 The client infers its types from your existing service contract. You need no ambient

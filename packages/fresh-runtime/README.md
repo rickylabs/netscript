@@ -93,6 +93,10 @@ export const guard = define.middleware((ctx) => {
   run in memory and require no Deno permissions.
 - **`./vite` and `./nitro`:** require `--allow-env`, `--allow-read`, and `--allow-write` during
   builds.
+- **Built `.output/server/fetch.mjs`:** opens no listener and registers no signal handlers on
+  import. Importing it requires `--allow-read` and `--allow-env=NO_COLOR,TERM` with no
+  `--allow-net`. Serving SSR routes reads `NETSCRIPT_FRESH_SSR_PASSES` and public assets from disk
+  and therefore requires `--allow-read` and `--allow-env`; the host owns `--allow-net`.
 
 ## Lifecycle
 
@@ -109,6 +113,42 @@ Hydration preserves edits made before JavaScript arrives. A controlled input sti
 value from component state on later renders. If pre-boot text must survive a subsequent update,
 initialize the component's state from the input ref in a mount layout effect. The runtime does
 not dispatch synthetic input events.
+
+## Production server entrypoints
+
+Every `deno-server`, `node-server`, and `bun` build writes two server entries under `.output/server/`
+plus sibling TypeScript declarations in `.output/server/fetch.d.mts`:
+
+- **`.output/server/index.mjs`:** starts the Nitro server listener on module evaluation, handles
+  `SIGINT` and `SIGTERM`, and backs the generated `start` task.
+- **`.output/server/fetch.mjs`:** exports `default { fetch, close, [Symbol.asyncDispose] }` and
+  named `fetch` and `close` without opening a socket, registering signal handlers, or writing to
+  stdout or stderr on import.
+
+Both entries share the same compiled Nitro and Fresh application, serving pages, islands, public
+assets with identical cache headers, API routes, Nitro middleware, server hooks, error responses,
+and streaming SSR. Public assets resolve relative to `import.meta.url` so `.output/server/fetch.mjs`
+runs from any working directory.
+
+Run `.output/server/fetch.mjs` with `deno serve` or pass `app.fetch` to `Deno.serve` (add
+`--unstable-no-legacy-abort` on Deno so disconnects cancel streaming renders):
+
+```bash
+deno serve --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+```
+
+Nitro serves public assets before Fresh route middleware runs. To gate `/assets/*` and other static
+files behind authentication, wrap `app.fetch` in the host and check the session before delegating.
+
+When the host does not define `request.waitUntil`, `server/fetch.mjs` tracks promises passed to
+`ctx.waitUntil()` and awaits them in `app.close()` before running Nitro `close` hooks (such as
+unified-service disposal). A host-supplied `request.waitUntil` is preserved. Programmatic hosts
+should call `await server.shutdown()` followed by `await app.close()`; `deno serve` stops the
+listener on `SIGINT` and `SIGTERM` without calling `app.close()`. On `deno-server`, forwarding the
+original `Request` and `Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves
+`Deno.upgradeWebSocket(ctx.req)` and Nitro WebSocket upgrades when enabled. On `node-server` and
+`bun`, WebSocket upgrades stay with the host server (`http.Server` `upgrade` events or
+`Bun.serve({ websocket })`).
 
 ## Docs
 
