@@ -2,8 +2,11 @@ import type { SpaceDialect } from './space.ts';
 import { comment, lineEnd, quoted, splitPostgresSql } from './split.ts';
 
 /** First line of a PostgreSQL migration that runs outside a transaction. */
-const HEADER = '-- @netscript-no-transaction';
+export const HEADER = '-- @netscript-no-transaction';
 const header = /^\s*--[ \t]*@netscript-no-transaction[ \t]*(?:\r?\n|$)/;
+
+/** Whether the first line asks to run outside a transaction. */
+export const hasHeader = (sql: string): boolean => header.test(sql);
 
 /**
  * An index statement that PostgreSQL refuses inside a transaction.
@@ -19,16 +22,14 @@ export type ConcurrentIndexStatement =
     readonly table: string;
     /** Whether the index is unique. */
     readonly unique: boolean;
-    /** Whether the statement accepts an index that is already there. */
-    readonly ifNotExists: boolean;
+    /** What follows the table: access method, columns, options and condition. */
+    readonly definition: string;
   }
   | {
-    /** `DROP INDEX CONCURRENTLY`. */
+    /** `DROP INDEX CONCURRENTLY IF EXISTS`. */
     readonly action: 'drop';
     /** Name of the index. */
     readonly index: string;
-    /** Whether the statement accepts that the index is not there. */
-    readonly ifExists: boolean;
   }
   | {
     /** `REINDEX INDEX CONCURRENTLY` or `REINDEX TABLE CONCURRENTLY`. */
@@ -64,8 +65,13 @@ export type MigrationMode =
 
 const word = /[a-zA-Z_\u0080-\uFFFF][a-zA-Z0-9_$\u0080-\uFFFF]*/y;
 
+interface Token {
+  readonly text: string;
+  readonly at: number;
+}
+
 /** Words, quoted names and single characters. Reads only as far as the caller asks. */
-function* lex(sql: string): Generator<string, undefined> {
+function* lex(sql: string): Generator<Token, undefined> {
   for (let i = 0; i < sql.length;) {
     if (sql.startsWith('--', i)) i = lineEnd(sql, i);
     else if (sql.startsWith('/*', i)) i = comment(sql, i);
@@ -73,20 +79,20 @@ function* lex(sql: string): Generator<string, undefined> {
     else {
       word.lastIndex = i;
       const isQuoted = sql[i] === '"' || sql[i] === "'";
-      const token = isQuoted ? sql.slice(i, quoted(sql, i, false)) : word.exec(sql)?.[0] ?? sql[i];
-      yield token;
-      i += token.length;
+      const text = isQuoted ? sql.slice(i, quoted(sql, i, false)) : word.exec(sql)?.[0] ?? sql[i];
+      yield { text, at: i };
+      i += text.length;
     }
   }
 }
 
 class Reader {
-  private readonly tokens: Generator<string, undefined>;
-  private current: string | undefined;
+  private readonly tokens: Generator<Token, undefined>;
+  private current: Token | undefined;
 
-  constructor(sql: string) {
+  constructor(private readonly sql: string) {
     this.tokens = lex(sql);
-    this.current = this.tokens.next().value;
+    this.skip();
   }
 
   /** Whether nothing is left. */
@@ -94,11 +100,21 @@ class Reader {
     return this.current === undefined;
   }
 
+  /** The text from here to the end. */
+  get rest(): string {
+    return this.current ? this.sql.slice(this.current.at) : '';
+  }
+
+  /** Whether the next token fits. Does not move. */
+  at(expected: RegExp): boolean {
+    return this.current !== undefined && expected.test(this.current.text);
+  }
+
   /** Move past these keywords or characters. Stops at the first that does not fit. */
   take(...expected: readonly string[]): boolean {
     for (const item of expected) {
-      if (this.current?.toUpperCase() !== item) return false;
-      this.current = this.tokens.next().value;
+      if (this.current?.text.toUpperCase() !== item) return false;
+      this.skip();
     }
     return true;
   }
@@ -110,10 +126,10 @@ class Reader {
 
   /** Move past one name. */
   name(): string | undefined {
-    const { current } = this;
-    if (current === undefined || !/^["a-zA-Z_\u0080-\uFFFF]/.test(current)) return undefined;
-    this.current = this.tokens.next().value;
-    return current;
+    const text = this.current?.text;
+    if (text === undefined || !/^["a-zA-Z_\u0080-\uFFFF]/.test(text)) return undefined;
+    this.skip();
+    return text;
   }
 
   /** Move past a name with an optional schema. */
@@ -127,13 +143,19 @@ class Reader {
   }
 }
 
+/** The values that PostgreSQL reads as true. It has a few for false and rejects any other. */
+const enabled = /^(?:1|(['"]?)(?:true|on)\1)$/i;
+const optionEnd = /^[,)]$/;
+
 /** `REINDEX (CONCURRENTLY, VERBOSE) TABLE …` means the same as the keyword behind `TABLE`. */
 function concurrentOption(reader: Reader): boolean {
   if (!reader.take('(')) return false;
   let found = false;
   while (!reader.done && !reader.take(')')) {
     if (reader.take('CONCURRENTLY')) {
-      found = !reader.take('FALSE') && !reader.take('OFF') && !reader.take('0');
+      const accepted = reader.at(enabled);
+      if (accepted) reader.skip();
+      found = reader.at(optionEnd);
     } else reader.skip();
   }
   return found;
@@ -144,6 +166,8 @@ interface IndexCommand {
   readonly name: string;
   /** Absent when the statement has a form that cannot be checked after it ran. */
   readonly statement?: ConcurrentIndexStatement;
+  /** The form that a second run can repeat, when the statement does not have it. */
+  readonly repeatable?: string;
 }
 
 function createIndex(reader: Reader): IndexCommand | undefined {
@@ -152,14 +176,14 @@ function createIndex(reader: Reader): IndexCommand | undefined {
   const name = 'CREATE INDEX CONCURRENTLY';
   // PostgreSQL picks a name when none is given. Nobody could find such an index again.
   if (reader.take('ON')) return { name };
-  const ifNotExists = reader.take('IF', 'NOT', 'EXISTS');
+  reader.take('IF', 'NOT', 'EXISTS');
   const index = reader.name();
   if (index === undefined || !reader.take('ON')) return { name };
   reader.take('ONLY');
   const table = reader.qualified();
   return table === undefined
     ? { name }
-    : { name, statement: { action: 'create', index, table, unique, ifNotExists } };
+    : { name, statement: { action: 'create', index, table, unique, definition: reader.rest } };
 }
 
 function dropIndex(reader: Reader): IndexCommand | undefined {
@@ -168,9 +192,10 @@ function dropIndex(reader: Reader): IndexCommand | undefined {
   const ifExists = reader.take('IF', 'EXISTS');
   const index = reader.qualified();
   reader.take('RESTRICT');
-  return index === undefined || !reader.done
-    ? { name }
-    : { name, statement: { action: 'drop', index, ifExists } };
+  if (index === undefined || !reader.done) return { name };
+  return ifExists
+    ? { name, statement: { action: 'drop', index } }
+    : { name, repeatable: `${name} IF EXISTS ${index};` };
 }
 
 function reindex(reader: Reader): IndexCommand | undefined {
@@ -217,7 +242,7 @@ const refused = (
  * ```
  */
 export function migrationMode(dialect: SpaceDialect, sql: string): MigrationMode {
-  const outside = header.test(sql);
+  const outside = hasHeader(sql);
   if (dialect !== 'postgres') {
     return outside
       ? refused(
@@ -232,9 +257,11 @@ export function migrationMode(dialect: SpaceDialect, sql: string): MigrationMode
     for (const statement of statements) {
       const command = concurrentIndex(statement);
       if (command) {
+        const { name, repeatable } = command;
         return refused(
-          `${command.name} cannot run inside a transaction.`,
-          `Put the statement alone into a migration with \`${HEADER}\` as its first line.`,
+          `${name} cannot run inside a transaction.`,
+          `Put the statement alone into a migration with \`${HEADER}\` as its first line.` +
+            (repeatable ? ` Write \`${repeatable}\`.` : ''),
         );
       }
     }
@@ -246,12 +273,20 @@ export function migrationMode(dialect: SpaceDialect, sql: string): MigrationMode
       'Put each statement into its own migration.',
     );
   }
-  const statement = concurrentIndex(statements[0])?.statement;
-  return statement
-    ? Object.freeze({ kind: 'concurrent', statement: Object.freeze(statement) })
+  const command = concurrentIndex(statements[0]);
+  if (command?.repeatable) {
+    return refused(
+      `${command.name} needs IF EXISTS. A run can stop after the drop and before the migration ` +
+        `is recorded, and the next run then finds no index.`,
+      `Write \`${command.repeatable}\`.`,
+    );
+  }
+  return command?.statement
+    ? Object.freeze({ kind: 'concurrent', statement: Object.freeze(command.statement) })
     : refused(
       'The statement cannot run outside a transaction.',
-      `Use CREATE INDEX CONCURRENTLY with an index name, DROP INDEX CONCURRENTLY for one index, ` +
+      `Use CREATE INDEX CONCURRENTLY with an index name, ` +
+        `DROP INDEX CONCURRENTLY IF EXISTS for one index, ` +
         `REINDEX INDEX CONCURRENTLY or REINDEX TABLE CONCURRENTLY. ` +
         `For any other statement remove the line \`${HEADER}\`.`,
     );

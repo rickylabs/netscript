@@ -18,7 +18,7 @@ const index = (over: Partial<Extract<ConcurrentIndexStatement, { action: 'create
   index: 'members_email',
   table: 'members',
   unique: false,
-  ifNotExists: false,
+  definition: '(email)',
   ...over,
 });
 
@@ -30,25 +30,30 @@ Deno.test('the header runs one concurrent index statement outside a transaction'
     [BUILD, index()],
     [
       'create unique index concurrently if not exists members_email on only app.members (email)',
-      index({ table: 'app.members', unique: true, ifNotExists: true }),
+      index({ table: 'app.members', unique: true }),
     ],
     [
       'CREATE INDEX CONCURRENTLY "by ""e"" -- mail" ON "app" . "Members" USING gin (email)',
-      index({ index: '"by ""e"" -- mail"', table: '"app"."Members"' }),
+      index({
+        index: '"by ""e"" -- mail"',
+        table: '"app"."Members"',
+        definition: 'USING gin (email)',
+      }),
     ],
     [
       "/* why */ CREATE /* a /* nested */ note */ INDEX -- line\nCONCURRENTLY members_email ON members(email) WHERE email <> ';'",
-      index(),
+      index({ definition: "(email) WHERE email <> ';'" }),
     ],
-    ['DROP INDEX CONCURRENTLY members_email', {
-      action: 'drop',
-      index: 'members_email',
-      ifExists: false,
-    }],
+    // ONLY is reserved in PostgreSQL. As the name of a schema it needs quotes.
+    [
+      'CREATE INDEX CONCURRENTLY members_email ON "only".members (email)',
+      index({
+        table: '"only".members',
+      }),
+    ],
     ['DROP INDEX CONCURRENTLY IF EXISTS app.members_email RESTRICT;', {
       action: 'drop',
       index: 'app.members_email',
-      ifExists: true,
     }],
     ['REINDEX INDEX CONCURRENTLY members_email', {
       action: 'reindex',
@@ -85,6 +90,7 @@ Deno.test('the header with anything but one checkable index statement is refused
       'VACUUM members;',
       'CREATE INDEX CONCURRENTLY ON members (email);',
       'CREATE INDEX CONCURRENTLY IF NOT EXISTS ON members (email);',
+      'CREATE INDEX CONCURRENTLY a ON only.members (email);',
       'DROP INDEX CONCURRENTLY a, b;',
       'DROP INDEX CONCURRENTLY a CASCADE;',
       'REINDEX SCHEMA CONCURRENTLY app;',
@@ -97,6 +103,40 @@ Deno.test('the header with anything but one checkable index statement is refused
     const message = problem(migrationMode('postgres', HEADER + sql));
     assertStringIncludes(message, 'db.policy.denied: The statement cannot run outside', sql);
     assertStringIncludes(message, 'remove the line `-- @netscript-no-transaction`', sql);
+  }
+});
+
+Deno.test('a drop needs IF EXISTS, so that a second run is safe', () => {
+  assertEquals(
+    problem(migrationMode('postgres', HEADER + 'DROP INDEX CONCURRENTLY app.members_email;')),
+    'db.policy.denied: DROP INDEX CONCURRENTLY needs IF EXISTS. A run can stop after the drop ' +
+      'and before the migration is recorded, and the next run then finds no index. ' +
+      'Write `DROP INDEX CONCURRENTLY IF EXISTS app.members_email;`.',
+  );
+  assertEquals(
+    problem(migrationMode('postgres', 'DROP INDEX CONCURRENTLY members_email;')),
+    'db.policy.denied: DROP INDEX CONCURRENTLY cannot run inside a transaction. Put the ' +
+      'statement alone into a migration with `-- @netscript-no-transaction` as its first line. ' +
+      'Write `DROP INDEX CONCURRENTLY IF EXISTS members_email;`.',
+  );
+});
+
+Deno.test('REINDEX is concurrent only with a value that PostgreSQL reads as true', () => {
+  const kind = (value: string, text = HEADER) =>
+    migrationMode('postgres', `${text}REINDEX (CONCURRENTLY${value}, VERBOSE) TABLE members;`).kind;
+  for (const value of ['', ' true', " 'TRUE'", ' "true"', ' ON', " 'on'", ' 1']) {
+    assertEquals(kind(value), 'concurrent', value);
+    assertEquals(kind(value, ''), 'refused', value);
+  }
+  // PostgreSQL rejects the second row, and a value like that must not reach a table by mistake.
+  for (
+    const value of [
+      ...[' false', " 'false'", ' OFF', " 'off'", ' 0'],
+      ...[' f', " 'no'", ' n', " '0'", ' yes', " 't'", " '1'", ' 10', ' +1'],
+    ]
+  ) {
+    assertEquals(kind(value), 'refused', value);
+    assertEquals(kind(value, ''), 'transaction', value);
   }
 });
 
@@ -144,9 +184,11 @@ Deno.test('the header works only on PostgreSQL', () => {
 
 class StepStore extends MemoryMigrationStore {
   readonly steps: MigrationStep[] = [];
-  override commit(step: MigrationStep): Promise<void> {
+  built?: 'already-built';
+  override async commit(step: MigrationStep): Promise<void | 'already-built'> {
     this.steps.push(step);
-    return super.commit(step);
+    await super.commit(step);
+    if (step.concurrent) return this.built;
   }
 }
 
@@ -164,6 +206,7 @@ async function setup(...texts: readonly string[]) {
 Deno.test('a plan covers the mode and hands the statement to the store', async () => {
   const { port, store } = await setup('SELECT 1;', HEADER + BUILD, 'SELECT 2;');
   const plan = await port.plan('app');
+  assertEquals(plan.withoutTransaction, ['app.0002']);
   assertEquals(plan.migrations[1], {
     id: 'app.0002',
     digest: await migrationDigest(HEADER + BUILD),
@@ -172,6 +215,43 @@ Deno.test('a plan covers the mode and hands the statement to the store', async (
   await port.apply(plan);
   assertEquals(store.steps.map((step) => 'concurrent' in step), [false, true, false]);
   assertEquals(store.steps[1].concurrent, index());
+  assertEquals('withoutTransaction' in await port.plan('app'), false);
+});
+
+Deno.test('a plan names what runs outside a transaction in the order of the run', async () => {
+  const migrations = [{
+    id: '0001',
+    sql: HEADER + BUILD,
+    digest: await migrationDigest(HEADER + BUILD),
+  }];
+  const spaces = [
+    defineDbSpace('sales', { schema: {}, migrations, dependsOn: ['users'] }),
+    defineDbSpace('users', { schema: {}, migrations }),
+  ];
+  const plan = await createMigrationPort({ target: 'app', spaces, store: new StepStore() })
+    .plan('app');
+  assertEquals(plan.withoutTransaction, ['users.0001', 'sales.0001']);
+  assertEquals(plan.migrations.map(({ id }) => id), plan.withoutTransaction);
+});
+
+Deno.test('the approval of a plan covers what runs outside a transaction', async () => {
+  const { port, store } = await setup('SELECT 1;', HEADER + BUILD);
+  const plan = await port.plan('app');
+  const { withoutTransaction: _, ...hidden } = plan;
+  for (const changed of [hidden, { ...plan, withoutTransaction: ['app.0001'] }]) {
+    const error = await assertRejects(() => port.apply(changed), DbError);
+    assertEquals(error.code, 'db.migration.digest_mismatch');
+  }
+  assertEquals(store.writes, []);
+  assertEquals((await port.apply(JSON.parse(JSON.stringify(plan)))).applied.length, 2);
+});
+
+Deno.test('the receipt names an index that an earlier run had built', async () => {
+  const { port, store } = await setup('SELECT 1;', HEADER + BUILD);
+  store.built = 'already-built';
+  const receipt = await port.applyLatest('app');
+  assertEquals(receipt.applied, ['app.0001', 'app.0002']);
+  assertEquals(receipt.alreadyBuilt, ['app.0002']);
 });
 
 Deno.test('a refused migration writes nothing, not even the ones before it', async () => {
