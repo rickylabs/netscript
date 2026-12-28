@@ -16,6 +16,7 @@ import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.t
 import { createMssqlPool } from '../src/adapters/mssql-pool.ts';
 import { buildMssqlDatabaseDefinition } from '../src/application/database.ts';
 import { parseMssqlConnection } from '../src/domain/capabilities.ts';
+import { createMssqlErrors } from '../src/domain/errors.ts';
 import type { MssqlPoolPort, MssqlTransactionPort } from '../src/ports/pool.ts';
 
 Deno.test('mssqlCapabilities reports exact SQL Server capability profile', () => {
@@ -270,17 +271,20 @@ Deno.test('execute(d => d.transaction) binds tx handle, rolls back, sanitizes er
     ensureConnected() {
       return Promise.resolve();
     },
-    query(sqlText, _params, signal) {
+    query(sqlText, _params, options) {
       if (hangHealth && sqlText.includes('SELECT 1')) {
         return new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+          options?.signal?.addEventListener('abort', () => {
+            reject(new DbError('db.connection.timeout'));
+          }, { once: true });
         });
       }
       return Promise.resolve([{ ok: 1 }] as never);
     },
     beginTransaction() {
       if (failBegin) {
-        return Promise.reject(new Error('Login failed for user sa at 10.0.0.9 SELECT secret'));
+        const error = new Error('Login failed for user sa at 10.0.0.9 SELECT secret');
+        return Promise.reject(createMssqlErrors('main').translate(error, { phase: 'begin' }));
       }
       let active = true;
       const txPort: MssqlTransactionPort = {
@@ -295,15 +299,13 @@ Deno.test('execute(d => d.transaction) binds tx handle, rolls back, sanitizes er
         commit() {
           active = false;
           events.push('tx:commit');
-          return Promise.resolve();
+          return Promise.resolve({ outcome: 'committed' });
         },
         rollback() {
-          if (failRollback) {
-            return Promise.reject(new Error('EREQINPROG'));
-          }
+          if (failRollback) return Promise.resolve(false);
           active = false;
           events.push('tx:rollback');
-          return Promise.resolve();
+          return Promise.resolve(true);
         },
         retire() {
           active = false;
@@ -529,8 +531,8 @@ Deno.test('MSSQL maps rethrown driver errors while preserving application errors
         rawHandle: { request: makeReq },
         active: true,
         batch: () => Promise.resolve([]),
-        commit: () => Promise.resolve(),
-        rollback: () => Promise.resolve(),
+        commit: () => Promise.resolve({ outcome: 'committed' }),
+        rollback: () => Promise.resolve(true),
         retire: () => Promise.resolve(),
       }),
     close: () => Promise.resolve(),

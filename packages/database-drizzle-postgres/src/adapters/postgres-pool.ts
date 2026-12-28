@@ -1,12 +1,11 @@
 import { context } from '@opentelemetry/api';
-import type { CommitResult } from '@netscript/database/driver';
+import { type CommitResult, isPostgresRefusal } from '@netscript/database/driver';
 import type {
   DbInstrumentation,
   DbQueryScope,
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
-import { isPostgresRefusal } from '@netscript/database/driver';
 import { createPostgresErrors, type PostgresErrors } from '../domain/errors.ts';
 import type {
   PostgresClientPort,
@@ -26,6 +25,8 @@ export interface NativePostgresPoolConfig {
   readonly telemetry?: DbInstrumentation;
   /** Error boundary of the target. A pool of its own gets one without a hook. */
   readonly errors?: PostgresErrors;
+  /** Use this pool of the driver instead of a new one for `url`. */
+  readonly pool?: Pool;
 }
 
 type TelemetryPlugin = InstrumentedConnection['plugin'];
@@ -114,7 +115,7 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
   const bindings = telemetry?.operation ? undefined : telemetry;
   const plugins = bindings ? [createRouterPlugin(instrumentedByPid)] : undefined;
 
-  const pool: Pool = createPool({
+  const pool: Pool = config.pool ?? createPool({
     url,
     ...(max !== undefined ? { max } : {}),
     ...(idleTimeoutMillis !== undefined ? { idleTimeoutMillis } : {}),

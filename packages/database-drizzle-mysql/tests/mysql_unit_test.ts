@@ -15,6 +15,7 @@ import {
 import { createGuardedMysqlDatabase } from '../src/adapters/guarded-connection.ts';
 import { buildMysqlDatabaseDefinition } from '../src/application/database.ts';
 import { parseMysqlConnection } from '../src/domain/capabilities.ts';
+import { createMysqlErrors } from '../src/domain/errors.ts';
 import type { MysqlClientPort, MysqlPoolPort } from '../src/ports/pool.ts';
 
 Deno.test('mysqlCapabilities reports exact MySQL capability profile', () => {
@@ -263,17 +264,20 @@ Deno.test('MySQL sanitizes transaction control errors, aborts stalled checkHealt
       },
       query(sqlText) {
         if (failStartTx && sqlText === 'START TRANSACTION') {
-          return Promise.reject(
-            Object.assign(new Error("Access denied for user 'svc'@'10.0.0.9'"), {
-              code: 'ER_ACCESS_DENIED_ERROR',
-              errno: 1045,
-            }),
-          );
+          const error = Object.assign(new Error("Access denied for user 'svc'@'10.0.0.9'"), {
+            code: 'ER_ACCESS_DENIED_ERROR',
+            errno: 1045,
+          });
+          return Promise.reject(createMysqlErrors('main').translate(error, { phase: 'begin' }));
         }
         if (hangHealth && sqlText.includes('SELECT 1')) {
           return new Promise(() => {});
         }
         return Promise.resolve([{ ok: 1 }] as never);
+      },
+      commit() {
+        inTransaction = false;
+        return Promise.resolve({ outcome: 'committed' });
       },
       destroy() {
         if (!closed) {
@@ -408,6 +412,7 @@ Deno.test('MySQL adapter binds db.system.name=mysql on spans and metrics when in
         closed: false,
         inTransaction: false,
         query: () => Promise.resolve([]),
+        commit: () => Promise.resolve({ outcome: 'committed' }),
         destroy: () => Promise.resolve(),
       }),
     release() {},
@@ -484,6 +489,10 @@ Deno.test('MySQL preserves application callback errors across rollback (even if 
           return Promise.reject(new Error('socket closed during rollback'));
         }
         return Promise.resolve([{ ok: 1 }] as never);
+      },
+      commit() {
+        inTransaction = false;
+        return Promise.resolve({ outcome: 'committed' });
       },
       destroy() {
         if (!closed) {

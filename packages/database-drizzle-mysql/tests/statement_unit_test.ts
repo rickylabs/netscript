@@ -8,6 +8,7 @@ import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { createGuardedMysqlDatabase } from '../src/adapters/guarded-connection.ts';
+import { createMysqlErrors } from '../src/domain/errors.ts';
 
 const members = mysqlTable('app__members', {
   id: int('id').primaryKey(),
@@ -37,6 +38,7 @@ const guard = {
   signal: new AbortController().signal,
   assertActive: () => {},
   runNested: () => Promise.reject(new Error('unused')),
+  errors: createMysqlErrors('main'),
 };
 const client = {
   rawConnection: {
