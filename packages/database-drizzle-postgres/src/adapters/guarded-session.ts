@@ -1,18 +1,23 @@
 import { DbError } from '@netscript/database/contracts';
-import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
-import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { PreparedQueryConfig } from 'drizzle-orm/pg-core';
 import {
   type Connection,
   type PostgresBatchItem,
   type PostgresBatchOptions,
   type PostgresClient,
+  PostgresDatabase,
   type PostgresPreparedQuery,
   PostgresSession,
 } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { markPostgresDriverError, resolvePostgresError } from '../domain/error-boundary.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
-import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
+import type { PostgresClientPort, PostgresQueryResult } from '../ports/pool.ts';
+import {
+  type DrizzleDispatchGuard,
+  observedQuery,
+  type ParallelDispatchGuard,
+} from './observed-query.ts';
 import {
   buildBatchMetrics,
   buildDriverQueryOpts,
@@ -23,69 +28,15 @@ import {
   SHARED_DIALECT,
 } from './prepared-query.ts';
 
-/** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
-export interface DrizzleDispatchGuard {
-  readonly target: string;
-  readonly space: string;
-  readonly rlsActive: boolean;
-  readonly txDepth: number;
-  readonly inTransaction?: boolean;
-  readonly signal?: AbortSignal;
-  readonly hooks?: DbHooks;
-  readonly telemetry?: DbInstrumentation;
-  readonly operationName?: string;
-  readonly allowPipeline?: boolean;
-  readonly allowParallel?: boolean;
-  readonly pool?: PostgresPoolPort;
-  readonly onInFlightDelta?: (delta: number) => void;
-  assertActive(): void;
-  runNested<T>(work: () => Promise<T>): Promise<T>;
-}
-
-/** Per-dispatch guard for non-transactional `space.parallel(...)` execution over a pool. */
-export interface ParallelDispatchGuard {
-  readonly target: string;
-  readonly space: string;
-  readonly signal?: AbortSignal;
-  readonly hooks?: DbHooks;
-  readonly telemetry?: DbInstrumentation;
-  readonly operationName?: string;
-  readonly onInFlightDelta?: (delta: number) => void;
-  assertActive(): void;
-}
-
-/** Run a query in its span. Without telemetry, or without a name for the query, only run it. */
-export function observedQuery<T>(
-  client: PostgresClientPort | undefined,
-  guard: Pick<DrizzleDispatchGuard, 'operationName' | 'rlsActive' | 'txDepth' | 'telemetry'>,
-  query: DbQueryContext,
-  statement: string | undefined,
-  exec: () => PromiseLike<T>,
-): PromiseLike<T> {
-  const { operationName, rlsActive, txDepth, telemetry } = guard;
-  const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
-  if (telemetry?.operation) {
-    // The binding of a connection takes one query at a time, and a caller can send several.
-    const name = telemetry.operation(query.space, query.operation, query.collection);
-    if (!name) return exec();
-    return telemetry.observe(name, scope, async () => {
-      try {
-        return await exec();
-      } catch (error) {
-        // The span of a failed query has the same DbError code that the caller gets.
-        const context = { target: query.target, space: query.space, rlsContext: rlsActive };
-        throw mapPostgresError(error, context);
-      }
-    });
-  }
-  return operationName && client ? client.runInstrumented(operationName, scope, exec) : exec();
-}
+export { observedQuery };
+export type { DrizzleDispatchGuard, ParallelDispatchGuard };
 
 /**
  * Guarded `PostgresSession` subclass enforcing lifetime fencing, sanitized `DbError`
  * unwrapping, hooks, telemetry, and single-RTT `batch()` / `pipeline()` / `parallel()` execution.
  */
 export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIONS> {
+  readonly #guardedClient: PostgresClient;
   readonly #clientPort: PostgresClientPort | undefined;
   readonly #rawConn: Connection | undefined;
   readonly #guard: DrizzleDispatchGuard;
@@ -97,6 +48,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
     guard: DrizzleDispatchGuard,
   ) {
     super(guardedClient, SHARED_DIALECT, EMPTY_RELATIONS, { paramsInErrors: false });
+    this.#guardedClient = guardedClient;
     this.#clientPort = clientPort;
     this.#rawConn = rawConn;
     this.#guard = guard;
@@ -116,14 +68,43 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
       try {
         return await origExecute(placeholderValues);
       } catch (error) {
-        throw mapPostgresError(error, {
+        throw resolvePostgresError(error, {
           target: guard.target,
           space: guard.space,
           rlsContext: guard.rlsActive,
+          phase: 'query',
+          mapError: guard.mapError,
         });
       }
     };
     return prepared;
+  }
+
+  override transaction<T>(
+    transaction: Parameters<PostgresSession<typeof EMPTY_RELATIONS>['transaction']>[0],
+  ): Promise<T> {
+    const guard = this.#guard;
+    guard.assertActive();
+    if (typeof transaction !== 'function') {
+      throw new DbError('db.tx.context_mismatch', { target: guard.target, space: guard.space });
+    }
+    return guard.runNested(() => {
+      const nestedSession = new GuardedPostgresSession(
+        this.#guardedClient,
+        this.#clientPort,
+        this.#rawConn,
+        { ...guard, txDepth: guard.txDepth + 1, inTransaction: true },
+      );
+      const nestedDb = new PostgresDatabase(SHARED_DIALECT, nestedSession, EMPTY_RELATIONS);
+      Object.defineProperty(nestedDb, '$client', {
+        value: this.#guardedClient,
+        configurable: true,
+        writable: true,
+      });
+      return (
+        transaction as unknown as (tx: PostgresDatabase<typeof EMPTY_RELATIONS>) => Promise<T>
+      )(nestedDb);
+    });
   }
 
   override async batch<U extends PostgresBatchItem, T extends Readonly<[U, ...U[]]>>(
@@ -274,10 +255,13 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
         const durationMs = performance.now() - start;
         for (const ctx of contexts) guard.hooks.query('onError', { ...ctx, durationMs });
       }
-      throw mapPostgresError(error, {
+      markPostgresDriverError(error);
+      throw resolvePostgresError(error, {
         target: guard.target,
         space: guard.space,
         rlsContext: guard.rlsActive,
+        phase: 'query',
+        mapError: guard.mapError,
       });
     } finally {
       guard.onInFlightDelta?.(-1);
@@ -346,12 +330,15 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
           if (guard.hooks && contexts) {
             guard.hooks.query('onError', { ...contexts[i]!, durationMs });
           }
+          markPostgresDriverError(res.reason);
           out[i] = {
             status: 'rejected',
-            reason: mapPostgresError(res.reason, {
+            reason: resolvePostgresError(res.reason, {
               target: guard.target,
               space: guard.space,
               rlsContext: false,
+              phase: 'query',
+              mapError: guard.mapError,
             }),
           };
           continue;
@@ -368,10 +355,12 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
           }
           out[i] = {
             status: 'rejected',
-            reason: mapPostgresError(error, {
+            reason: resolvePostgresError(error, {
               target: guard.target,
               space: guard.space,
               rlsContext: false,
+              phase: 'query',
+              mapError: guard.mapError,
             }),
           };
         }
@@ -420,6 +409,8 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
                 mode,
                 name: entry.name,
                 shape: entry.shape,
+                space: guard.space,
+                phase: 'query',
               });
             } else {
               const client = await pool.acquire(guard.signal);
@@ -431,6 +422,8 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
                     name: entry.name,
                     shape: entry.shape,
                     signal: guard.signal,
+                    space: guard.space,
+                    phase: 'query',
                   });
                 result = guard.telemetry && ctx
                   ? await observedQuery(client, guard, ctx, entry.sql, run)
@@ -454,10 +447,13 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
             if (guard.hooks && ctx) {
               guard.hooks.query('onError', { ...ctx, durationMs: performance.now() - start });
             }
-            throw mapPostgresError(error, {
+            markPostgresDriverError(error);
+            throw resolvePostgresError(error, {
               target: guard.target,
               space: guard.space,
               rlsContext: false,
+              phase: 'query',
+              mapError: guard.mapError,
             });
           }
         }),

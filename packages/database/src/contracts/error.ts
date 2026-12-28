@@ -29,9 +29,47 @@ export interface DbErrorDetails {
   readonly target?: string;
   /** Registered space identifier, when available. */
   readonly space?: string;
+  /** Five-character SQLSTATE reported by the database server, when available. */
+  readonly sqlState?: string;
+  /** Schema constraint identifier reported by the database server, when available. */
+  readonly constraint?: string;
   /** Suggested next step without driver details. */
   readonly nextAction: string;
 }
+
+/** Execution phase at the driver boundary where a database failure occurred. */
+export type DbErrorPhase =
+  | 'acquire'
+  | 'begin'
+  | 'query'
+  | 'transaction'
+  | 'commit'
+  | 'rollback';
+
+/** Bounded metadata passed alongside a raw driver error to an opt-in boundary mapper. */
+export interface DbErrorBoundaryContext {
+  /** Driver-boundary phase where the failure occurred. */
+  readonly phase: DbErrorPhase;
+  /** Logical target identifier, when configured. */
+  readonly target?: string;
+  /** Registered space identifier, when applicable. */
+  readonly space?: string;
+  /** Validated five-character SQLSTATE extracted from the driver error, when present. */
+  readonly sqlState?: string;
+  /** Validated schema constraint identifier extracted from the driver error, when present. */
+  readonly constraint?: string;
+  /** Default sanitized `DbError` NetScript will throw if the mapper returns `undefined`. */
+  readonly defaultError: DbError;
+}
+
+/**
+ * Synchronous opt-in hook invoked at the driver boundary before raw driver details are discarded.
+ * Return an application `Error` to replace the default `DbError`, or `undefined` to keep it.
+ */
+export type DbDriverErrorMapper = (
+  raw: unknown,
+  context: DbErrorBoundaryContext,
+) => Error | undefined;
 
 /** RPC status names for the public database error mapping. */
 export type DbRpcCode =
@@ -106,9 +144,22 @@ export class DbError extends Error implements DbErrorDetails {
   readonly space?: string;
   /** Registered entity name. */
   readonly entity?: string;
+  /** Five-character SQLSTATE reported by the database server, when available. */
+  readonly sqlState?: string;
+  /** Schema constraint identifier reported by the database server, when available. */
+  readonly constraint?: string;
 
-  /** Pass logical names only. Driver errors and queries are never accepted as messages. */
-  constructor(code: DbErrorCode, names: { target?: string; space?: string; entity?: string } = {}) {
+  /** Pass logical names and bounded server identifiers only. Driver messages and queries are never accepted. */
+  constructor(
+    code: DbErrorCode,
+    names: {
+      target?: string;
+      space?: string;
+      entity?: string;
+      sqlState?: string;
+      constraint?: string;
+    } = {},
+  ) {
     if (typeof code !== 'string' || !Object.hasOwn(failures, code)) {
       throw new TypeError('Unknown database error code.');
     }
@@ -125,6 +176,15 @@ export class DbError extends Error implements DbErrorDetails {
       if (typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/.test(value)) {
         this[key] = value;
       }
+    }
+    if (typeof names.sqlState === 'string' && /^[0-9A-Z]{5}$/.test(names.sqlState)) {
+      this.sqlState = names.sqlState;
+    }
+    if (
+      typeof names.constraint === 'string' &&
+      /^[a-zA-Z_][a-zA-Z0-9_$.-]{0,127}$/.test(names.constraint)
+    ) {
+      this.constraint = names.constraint;
     }
   }
 }

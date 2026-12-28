@@ -1,166 +1,24 @@
 import { DbError } from '@netscript/database/contracts';
+import {
+  CHECK_CODES,
+  CHECK_ERRNOS,
+  CONNECTION_CODES,
+  CONNECTION_ERRNOS,
+  DENIED_CODES,
+  DENIED_ERRNOS,
+  DENO_CONNECTION_ERROR_NAMES,
+  FOREIGN_KEY_CODES,
+  FOREIGN_KEY_ERRNOS,
+  INVALID_INPUT_CODES,
+  INVALID_INPUT_ERRNOS,
+  SQLSTATE_PATTERN,
+  TIMEOUT_CODES,
+  TIMEOUT_ERRNOS,
+  UNIQUE_CODES,
+  UNIQUE_ERRNOS,
+} from './error-codes.ts';
 
-const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
-
-const UNIQUE_CODES = new Set([
-  'ER_DUP_ENTRY',
-  'ER_DUP_KEY',
-  'ER_DUP_ENTRY_WITH_KEY_NAME',
-]);
-const UNIQUE_ERRNOS = new Set([1022, 1062, 1586]);
-
-const FOREIGN_KEY_CODES = new Set([
-  'ER_NO_REFERENCED_ROW',
-  'ER_ROW_IS_REFERENCED',
-  'ER_ROW_IS_REFERENCED_2',
-  'ER_NO_REFERENCED_ROW_2',
-]);
-const FOREIGN_KEY_ERRNOS = new Set([1216, 1217, 1451, 1452]);
-
-const CHECK_CODES = new Set([
-  'ER_CHECK_CONSTRAINT_VIOLATED',
-  'ER_BAD_NULL_ERROR',
-  'ER_NO_DEFAULT_FOR_FIELD',
-  'ER_PRIMARY_CANT_HAVE_NULL',
-]);
-const CHECK_ERRNOS = new Set([1048, 1171, 1364, 3819]);
-
-const INVALID_INPUT_CODES = new Set([
-  'ER_WARN_DATA_OUT_OF_RANGE',
-  'WARN_DATA_TRUNCATED',
-  'ER_TRUNCATED_WRONG_VALUE',
-  'ER_DIVISION_BY_ZERO',
-  'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD',
-  'ER_DATA_TOO_LONG',
-  'ER_WRONG_VALUE_FOR_TYPE',
-  'ER_WRONG_VALUE',
-  'ER_DATA_OUT_OF_RANGE',
-  'ER_INVALID_JSON_TEXT',
-  'ER_INVALID_JSON_TEXT_IN_PARAM',
-  'ER_INVALID_JSON_PATH',
-  'ER_INVALID_JSON_CHARSET',
-]);
-const INVALID_INPUT_ERRNOS = new Set([
-  1264,
-  1265,
-  1292,
-  1365,
-  1366,
-  1406,
-  1411,
-  1525,
-  1690,
-  3140,
-  3141,
-  3143,
-  3144,
-]);
-
-const DENIED_CODES = new Set([
-  'ER_DBACCESS_DENIED_ERROR',
-  'ER_ACCESS_DENIED_ERROR',
-  'ER_TABLEACCESS_DENIED_ERROR',
-  'ER_COLUMNACCESS_DENIED_ERROR',
-  'ER_SPECIFIC_ACCESS_DENIED_ERROR',
-  'ER_PROCACCESS_DENIED_ERROR',
-  'ER_ACCESS_DENIED_NO_PASSWORD_ERROR',
-]);
-const DENIED_ERRNOS = new Set([1044, 1045, 1142, 1143, 1227, 1370, 1698]);
-
-const TIMEOUT_CODES = new Set([
-  'ER_LOCK_WAIT_TIMEOUT',
-  'ER_QUERY_INTERRUPTED',
-  'ER_QUERY_TIMEOUT',
-  'ER_LOCK_NOWAIT',
-  'PROTOCOL_SEQUENCE_TIMEOUT',
-  'POOL_ACQUIRE_TIMEOUT',
-  'ETIMEDOUT',
-]);
-const TIMEOUT_ERRNOS = new Set([1205, 1317, 3024, 3572]);
-
-const CONNECTION_CODES = new Set([
-  'ER_DISK_FULL',
-  'ER_OUTOFMEMORY',
-  'ER_OUT_OF_SORTMEMORY',
-  'ER_CON_COUNT_ERROR',
-  'ER_BAD_DB_ERROR',
-  'ER_SERVER_SHUTDOWN',
-  'ER_FORCING_CLOSE',
-  'ER_IPSOCK_ERROR',
-  'ER_RECORD_FILE_FULL',
-  'ER_ABORTING_CONNECTION',
-  'ER_NET_READ_ERROR',
-  'ER_NET_READ_INTERRUPTED',
-  'ER_NET_ERROR_ON_WRITE',
-  'ER_NET_WRITE_INTERRUPTED',
-  'ER_TOO_MANY_USER_CONNECTIONS',
-  'ER_USER_LIMIT_REACHED',
-  'CR_CONNECTION_ERROR',
-  'CR_CONN_HOST_ERROR',
-  'CR_SERVER_GONE_ERROR',
-  'CR_SERVER_LOST',
-  'POOL_CLOSED',
-  'POOL_ENQUEUELIMIT',
-  'POOL_NONEONLINE',
-  'POOL_NOEXIST',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ECONNABORTED',
-  'EPIPE',
-  'ENOTFOUND',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'EHOSTDOWN',
-  'EAI_AGAIN',
-  'EAI_NONAME',
-  'EADDRNOTAVAIL',
-  'ESHUTDOWN',
-  'EPROTO',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'CERT_UNTRUSTED',
-  'CERT_REVOKED',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
-const CONNECTION_ERRNOS = new Set([
-  1021,
-  1037,
-  1038,
-  1040,
-  1049,
-  1053,
-  1080,
-  1081,
-  1114,
-  1152,
-  1158,
-  1159,
-  1160,
-  1161,
-  1203,
-  1226,
-  2002,
-  2003,
-  2006,
-  2013,
-]);
-
-const DENO_CONNECTION_ERROR_NAMES = new Set([
-  'ConnectionRefused',
-  'ConnectionReset',
-  'ConnectionAborted',
-  'BrokenPipe',
-  'UnexpectedEof',
-  'AddrNotAvailable',
-  'NetworkUnreachable',
-  'HostUnreachable',
-]);
+const driverErrors = new WeakSet<object>();
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -189,6 +47,30 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
+/** Mark a raw error thrown directly by a `mysql2` driver or pool call. */
+export function markMysqlDriverError(error: unknown): void {
+  if (typeof error === 'object' && error !== null) {
+    driverErrors.add(error);
+  }
+}
+
+/**
+ * Preserve application callback errors untouched while ensuring driver-originated errors
+ * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
+ */
+export function resolveMysqlCallbackError(
+  error: unknown,
+  context: ErrorContext = {},
+): unknown {
+  if (error instanceof DbError) return error;
+  if (typeof error === 'object' && error !== null) {
+    if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
+      return mapMysqlError(error, context);
+    }
+  }
+  return error;
+}
+
 /**
  * Map a `mysql2` or Drizzle failure into a sanitized `DbError`.
  * Raw SQL, parameter values, credentials and server addresses are never copied.
@@ -211,17 +93,30 @@ export function mapMysqlError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
+  const chain = unwrapChain(error);
+  for (const entry of chain) {
+    if (entry instanceof DbError) return entry;
+  }
+  let sqlState: string | undefined;
+  for (const entry of chain) {
+    const rawSqlState = readProp(entry, 'sqlState');
+    if (typeof rawSqlState === 'string' && SQLSTATE_PATTERN.test(rawSqlState)) {
+      sqlState = rawSqlState;
+      break;
+    }
+  }
   return knownMysqlError(error, context) ??
-    new DbError('db.query.failed', registeredNames(context));
+    new DbError('db.query.failed', registeredNames(context, sqlState));
 }
 
 type ErrorContext = NonNullable<Parameters<typeof mapMysqlError>[1]>;
 
-function registeredNames(context: ErrorContext) {
+function registeredNames(context: ErrorContext, sqlState?: string) {
   return {
     ...(context.target ? { target: context.target } : {}),
     ...(context.space ? { space: context.space } : {}),
     ...(context.entity ? { entity: context.entity } : {}),
+    ...(sqlState ? { sqlState } : {}),
   };
 }
 
@@ -231,8 +126,8 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
   for (const entry of chain) {
     if (entry instanceof DbError) return entry;
   }
-  const names = registeredNames(context);
 
+  let firstSqlState: string | undefined;
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
@@ -255,34 +150,36 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     const sqlState = typeof rawSqlState === 'string' && SQLSTATE_PATTERN.test(rawSqlState)
       ? rawSqlState
       : '';
+    if (sqlState !== '' && firstSqlState === undefined) firstSqlState = sqlState;
     if (code !== '' || errno !== undefined || sqlState !== '') {
       hasAnyCode = true;
     }
 
+    const details = registeredNames(context, firstSqlState);
     if (UNIQUE_CODES.has(code) || (errno !== undefined && UNIQUE_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.unique', names);
+      return new DbError('db.constraint.unique', details);
     }
     if (FOREIGN_KEY_CODES.has(code) || (errno !== undefined && FOREIGN_KEY_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.foreign_key', names);
+      return new DbError('db.constraint.foreign_key', details);
     }
     if (CHECK_CODES.has(code) || (errno !== undefined && CHECK_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.check', names);
+      return new DbError('db.constraint.check', details);
     }
     if (
       INVALID_INPUT_CODES.has(code) ||
       (errno !== undefined && INVALID_INPUT_ERRNOS.has(errno)) ||
       sqlState.startsWith('22')
     ) {
-      return new DbError('db.query.invalid_input', names);
+      return new DbError('db.query.invalid_input', details);
     }
     if (sqlState.startsWith('23')) {
-      return new DbError('db.constraint.check', names);
+      return new DbError('db.constraint.check', details);
     }
     if (code === 'ER_LOCK_DEADLOCK' || errno === 1213) {
-      return new DbError('db.tx.deadlock_detected', names);
+      return new DbError('db.tx.deadlock_detected', details);
     }
     if (code === 'ER_CHECKREAD' || errno === 1020 || sqlState === '40001') {
-      return new DbError('db.tx.serialization_failure', names);
+      return new DbError('db.tx.serialization_failure', details);
     }
     if (
       DENIED_CODES.has(code) ||
@@ -324,6 +221,7 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     }
   }
 
+  const names = registeredNames(context, firstSqlState);
   if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
     return new DbError('db.tx.unknown_commit_outcome', names);
   }

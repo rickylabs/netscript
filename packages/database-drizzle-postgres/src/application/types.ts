@@ -1,3 +1,4 @@
+import type { DbDriverErrorMapper } from '@netscript/database/contracts';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import type {
@@ -28,6 +29,12 @@ export interface PostgresTargetOptions {
   readonly defaultOperation?: string;
   /** Optional tenant NOLOGIN role name. Defaults to `'netscript_app_tenant'`. */
   readonly tenantRole?: string;
+  /**
+   * Optional synchronous error mapper invoked at the driver boundary before raw
+   * driver details are discarded. Return an application `Error` to replace the
+   * default `DbError`, or `undefined` to keep it.
+   */
+  readonly mapError?: DbDriverErrorMapper;
 }
 
 /** Validated immutable configuration for a PostgreSQL 18 target. */
@@ -198,6 +205,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
     readonly idleTimeoutMillis?: number;
     readonly acquireTimeoutMillis?: number;
     readonly telemetry?: DbInstrumentation;
+    readonly mapError?: DbDriverErrorMapper;
   }): PostgresPoolPort;
   createGuardedDb(
     client: PostgresClientPort,
@@ -214,6 +222,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly allowPipeline?: boolean;
       readonly allowParallel?: boolean;
       readonly pool?: PostgresPoolPort;
+      readonly mapError?: DbDriverErrorMapper;
       readonly onInFlightDelta?: (delta: number) => void;
       assertActive(): void;
       runNested<T>(work: () => Promise<T>): Promise<T>;
@@ -228,6 +237,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly mapError?: DbDriverErrorMapper;
       readonly onInFlightDelta?: (delta: number) => void;
       assertActive(): void;
     },

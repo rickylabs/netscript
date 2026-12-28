@@ -1,7 +1,7 @@
 import type { MssqlConnectionSettings } from '@netscript/database/connection-strings/mssql';
 import { DbError } from '@netscript/database/contracts';
 import mssql from 'mssql';
-import { mapMssqlError } from '../domain/errors.ts';
+import { mapMssqlError, markMssqlDriverError } from '../domain/errors.ts';
 import type { MssqlPoolPort, MssqlTransactionPort } from '../ports/pool.ts';
 
 function raceWithSignal<T>(
@@ -139,6 +139,7 @@ export function createMssqlPool(config: {
         );
         return (res.recordset ?? []) as T[];
       } catch (error) {
+        markMssqlDriverError(error);
         throw mapMssqlError(error, { target: config.target });
       }
     },
@@ -150,6 +151,7 @@ export function createMssqlPool(config: {
           forceCloseAcquiredConnection(tx);
         });
       } catch (error) {
+        markMssqlDriverError(error);
         throw mapMssqlError(error, { target: config.target });
       }
 

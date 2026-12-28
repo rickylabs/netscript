@@ -298,7 +298,11 @@ export function createPostgresMigrationStore(
                 { signal: stepSignal },
               );
               commitPhase = true;
-              await client.query('COMMIT', [], { signal: stepSignal });
+              await client.query('COMMIT', [], {
+                signal: stepSignal,
+                phase: 'commit',
+                commitPhase: true,
+              });
             } catch (error) {
               if (commitPhase) {
                 retire = true;
@@ -348,7 +352,11 @@ export function createPostgresMigrationStore(
                 { signal: stepSignal },
               );
               commitPhase = true;
-              await client.query('COMMIT', [], { signal: stepSignal });
+              await client.query('COMMIT', [], {
+                signal: stepSignal,
+                phase: 'commit',
+                commitPhase: true,
+              });
             } catch (error) {
               if (commitPhase) {
                 retire = true;

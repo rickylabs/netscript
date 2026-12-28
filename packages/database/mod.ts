@@ -30,9 +30,12 @@
 // ============================================================================
 
 export {
+  type DbDriverErrorMapper,
   DbError,
+  type DbErrorBoundaryContext,
   type DbErrorCode,
   type DbErrorDetails,
+  type DbErrorPhase,
   type DbRpcCode,
   requireRow,
 } from './src/contracts/mod.ts';

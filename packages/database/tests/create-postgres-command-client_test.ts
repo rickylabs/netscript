@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from '@std/assert';
 import {
   createPostgresCommandClient,
   createPostgresCommandOutboxRelayStore,
@@ -236,4 +242,195 @@ Deno.test('createBoundPostgresCommandClient enforces callback reentry, post-sett
   assertEquals(idleErr.code, 'db.connection.timeout');
   assert(capturedIdleTx !== undefined);
   await assertRejects(() => capturedIdleTx!.$queryRawUnsafe('SELECT 1'), DbError);
+});
+
+Deno.test('createPostgresCommandClient mapError distinguishes acquire, transaction, query (57014), begin, and commit deadlines', async () => {
+  assertThrows(
+    () =>
+      createPostgresCommandClient({
+        connectionString: 'postgres://postgres:postgres@localhost:5432/app',
+        mapError: 'not-a-fn' as never,
+      }),
+    TypeError,
+    'mapError',
+  );
+
+  class PoolWaitTimeoutError extends Error {}
+  class TxDeadlineError extends Error {}
+  class StatementTimeoutError extends Error {}
+  class AdminCancelError extends Error {}
+  class CommitUnknownError extends Error {}
+  class DeferredTriggerError extends Error {}
+  class DomainCallbackError extends Error {}
+
+  const observedPhases: string[] = [];
+  const mapError = (
+    raw: unknown,
+    ctx: {
+      readonly phase: string;
+      readonly sqlState?: string;
+      readonly defaultError: DbError;
+    },
+  ): Error | undefined => {
+    observedPhases.push(`${ctx.phase}:${ctx.sqlState ?? ctx.defaultError.code}`);
+    if (ctx.phase === 'acquire') return new PoolWaitTimeoutError('pool wait');
+    if (ctx.phase === 'transaction') return new TxDeadlineError('tx deadline');
+    if (ctx.phase === 'query' && ctx.sqlState === '57014') {
+      const msg = raw instanceof Error ? raw.message : '';
+      return /statement timeout/i.test(msg)
+        ? new StatementTimeoutError('statement timeout')
+        : new AdminCancelError('admin cancel');
+    }
+    if (ctx.phase === 'commit') {
+      if (ctx.defaultError.code === 'db.tx.unknown_commit_outcome') {
+        return new CommitUnknownError('lost commit');
+      }
+      if (ctx.sqlState === 'P0001') return new DeferredTriggerError('deferred');
+    }
+    return undefined;
+  };
+
+  // 1. maxWait -> phase 'acquire'
+  const releaseAdmission = Promise.withResolvers<void>();
+  const waitPool: PostgresCommandPoolLike = {
+    unsafe: () => Promise.resolve([]),
+    async begin(_opts, cb) {
+      await releaseAdmission.promise;
+      return await cb({ unsafe: () => Promise.resolve([]) });
+    },
+    end: () => Promise.resolve(),
+  };
+  await using waitClient = createBoundPostgresCommandClient(() => waitPool, { mapError });
+  await assertRejects(
+    () => waitClient.transactions.$transaction(() => Promise.resolve('x'), { maxWait: 15 }),
+    PoolWaitTimeoutError,
+  );
+  releaseAdmission.resolve();
+  await new Promise((r) => setTimeout(r, 15));
+
+  // 2. transaction timeout -> phase 'transaction'
+  let nextQueryError: unknown;
+  let nextCommitError: unknown;
+  const mockPool: PostgresCommandPoolLike = {
+    unsafe: () => {
+      if (nextQueryError) return Promise.reject(nextQueryError);
+      return Promise.resolve([]);
+    },
+    async begin(_opts, cb) {
+      const result = await cb({
+        unsafe(sql) {
+          if (!sql.startsWith('SET LOCAL') && nextQueryError) {
+            return Promise.reject(nextQueryError);
+          }
+          return Promise.resolve(Object.assign([], { count: 1 }));
+        },
+      });
+      if (nextCommitError) throw nextCommitError;
+      return result;
+    },
+    end: () => Promise.resolve(),
+  };
+  await using client = createBoundPostgresCommandClient(() => mockPool, { mapError });
+
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  await assertRejects(
+    () =>
+      client.transactions.$transaction(
+        () =>
+          new Promise((resolve) => {
+            idleTimer = setTimeout(() => resolve('late'), 400);
+          }),
+        { timeout: 20 },
+      ),
+    TxDeadlineError,
+  );
+  if (idleTimer !== undefined) clearTimeout(idleTimer);
+
+  // 3. statement timeout vs admin cancel (both 57014, phase 'query')
+  nextQueryError = Object.assign(new Error('canceling statement due to statement timeout'), {
+    name: 'PostgresError',
+    severity: 'ERROR',
+    code: '57014',
+  });
+  await assertRejects(
+    () => client.transactions.$transaction((tx) => tx.$queryRawUnsafe('SELECT pg_sleep(5)')),
+    StatementTimeoutError,
+  );
+
+  nextQueryError = Object.assign(new Error('canceling statement due to user request'), {
+    name: 'PostgresError',
+    severity: 'ERROR',
+    code: '57014',
+  });
+  await assertRejects(
+    () => client.transactions.$transaction((tx) => tx.$executeRawUnsafe('SELECT pg_sleep(5)')),
+    AdminCancelError,
+  );
+  nextQueryError = undefined;
+
+  // 4. COMMIT outcomes: lost socket vs deferred trigger
+  nextCommitError = Object.assign(new Error('socket reset'), { code: 'ECONNRESET' });
+  await assertRejects(
+    () => client.transactions.$transaction(() => Promise.resolve('ok')),
+    CommitUnknownError,
+  );
+  nextCommitError = Object.assign(new Error('Deferred invariant failed'), {
+    name: 'PostgresError',
+    severity: 'ERROR',
+    code: 'P0001',
+  });
+  await assertRejects(
+    () => client.transactions.$transaction(() => Promise.resolve('ok')),
+    DeferredTriggerError,
+  );
+  nextCommitError = undefined;
+
+  // 5. Application callback errors pass through untouched without calling mapError
+  const phasesBefore = observedPhases.length;
+  const domainErr = new DomainCallbackError('business rule');
+  const thrown = await assertRejects(
+    () => client.transactions.$transaction(() => Promise.reject(domainErr)),
+  );
+  assertStrictEquals(thrown, domainErr);
+  assertEquals(observedPhases.length, phasesBefore);
+
+  // 6. Throwing or async mapError falls back cleanly to default DbError
+  await using fallbackClient = createBoundPostgresCommandClient(() => mockPool, {
+    mapError: () => {
+      throw new Error('hook crashed');
+    },
+  });
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const fallbackErr = await assertRejects(
+    () =>
+      fallbackClient.transactions.$transaction(
+        () =>
+          new Promise((resolve) => {
+            fallbackTimer = setTimeout(() => resolve('late'), 400);
+          }),
+        { timeout: 15 },
+      ),
+    DbError,
+  );
+  if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+  assertEquals(fallbackErr.code, 'db.connection.timeout');
+
+  await using asyncHookClient = createBoundPostgresCommandClient(() => mockPool, {
+    mapError: (() => Promise.reject(new Error('async hook rejected'))) as never,
+  });
+  let asyncTimer: ReturnType<typeof setTimeout> | undefined;
+  const asyncFallback = await assertRejects(
+    () =>
+      asyncHookClient.transactions.$transaction(
+        () =>
+          new Promise((resolve) => {
+            asyncTimer = setTimeout(() => resolve('late'), 400);
+          }),
+        { timeout: 15 },
+      ),
+    DbError,
+  );
+  if (asyncTimer !== undefined) clearTimeout(asyncTimer);
+  assertEquals(asyncFallback.code, 'db.connection.timeout');
+  await new Promise((r) => setTimeout(r, 10));
 });

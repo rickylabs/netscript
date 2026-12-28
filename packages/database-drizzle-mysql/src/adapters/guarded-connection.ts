@@ -3,7 +3,7 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import type { Connection } from 'mysql2/promise';
-import { mapMysqlError } from '../domain/errors.ts';
+import { mapMysqlError, markMysqlDriverError } from '../domain/errors.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
@@ -149,6 +149,7 @@ export function createGuardedMysqlDatabase(
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
+      markMysqlDriverError(error);
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
       throw mapMysqlError(error, { target: guard.target, space: guard.space });
     }

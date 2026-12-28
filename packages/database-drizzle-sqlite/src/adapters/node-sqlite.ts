@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { DbError } from '@netscript/database/contracts';
-import { mapSqliteError } from '../domain/errors.ts';
+import { mapSqliteError, markSqliteDriverError } from '../domain/errors.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
 
 function normalizeParam(value: unknown): SQLInputValue {
@@ -181,6 +181,7 @@ export function openNodeSqliteConnection(config: {
       }
       return stmt.all(...normalizeParams(params)) as unknown[];
     } catch (error) {
+      markSqliteDriverError(error);
       throw mapSqliteError(error, { target: config.target });
     }
   }
@@ -203,6 +204,7 @@ export function openNodeSqliteConnection(config: {
       }
       return stmt.get(...normalizeParams(params));
     } catch (error) {
+      markSqliteDriverError(error);
       throw mapSqliteError(error, { target: config.target });
     }
   }
@@ -220,6 +222,7 @@ export function openNodeSqliteConnection(config: {
         lastInsertRowid: result.lastInsertRowid,
       };
     } catch (error) {
+      markSqliteDriverError(error);
       throw mapSqliteError(error, { target: config.target });
     }
   }
@@ -229,6 +232,7 @@ export function openNodeSqliteConnection(config: {
     try {
       db.exec(sqlText);
     } catch (error) {
+      markSqliteDriverError(error);
       throw mapSqliteError(error, { target: config.target });
     }
   }

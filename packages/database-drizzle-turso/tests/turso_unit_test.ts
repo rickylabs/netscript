@@ -285,30 +285,50 @@ Deno.test('Turso execute(d => d.transaction) commits/rolls back without deadlock
       d.run(sql`CREATE TABLE orders__items (id INTEGER PRIMARY KEY, label TEXT NOT NULL)`)
     );
 
-    // B2: execute(d => d.transaction(fn)) must not deadlock and must roll back cleanly.
+    // B2: execute(d => d.transaction(fn)) must not deadlock, rolls back cleanly, and preserves callback error identity.
+    class TursoDomainError extends Error {}
+    const innerErr = new TursoDomainError('rollback savepoint');
+    const outerErr = new TursoDomainError('rollback outer');
     await db.spaces.orders.execute((d) =>
       d.transaction(async (txDb) => {
         await txDb.run(sql`INSERT INTO orders__items (id, label) VALUES (1, 'committed')`);
-        await assertRejects(
+        const caughtInner = await assertRejects(
           () =>
             txDb.transaction(async (inner) => {
               await inner.run(sql`INSERT INTO orders__items (id, label) VALUES (2, 'inner_rb')`);
-              throw new Error('rollback savepoint');
+              throw innerErr;
             }),
-          DbError,
         );
+        assertEquals(caughtInner === innerErr, true);
+        assertEquals(caughtInner instanceof TursoDomainError, true);
       })
     );
-    await assertRejects(
+    const caughtOuter = await assertRejects(
       () =>
         db.spaces.orders.execute((d) =>
           d.transaction(async (txDb) => {
             await txDb.run(sql`INSERT INTO orders__items (id, label) VALUES (3, 'outer_rb')`);
-            throw new Error('rollback outer');
+            throw outerErr;
+          })
+        ),
+    );
+    assertEquals(caughtOuter === outerErr, true);
+
+    // Driver error caught and rethrown inside a transaction stays mapped to DbError.
+    const rethrownDriver = await assertRejects(
+      () =>
+        db.spaces.orders.execute((d) =>
+          d.transaction(async (txDb) => {
+            try {
+              await txDb.run(sql`INSERT INTO orders__items (id, label) VALUES (1, 'dup')`);
+            } catch (err) {
+              throw err;
+            }
           })
         ),
       DbError,
     );
+    assertEquals(rethrownDriver.code, 'db.constraint.unique');
     const rows = await db.spaces.orders.execute((d) =>
       d.all<{ readonly id: number; readonly label: string }>(
         sql`SELECT id, label FROM orders__items ORDER BY id`,

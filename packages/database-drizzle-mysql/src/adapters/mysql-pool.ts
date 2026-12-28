@@ -1,7 +1,7 @@
 import type { MysqlConnectionSettings } from '@netscript/database/connection-strings/mysql';
 import { DbError } from '@netscript/database/contracts';
 import { createPool, type PoolConnection, type PoolOptions } from 'mysql2/promise';
-import { mapMysqlError } from '../domain/errors.ts';
+import { mapMysqlError, markMysqlDriverError } from '../domain/errors.ts';
 import type { MysqlClientPort, MysqlPoolPort } from '../ports/pool.ts';
 
 function sslOption(
@@ -102,6 +102,7 @@ export function createMysql2Pool(config: {
           );
         });
       } catch (error) {
+        markMysqlDriverError(error);
         throw mapMysqlError(error, { target: config.target });
       }
       if (abortedDuringAcquire || signal?.aborted) {
@@ -140,6 +141,7 @@ export function createMysql2Pool(config: {
           sqlText: string,
           params: readonly unknown[] = [],
           querySignal?: AbortSignal,
+          commitPhase?: boolean,
         ): Promise<readonly T[]> {
           if (closed) {
             throw new DbError('db.connection.unavailable', { target: config.target });
@@ -153,7 +155,8 @@ export function createMysql2Pool(config: {
             );
             return Array.isArray(rows) ? (rows as T[]) : [];
           } catch (error) {
-            throw mapMysqlError(error, { target: config.target });
+            markMysqlDriverError(error);
+            throw mapMysqlError(error, { target: config.target, commitPhase });
           }
         },
         destroy(): Promise<void> {

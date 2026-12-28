@@ -3,7 +3,7 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type NodeMsSqlDatabase } from 'drizzle-orm/node-mssql';
 import type mssql from 'mssql';
-import { mapMssqlError } from '../domain/errors.ts';
+import { mapMssqlError, markMssqlDriverError } from '../domain/errors.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
 
@@ -151,6 +151,7 @@ export function createGuardedMssqlDatabase(
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
+      markMssqlDriverError(error);
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
       throw mapMssqlError(error, { target: guard.target, space: guard.space });
     }

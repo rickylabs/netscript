@@ -324,6 +324,13 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       'db.query.failed',
       'db.' + marker,
       'db.tx.unknown_commit_outcome',
+      'P0001',
+      '42P01',
+      '42601',
+      '99999',
+      'EPERM',
+      'EBUSY',
+      'EPIPE',
     ]
       .map(
         (code) => Object.assign(new Error(marker), { code }),
@@ -367,6 +374,13 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.query.failed',
     'unknown',
     'db.tx.unknown_commit_outcome',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
+    'unknown',
+    'unknown',
+    'db.connection.unavailable',
   ]);
   assert(!JSON.stringify([out.spans, out.logs, out.samples]).includes(marker));
   assertEquals(db.snapshotMetrics().failures, errors.length);

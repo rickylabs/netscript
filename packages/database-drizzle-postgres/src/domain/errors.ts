@@ -1,82 +1,15 @@
 import { DbError, type DbErrorCode } from '@netscript/database/contracts';
-
-const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
-const DRIZZLE_CONNECTION_LOST = Symbol.for('@drizzle-team/postgres/connectionLost');
-
-const DIRECT_SQLSTATE_MAP: ReadonlyMap<string, DbErrorCode> = new Map([
-  ['23505', 'db.constraint.unique'],
-  ['23P01', 'db.constraint.unique'],
-  ['23503', 'db.constraint.foreign_key'],
-  ['23001', 'db.constraint.foreign_key'],
-  ['23514', 'db.constraint.check'],
-  ['23502', 'db.constraint.check'],
-  ['23000', 'db.constraint.check'],
-  ['40002', 'db.constraint.check'],
-  ['40001', 'db.tx.serialization_failure'],
-  ['40P01', 'db.tx.deadlock_detected'],
-  ['57014', 'db.connection.timeout'],
-  ['55P03', 'db.connection.timeout'],
-  ['25P03', 'db.connection.timeout'],
-]);
-
-const CONNECTION_UNAVAILABLE_SQLSTATES = new Set([
-  '57P01',
-  '57P02',
-  '57P03',
-  '57P04',
-  '57P05',
-  '3D000',
-  '40003',
-]);
-
-const TIMEOUT_DRIVER_CODES = new Set([
-  'QUERY_TIMEOUT',
-  'CONNECT_TIMEOUT',
-  'ETIMEDOUT',
-]);
-
-const CONNECTION_DRIVER_CODES = new Set([
-  'CONNECTION_ENDED',
-  'CONNECTION_CLOSED',
-  'CONNECTION_DESTROYED',
-  'ECONNCLOSED',
-  'POOL_EXHAUSTED',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ECONNABORTED',
-  'EPIPE',
-  'ENOTFOUND',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'EHOSTDOWN',
-  'EAI_AGAIN',
-  'EAI_NONAME',
-  'EADDRNOTAVAIL',
-  'ESHUTDOWN',
-  'EPROTO',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'CERT_UNTRUSTED',
-  'CERT_REVOKED',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
-
-const DENO_CONNECTION_ERROR_NAMES = new Set([
-  'ConnectionRefused',
-  'ConnectionReset',
-  'ConnectionAborted',
-  'BrokenPipe',
-  'UnexpectedEof',
-  'AddrNotAvailable',
-  'NetworkUnreachable',
-  'HostUnreachable',
-]);
+import {
+  CONNECTION_DRIVER_CODES,
+  CONNECTION_UNAVAILABLE_SQLSTATES,
+  CONSTRAINT_NAME_PATTERN,
+  DENO_CONNECTION_ERROR_NAMES,
+  DIRECT_SQLSTATE_MAP,
+  DRIZZLE_CONNECTION_LOST,
+  POSIX_NON_SQLSTATE_CODES,
+  SQLSTATE_PATTERN,
+  TIMEOUT_DRIVER_CODES,
+} from './error-codes.ts';
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -197,9 +130,59 @@ function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
   return false;
 }
 
+interface ExtractedDiagnostics {
+  readonly sqlState?: string;
+  readonly constraint?: string;
+  readonly hasAnyCode: boolean;
+  readonly sawStructuredConnectionLost: boolean;
+  readonly sawStructuredTimeout: boolean;
+}
+
+function extractDiagnostics(chain: readonly unknown[]): ExtractedDiagnostics {
+  let sqlState: string | undefined;
+  let constraint: string | undefined;
+  let hasAnyCode = false;
+  let sawStructuredConnectionLost = false;
+  let sawStructuredTimeout = false;
+
+  for (const entry of chain) {
+    const code = readProp(entry, 'code');
+    if (typeof code === 'string' && code.length > 0) {
+      hasAnyCode = true;
+      if (
+        sqlState === undefined &&
+        SQLSTATE_PATTERN.test(code) &&
+        !CONNECTION_DRIVER_CODES.has(code) &&
+        !TIMEOUT_DRIVER_CODES.has(code) &&
+        !POSIX_NON_SQLSTATE_CODES.has(code)
+      ) {
+        sqlState = code;
+      }
+    }
+    if (constraint === undefined && !isDrizzleQueryWrapper(entry)) {
+      const rawConstraint = readProp(entry, 'constraint');
+      if (typeof rawConstraint === 'string' && CONSTRAINT_NAME_PATTERN.test(rawConstraint)) {
+        constraint = rawConstraint;
+      }
+    }
+    if (isStructuredConnectionLost(entry)) sawStructuredConnectionLost = true;
+    if (isStructuredTimeout(entry)) sawStructuredTimeout = true;
+  }
+
+  return {
+    sqlState,
+    constraint,
+    hasAnyCode,
+    sawStructuredConnectionLost,
+    sawStructuredTimeout,
+  };
+}
+
 /**
  * Map a PostgreSQL, Drizzle or Effect driver failure into a sanitized `DbError`.
- * Raw SQL, parameter values, `PgError.detail`, hints and connection URIs are never copied.
+ * Validated `sqlState` and schema `constraint` identifiers are preserved for server-side
+ * branching; raw SQL, parameter values, table/column names, `detail`, `hint`, and connection
+ * URIs are never copied.
  *
  * @param error Unknown error thrown by the driver or Drizzle.
  * @param context Optional registered target/space names and execution phase flags.
@@ -207,7 +190,7 @@ function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
  * @example
  * ```ts
  * import { mapPostgresError } from '@netscript/database-drizzle-postgres';
- * const mapped = mapPostgresError({ code: '23505', detail: 'Key (email)=(a@b) already exists.' }, { target: 'main' });
+ * const mapped = mapPostgresError({ code: '23505', constraint: 'users_email_key', detail: 'Key (email)=(a@b) already exists.' }, { target: 'main' });
  * ```
  */
 export function mapPostgresError(
@@ -220,18 +203,70 @@ export function mapPostgresError(
     readonly rlsContext?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
-  return knownPostgresError(error, context) ??
-    new DbError('db.query.failed', registeredNames(context));
+  const chain = unwrapChain(error);
+  for (const entry of chain) {
+    if (entry instanceof DbError) return entry;
+  }
+  const diag = extractDiagnostics(chain);
+  const details = buildDetails(context, diag.sqlState, diag.constraint);
+  return classifyFromChain(chain, diag, context, details) ??
+    new DbError('db.query.failed', details);
 }
 
 type ErrorContext = NonNullable<Parameters<typeof mapPostgresError>[1]>;
 
-function registeredNames(context: ErrorContext) {
+function buildDetails(
+  context: ErrorContext,
+  sqlState?: string,
+  constraint?: string,
+) {
   return {
     ...(context.target ? { target: context.target } : {}),
     ...(context.space ? { space: context.space } : {}),
     ...(context.entity ? { entity: context.entity } : {}),
+    ...(sqlState ? { sqlState } : {}),
+    ...(constraint ? { constraint } : {}),
   };
+}
+
+function classifyFromChain(
+  chain: readonly unknown[],
+  diag: ExtractedDiagnostics,
+  context: ErrorContext,
+  details: ReturnType<typeof buildDetails>,
+): DbError | undefined {
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE, never by message text.
+  if (diag.sqlState !== undefined) {
+    const mapped = classifySqlstate(diag.sqlState, chain, context.rlsContext);
+    if (mapped !== undefined) {
+      if (
+        context.commitPhase &&
+        (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
+      ) {
+        return new DbError('db.tx.unknown_commit_outcome', details);
+      }
+      return new DbError(mapped, details);
+    }
+    return undefined;
+  }
+
+  let sawConnectionLost = diag.sawStructuredConnectionLost;
+  let sawTimeout = diag.sawStructuredTimeout;
+
+  // Text may decide only when the error chain carries no code.
+  if (!diag.hasAnyCode && !sawConnectionLost && !sawTimeout) {
+    for (const entry of chain) {
+      if (matchesConnectionLostText(entry)) sawConnectionLost = true;
+      if (matchesTimeoutText(entry)) sawTimeout = true;
+    }
+  }
+
+  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
+    return new DbError('db.tx.unknown_commit_outcome', details);
+  }
+  if (sawTimeout) return new DbError('db.connection.timeout', details);
+  if (sawConnectionLost) return new DbError('db.connection.unavailable', details);
+  return undefined;
 }
 
 /** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
@@ -243,60 +278,7 @@ export function knownPostgresError(
   for (const entry of chain) {
     if (entry instanceof DbError) return entry;
   }
-  const names = registeredNames(context);
-
-  let sqlstate: string | undefined;
-  let hasAnyCode = false;
-  let sawStructuredConnectionLost = false;
-  let sawStructuredTimeout = false;
-
-  for (const entry of chain) {
-    const code = readProp(entry, 'code');
-    if (typeof code === 'string' && code.length > 0) {
-      hasAnyCode = true;
-      if (
-        sqlstate === undefined &&
-        SQLSTATE_PATTERN.test(code) &&
-        !CONNECTION_DRIVER_CODES.has(code) &&
-        !TIMEOUT_DRIVER_CODES.has(code)
-      ) {
-        sqlstate = code;
-      }
-    }
-    if (isStructuredConnectionLost(entry)) sawStructuredConnectionLost = true;
-    if (isStructuredTimeout(entry)) sawStructuredTimeout = true;
-  }
-
-  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE, never by message text.
-  if (sqlstate !== undefined) {
-    const mapped = classifySqlstate(sqlstate, chain, context.rlsContext);
-    if (mapped !== undefined) {
-      if (
-        context.commitPhase &&
-        (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
-      ) {
-        return new DbError('db.tx.unknown_commit_outcome', names);
-      }
-      return new DbError(mapped, names);
-    }
-    return undefined;
-  }
-
-  let sawConnectionLost = sawStructuredConnectionLost;
-  let sawTimeout = sawStructuredTimeout;
-
-  // Text may decide only when the error chain carries no code.
-  if (!hasAnyCode && !sawConnectionLost && !sawTimeout) {
-    for (const entry of chain) {
-      if (matchesConnectionLostText(entry)) sawConnectionLost = true;
-      if (matchesTimeoutText(entry)) sawTimeout = true;
-    }
-  }
-
-  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
-  if (sawTimeout) return new DbError('db.connection.timeout', names);
-  if (sawConnectionLost) return new DbError('db.connection.unavailable', names);
-  return undefined;
+  const diag = extractDiagnostics(chain);
+  const details = buildDetails(context, diag.sqlState, diag.constraint);
+  return classifyFromChain(chain, diag, context, details);
 }

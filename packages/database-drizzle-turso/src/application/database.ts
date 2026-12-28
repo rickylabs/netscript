@@ -9,7 +9,7 @@ import {
   type TursoMode,
   type TursoSyncHandle,
 } from '../domain/capabilities.ts';
-import { mapTursoError } from '../domain/errors.ts';
+import { mapTursoError, resolveTursoCallbackError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveTursoTarget,
@@ -363,7 +363,10 @@ export function buildTursoDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapTursoError(error, { target: targetName, space: descriptor.id });
+                throw resolveTursoCallbackError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                });
               } finally {
                 live = false;
                 controller.abort();

@@ -153,7 +153,8 @@ Deno.test({
             await inner.insert(jobsTable).values({ sku: 'inner-rb', tags: [], status: 'done' });
             throw new Error('rollback inner');
           }),
-        DbError,
+        Error,
+        'rollback inner',
       );
     });
     const allSkus = (await db.spaces.orders.execute((d) =>
@@ -173,7 +174,8 @@ Deno.test({
             throw new Error('rollback d.transaction');
           })
         ),
-      DbError,
+      Error,
+      'rollback d.transaction',
     );
     const afterDtx = (await db.spaces.orders.execute((d) =>
       d.select({ sku: jobsTable.sku }).from(jobsTable)

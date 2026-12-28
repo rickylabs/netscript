@@ -156,15 +156,29 @@ const failures = new Map<string, DbErrorCode>([
 
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 
+// Five-character POSIX errno names that match `[0-9A-Z]{5}` but are never SQLSTATE codes.
+const POSIX_NON_SQLSTATE_CODES = new Set([
+  'EPERM',
+  'EBADF',
+  'ENXIO',
+  'E2BIG',
+  'EBUSY',
+  'EXDEV',
+  'EFBIG',
+  'EROFS',
+  'ELOOP',
+  'EPIPE',
+]);
+
 function classifySqlstate(code: string): DbErrorCode | undefined {
-  if (!SQLSTATE_PATTERN.test(code)) return undefined;
+  if (!SQLSTATE_PATTERN.test(code) || POSIX_NON_SQLSTATE_CODES.has(code)) return undefined;
   if (code.startsWith('22')) return 'db.query.invalid_input';
   if (code.startsWith('23')) return 'db.constraint.check';
   if (code.startsWith('28')) return 'db.policy.denied';
   if (code.startsWith('08') || code.startsWith('53') || code.startsWith('58')) {
     return 'db.connection.unavailable';
   }
-  return undefined;
+  return 'db.query.failed';
 }
 
 export function classify(error: unknown): string {

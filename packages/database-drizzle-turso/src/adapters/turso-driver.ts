@@ -1,6 +1,6 @@
 import { DbError } from '@netscript/database/contracts';
 import type { TursoMode, TursoSyncHandle, TursoSyncStatus } from '../domain/capabilities.ts';
-import { mapTursoError } from '../domain/errors.ts';
+import { mapTursoError, markTursoDriverError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 
 function normalizeParam(value: unknown): unknown {
@@ -321,6 +321,7 @@ export async function openTursoConnection(config: {
     try {
       return await raceWithAbort(work(), signal, config.target);
     } catch (error) {
+      markTursoDriverError(error);
       throw mapTursoError(error, { target: config.target });
     }
   }

@@ -10,6 +10,7 @@ import {
   mapMssqlError,
   mssql,
   mssqlCapabilities,
+  unwrapDrizzle,
 } from '../mod.ts';
 import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
 import { buildMssqlDatabaseDefinition } from '../src/application/database.ts';
@@ -341,17 +342,19 @@ Deno.test('execute(d => d.transaction) binds tx handle, rolls back, sanitizes er
   await using db = await def.connect();
   assertEquals(observedRequestTimeoutMs, 45_000);
 
-  // B1: execute(d => d.transaction(fn)) routes inner query to `tx`, NOT `pool`, and rolls back on throw.
-  await assertRejects(
+  // B1: execute(d => d.transaction(fn)) routes inner query to `tx`, NOT `pool`, rolls back on throw,
+  // and preserves the callback's own error identity.
+  const forceRollbackErr = new Error('force rollback');
+  const caughtForce = await assertRejects(
     () =>
       db.spaces.orders.execute((d) =>
         d.transaction(async (txDb) => {
           await txDb.execute(sql`SELECT 42 AS answer`);
-          throw new Error('force rollback');
+          throw forceRollbackErr;
         })
       ),
-    DbError,
   );
+  assertEquals(caughtForce === forceRollbackErr, true);
   assertEquals(events.includes('tx:begin'), true);
   assertEquals(events.some((e) => e.startsWith('tx:query:SELECT 42')), true);
   assertEquals(events.some((e) => e.startsWith('pool:query:SELECT 42')), false);
@@ -360,12 +363,15 @@ Deno.test('execute(d => d.transaction) binds tx handle, rolls back, sanitizes er
   // N1: telemetry recorded the query.
   assertEquals(db.snapshotMetrics().queries >= 1, true);
 
-  // B5: rollback failure retires the transaction connection instead of leaking it back open.
+  // B5: rollback failure retires the transaction connection AND preserves caller's own error.
   failRollback = true;
-  await assertRejects(
-    () => db.transaction(() => Promise.reject(new Error('boom'))),
-    DbError,
+  class MssqlDomainError extends Error {}
+  const boomErr = new MssqlDomainError('boom');
+  const caughtBoom = await assertRejects(
+    () => db.transaction(() => Promise.reject(boomErr)),
   );
+  assertEquals(caughtBoom === boomErr, true);
+  assertEquals(caughtBoom instanceof MssqlDomainError, true);
   assertEquals(retiredCount, 1);
   failRollback = false;
 
@@ -461,4 +467,76 @@ Deno.test('MSSQL adapter binds db.system.name=microsoft.sql_server on spans and 
     ['db.client.connection.use_time', 'microsoft.sql_server'],
   ]);
   await telemetry.shutdown();
+});
+
+Deno.test('MSSQL maps rethrown driver errors while preserving application errors in execute and transaction', async () => {
+  const space = defineDbSpace('orders', { schema: {} });
+  class DomainPolicyError extends Error {}
+  const domainErr = new DomainPolicyError('Connection closed by domain rule');
+
+  let failQuery = false;
+  const makeReq = () => ({
+    input() {
+      return this;
+    },
+    cancel() {},
+    query: () =>
+      failQuery
+        ? Promise.reject(Object.assign(new Error('Violation of UNIQUE KEY'), { number: 2627 }))
+        : Promise.resolve({ recordset: [{ ok: 1 }], rowsAffected: [1] }),
+    batch: () => Promise.resolve({ recordset: [], rowsAffected: [0] }),
+  });
+
+  const fakePool: MssqlPoolPort = {
+    rawPool: { request: makeReq },
+    closed: false,
+    ensureConnected: () => Promise.resolve(),
+    query: () => Promise.resolve([]),
+    beginTransaction: () =>
+      Promise.resolve({
+        rawHandle: { request: makeReq },
+        active: true,
+        batch: () => Promise.resolve([]),
+        commit: () => Promise.resolve(),
+        rollback: () => Promise.resolve(),
+        retire: () => Promise.resolve(),
+      }),
+    close: () => Promise.resolve(),
+  };
+
+  const def = buildMssqlDatabaseDefinition(
+    {
+      targets: {
+        main: mssql({
+          connection:
+            'Server=127.0.0.1,1433;Database=app;User ID=sa;Password=secret;Encrypt=true;TrustServerCertificate=true',
+        }),
+      },
+      spaces: { main: [space] },
+    },
+    { createPool: () => fakePool, createGuardedDb: createGuardedMssqlDatabase },
+  );
+
+  await using db = await def.connect();
+
+  const caughtExec = await assertRejects(
+    () => db.spaces.orders.execute(() => Promise.reject(domainErr)),
+  );
+  assertEquals(caughtExec === domainErr, true);
+
+  failQuery = true;
+  const caughtDriver = await assertRejects(
+    () =>
+      db.transaction(async (tx) => {
+        const d = unwrapDrizzle(db, space, tx);
+        try {
+          await d.execute(sql`INSERT INTO orders.items VALUES (1)`);
+        } catch (err) {
+          throw err;
+        }
+      }),
+    DbError,
+  );
+  assertEquals(caughtDriver.code, 'db.constraint.unique');
+  failQuery = false;
 });

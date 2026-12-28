@@ -4,7 +4,7 @@ import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { mysqlCapabilities, resolveMysqlConnection } from '../domain/capabilities.ts';
-import { mapMysqlError } from '../domain/errors.ts';
+import { mapMysqlError, resolveMysqlCallbackError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
 import {
@@ -398,7 +398,10 @@ export function buildMysqlDatabaseDefinition<
                 if (execOpts?.signal?.aborted || client.closed || client.inTransaction) {
                   retire = true;
                 }
-                throw mapMysqlError(error, { target: targetName, space: descriptor.id });
+                throw resolveMysqlCallbackError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                });
               } finally {
                 if (retire || execOpts?.signal?.aborted || client.closed || client.inTransaction) {
                   await client.destroy();

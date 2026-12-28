@@ -11,6 +11,7 @@ export interface MysqlClientPort {
     sqlText: string,
     params?: readonly unknown[],
     signal?: AbortSignal,
+    commitPhase?: boolean,
   ): Promise<readonly T[]>;
   /** Permanently destroy the physical TCP connection so it cannot re-enter the pool. */
   destroy(): Promise<void>;

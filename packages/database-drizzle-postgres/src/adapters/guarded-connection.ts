@@ -1,7 +1,7 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import { type Connection, type PostgresClient, PostgresDatabase } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { markPostgresDriverError, resolvePostgresError } from '../domain/error-boundary.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
@@ -45,10 +45,13 @@ export function createGuardedDrizzleDatabase(
       try {
         return await exec();
       } catch (error) {
-        throw mapPostgresError(error, {
+        markPostgresDriverError(error);
+        throw resolvePostgresError(error, {
           target: guard.target,
           space: guard.space,
           rlsContext: guard.rlsActive,
+          phase: 'query',
+          mapError: guard.mapError,
         });
       } finally {
         guard.onInFlightDelta?.(-1);
@@ -70,10 +73,13 @@ export function createGuardedDrizzleDatabase(
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapPostgresError(error, {
+      markPostgresDriverError(error);
+      throw resolvePostgresError(error, {
         target: guard.target,
         space: guard.space,
         rlsContext: guard.rlsActive,
+        phase: 'query',
+        mapError: guard.mapError,
       });
     } finally {
       guard.onInFlightDelta?.(-1);
@@ -188,6 +194,7 @@ export function createParallelDrizzleDatabase(
     allowPipeline: false,
     allowParallel: true,
     pool,
+    mapError: guard.mapError,
     onInFlightDelta: guard.onInFlightDelta,
     assertActive: guard.assertActive,
     runNested: () =>
@@ -222,13 +229,26 @@ export function createParallelDrizzleDatabase(
         const shape = opts?.shape;
         let result: PostgresQueryResult<unknown>;
         if (pool.queryPipelined && !guard.telemetry && !guard.signal) {
-          result = await pool.queryPipelined(sqlText, params ?? [], { mode, name, shape });
+          result = await pool.queryPipelined(sqlText, params ?? [], {
+            mode,
+            name,
+            shape,
+            space: guard.space,
+            phase: 'query',
+          });
         } else {
           const client = await pool.acquire(guard.signal);
           let retire = false;
           try {
             const run = () =>
-              client.query(sqlText, params ?? [], { mode, name, shape, signal: guard.signal });
+              client.query(sqlText, params ?? [], {
+                mode,
+                name,
+                shape,
+                signal: guard.signal,
+                space: guard.space,
+                phase: 'query',
+              });
             result = guard.telemetry && ctx
               ? await observedQuery(client, fullGuard, ctx, sqlText, run)
               : await run();
@@ -250,10 +270,13 @@ export function createParallelDrizzleDatabase(
         if (guard.hooks && ctx) {
           guard.hooks.query('onError', { ...ctx, durationMs: performance.now() - start });
         }
-        throw mapPostgresError(error, {
+        markPostgresDriverError(error);
+        throw resolvePostgresError(error, {
           target: guard.target,
           space: guard.space,
           rlsContext: false,
+          phase: 'query',
+          mapError: guard.mapError,
         });
       } finally {
         guard.onInFlightDelta?.(-1);

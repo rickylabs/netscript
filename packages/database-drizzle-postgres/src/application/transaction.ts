@@ -1,10 +1,13 @@
-import { DbError } from '@netscript/database/contracts';
+import { type DbDriverErrorMapper, DbError } from '@netscript/database/contracts';
 import type { DbTransactionHandle } from '@netscript/database/ports';
 import { currentDbExecutionContext, type DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapPostgresError } from '../domain/errors.ts';
+import {
+  resolvePostgresCallbackError,
+  resolvePostgresError,
+} from '../domain/error-boundary.ts';
 import { quoteIdent, requireNonEmptyToken } from '../domain/identifiers.ts';
 import { TENANT_SETTING_KEY } from '../domain/principals.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
@@ -19,6 +22,7 @@ export interface ActiveTargetRuntime {
   readonly telemetry?: DbInstrumentation;
   readonly defaultOperation?: string;
   readonly tenantRole: string;
+  readonly mapError?: DbDriverErrorMapper;
   readonly spacesById: Map<string, DbSpaceDescriptor>;
   readonly connectedClients: WeakSet<object>;
   readonly activeByTx: WeakMap<
@@ -80,6 +84,7 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
     hooks: rt.hooks,
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
+    mapError: rt.mapError,
     assertActive: () => rt.scope.assertActive(tx, active.client.rawConnection, space.id),
     runNested: <T>(nestedWork: () => Promise<T>): Promise<T> =>
       runTargetTransaction(rt, [space.id], () => nestedWork(), { signal: tx.signal }),
@@ -136,16 +141,40 @@ export async function runTransactionOnClient<T>(
           rlsActive: requiresRls,
           operationName: options.operationName,
         });
-        await client.query('BEGIN', [], { signal: tx.signal });
-        if (requiresRls && tenantId) {
-          await client.query(`SET LOCAL ROLE ${quoteIdent(rt.tenantRole, 'tenantRole')}`, [], {
+        try {
+          await client.query('BEGIN', [], {
             signal: tx.signal,
+            phase: 'begin',
+            space: spaceIds[0],
+            rlsContext: requiresRls,
           });
-          await client.query(
-            'SELECT pg_catalog.set_config($1, $2, true)',
-            [TENANT_SETTING_KEY, tenantId],
-            { signal: tx.signal },
-          );
+          if (requiresRls && tenantId) {
+            await client.query(`SET LOCAL ROLE ${quoteIdent(rt.tenantRole, 'tenantRole')}`, [], {
+              signal: tx.signal,
+              phase: 'begin',
+              space: spaceIds[0],
+              rlsContext: requiresRls,
+            });
+            await client.query(
+              'SELECT pg_catalog.set_config($1, $2, true)',
+              [TENANT_SETTING_KEY, tenantId],
+              {
+                signal: tx.signal,
+                phase: 'begin',
+                space: spaceIds[0],
+                rlsContext: requiresRls,
+              },
+            );
+          }
+        } catch (error) {
+          retire = true;
+          throw resolvePostgresError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            phase: 'begin',
+            rlsContext: requiresRls,
+            mapError: rt.mapError,
+          });
         }
 
         let value: T;
@@ -156,34 +185,73 @@ export async function runTransactionOnClient<T>(
             retire = true;
           } else {
             try {
-              await client.query('ROLLBACK');
+              await client.query('ROLLBACK', [], {
+                phase: 'rollback',
+                space: spaceIds[0],
+                rlsContext: requiresRls,
+                skipErrorMapper: true,
+              });
               rolledBack = true;
             } catch {
               retire = true;
             }
           }
-          throw mapPostgresError(error, {
+          throw resolvePostgresCallbackError(error, {
             target: rt.target,
             space: spaceIds[0],
             rlsContext: requiresRls,
+            mapError: rt.mapError,
+          });
+        }
+
+        // Distinguish pre-COMMIT failures (nothing was sent to the server) from unknown commit outcome.
+        if (client.closed) {
+          retire = true;
+          throw resolvePostgresError(new Error('Connection closed before commit'), {
+            target: rt.target,
+            space: spaceIds[0],
+            phase: 'commit',
+            commitPhase: false,
+            rlsContext: requiresRls,
+            forcedCode: 'db.connection.unavailable',
+            mapError: rt.mapError,
           });
         }
 
         if (tx.signal.aborted || options.signal?.aborted) {
           retire = true;
-          throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
+          throw resolvePostgresError(
+            new DOMException('Transaction aborted before commit', 'AbortError'),
+            {
+              target: rt.target,
+              space: spaceIds[0],
+              phase: 'commit',
+              commitPhase: false,
+              rlsContext: requiresRls,
+              forcedCode: 'db.connection.timeout',
+              mapError: rt.mapError,
+            },
+          );
         }
 
         try {
-          await client.query('COMMIT', [], { signal: tx.signal });
+          await client.query('COMMIT', [], {
+            signal: tx.signal,
+            phase: 'commit',
+            commitPhase: true,
+            space: spaceIds[0],
+            rlsContext: requiresRls,
+          });
           committed = true;
         } catch (error) {
           retire = true;
-          throw mapPostgresError(error, {
+          throw resolvePostgresError(error, {
             target: rt.target,
             space: spaceIds[0],
+            phase: 'commit',
             commitPhase: true,
             rlsContext: requiresRls,
+            mapError: rt.mapError,
           });
         }
 
@@ -199,7 +267,12 @@ export async function runTransactionOnClient<T>(
   } catch (error) {
     if (!committed && !rolledBack && client.inTransaction && !retire) {
       try {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK', [], {
+          phase: 'rollback',
+          space: spaceIds[0],
+          rlsContext: requiresRls,
+          skipErrorMapper: true,
+        });
         rolledBack = true;
       } catch {
         retire = true;
@@ -248,38 +321,114 @@ export async function runTargetTransaction<T>(
       parentActive.client.rawConnection,
       spaceIds,
       async (nestedTx) => {
+        const nestedRls = parentActive.rlsActive || requiresRls;
         rt.activeByTx.set(nestedTx, {
           client: parentActive.client,
-          rlsActive: parentActive.rlsActive || requiresRls,
+          rlsActive: nestedRls,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        await parentActive.client.query(`SAVEPOINT ${spName}`, [], { signal: nestedTx.signal });
+        let savepointCreated = false;
         try {
+          await parentActive.client.query(`SAVEPOINT ${spName}`, [], {
+            signal: nestedTx.signal,
+            phase: 'begin',
+            space: spaceIds[0],
+            rlsContext: nestedRls,
+          });
+          savepointCreated = true;
           if (requiresRls && !parentActive.rlsActive && tenantId) {
             await parentActive.client.query(
               `SET LOCAL ROLE ${quoteIdent(rt.tenantRole, 'tenantRole')}`,
               [],
-              { signal: nestedTx.signal },
+              {
+                signal: nestedTx.signal,
+                phase: 'begin',
+                space: spaceIds[0],
+                rlsContext: nestedRls,
+              },
             );
             await parentActive.client.query(
               'SELECT pg_catalog.set_config($1, $2, true)',
               [TENANT_SETTING_KEY, tenantId],
-              { signal: nestedTx.signal },
+              {
+                signal: nestedTx.signal,
+                phase: 'begin',
+                space: spaceIds[0],
+                rlsContext: nestedRls,
+              },
             );
           }
-          const result = await work(nestedTx);
-          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], {
-            signal: nestedTx.signal,
+        } catch (error) {
+          if (savepointCreated) {
+            try {
+              await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`, [], {
+                phase: 'rollback',
+                space: spaceIds[0],
+                rlsContext: nestedRls,
+                skipErrorMapper: true,
+              });
+            } catch {
+              await parentActive.client.destroy();
+            }
+          }
+          throw resolvePostgresError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            phase: 'begin',
+            rlsContext: nestedRls,
+            mapError: rt.mapError,
           });
-          return result;
+        }
+
+        let result: T;
+        try {
+          result = await work(nestedTx);
         } catch (error) {
           try {
-            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`, [], {
+              phase: 'rollback',
+              space: spaceIds[0],
+              rlsContext: nestedRls,
+              skipErrorMapper: true,
+            });
           } catch {
             await parentActive.client.destroy();
           }
-          throw mapPostgresError(error, { target: rt.target, rlsContext: requiresRls });
+          throw resolvePostgresCallbackError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            rlsContext: nestedRls,
+            mapError: rt.mapError,
+          });
         }
+
+        try {
+          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], {
+            signal: nestedTx.signal,
+            phase: 'query',
+            space: spaceIds[0],
+            rlsContext: nestedRls,
+          });
+        } catch (error) {
+          try {
+            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`, [], {
+              phase: 'rollback',
+              space: spaceIds[0],
+              rlsContext: nestedRls,
+              skipErrorMapper: true,
+            });
+          } catch {
+            await parentActive.client.destroy();
+          }
+          throw resolvePostgresError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            phase: 'query',
+            rlsContext: nestedRls,
+            mapError: rt.mapError,
+          });
+        }
+        return result;
       },
       options.signal,
     );

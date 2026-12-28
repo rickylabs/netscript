@@ -4,7 +4,7 @@ import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { resolveSqliteLocation, sqliteCapabilities } from '../domain/capabilities.ts';
-import { mapSqliteError } from '../domain/errors.ts';
+import { mapSqliteError, resolveSqliteCallbackError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveSqliteTarget,
@@ -352,7 +352,10 @@ export function buildSqliteDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapSqliteError(error, { target: targetName, space: descriptor.id });
+                throw resolveSqliteCallbackError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                });
               } finally {
                 live = false;
                 controller.abort();

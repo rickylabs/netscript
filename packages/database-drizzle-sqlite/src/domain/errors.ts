@@ -1,5 +1,7 @@
 import { DbError } from '@netscript/database/contracts';
 
+const driverErrors = new WeakSet<object>();
+
 const UNIQUE_ERRCODES = new Set([1555, 2067, 2579]);
 const CHECK_ERRCODES = new Set([19, 275, 531, 1043, 1299, 2323, 2835]);
 const INVALID_INPUT_PRIMARY_CODES = new Set([18, 20, 25]);
@@ -41,6 +43,30 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
   const message = readProp(entry, 'message');
   return typeof message === 'string' && message.startsWith('Failed query:');
+}
+
+/** Mark a raw error thrown directly by a `node:sqlite` driver call. */
+export function markSqliteDriverError(error: unknown): void {
+  if (typeof error === 'object' && error !== null) {
+    driverErrors.add(error);
+  }
+}
+
+/**
+ * Preserve application callback errors untouched while ensuring driver-originated errors
+ * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
+ */
+export function resolveSqliteCallbackError(
+  error: unknown,
+  context: ErrorContext = {},
+): unknown {
+  if (error instanceof DbError) return error;
+  if (typeof error === 'object' && error !== null) {
+    if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
+      return mapSqliteError(error, context);
+    }
+  }
+  return error;
 }
 
 /**

@@ -13,7 +13,7 @@ import {
   refineSqliteCodecs,
 } from 'drizzle-orm/sqlite-core';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import { mapTursoError } from '../domain/errors.ts';
+import { mapTursoError, markTursoDriverError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
@@ -156,6 +156,7 @@ export function createGuardedTursoDatabase(
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
+      markTursoDriverError(error);
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
       throw mapTursoError(error, { target: guard.target, space: guard.space });
     }

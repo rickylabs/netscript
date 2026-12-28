@@ -603,6 +603,8 @@ Deno.test('ErrorHandlingPlugin maps all 18 closed DbError codes with sanitized c
             code: dbCode,
             status: expectedStatus,
             retryable: expectedRetryable,
+            sqlState: '23505',
+            constraint: 'orders_email_unique_idx',
             data: { leaked: secretSentinel },
             cause: new Error(secretSentinel),
           });
@@ -635,9 +637,16 @@ Deno.test('ErrorHandlingPlugin maps all 18 closed DbError codes with sanitized c
     const bodyText = await res.response!.text();
     assertEquals(bodyText.includes('s3cr3t'), false, `${dbCode} must never leak connection URI`);
     assertEquals(bodyText.includes('alice@example.com'), false, `${dbCode} must never leak DETAIL`);
+    assertEquals(bodyText.includes('23505'), false, `${dbCode} must not expose sqlState on wire`);
+    assertEquals(
+      bodyText.includes('orders_email_unique_idx'),
+      false,
+      `${dbCode} must not expose constraint on wire`,
+    );
     const parsed = JSON.parse(bodyText) as {
       json: { code: string; status: number; data: { code: string; retryable: boolean } };
     };
+    assertEquals(Object.keys(parsed.json.data).sort(), ['code', 'retryable']);
     assertEquals(parsed.json.code, expectedRpc, `${dbCode} RPC code`);
     assertEquals(parsed.json.data, { code: dbCode, retryable: expectedRetryable });
     if (expectedLevel === 'warn') {

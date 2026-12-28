@@ -43,6 +43,9 @@ export function createPostgresTarget(options: PostgresTargetOptions): PostgresTa
   if (typeof options.connection !== 'string' && typeof options.connection !== 'function') {
     throw new TypeError('PostgreSQL target requires a connection string or resolver.');
   }
+  if (options.mapError !== undefined && typeof options.mapError !== 'function') {
+    throw new TypeError('PostgreSQL target mapError must be a function.');
+  }
   return Object.freeze({ dialect: 'postgres' as const, options: Object.freeze({ ...options }) });
 }
 
@@ -103,6 +106,7 @@ export function buildPostgresDatabaseDefinition<
           idleTimeoutMillis: cfg.idleTimeoutMillis,
           acquireTimeoutMillis: cfg.acquireTimeoutMillis,
           telemetry: cfg.telemetry,
+          mapError: cfg.mapError,
         });
         const spacesById = new Map<string, DbSpaceDescriptor>();
         for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
@@ -115,6 +119,7 @@ export function buildPostgresDatabaseDefinition<
           telemetry: cfg.telemetry,
           defaultOperation: cfg.defaultOperation,
           tenantRole: cfg.tenantRole ?? TENANT_ROLE_NAME,
+          mapError: cfg.mapError,
           spacesById,
           connectedClients: new WeakSet(),
           activeByTx: new WeakMap(),
@@ -196,7 +201,11 @@ export function buildPostgresDatabaseDefinition<
           let retire = false;
           try {
             client = await rt.pool.acquire(signal);
-            await client.query('SELECT 1 AS ok', [], { signal, timeout: timeoutMs });
+            await client.query('SELECT 1 AS ok', [], {
+              signal,
+              timeout: timeoutMs,
+              skipErrorMapper: true,
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,

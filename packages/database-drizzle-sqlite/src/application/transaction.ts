@@ -4,7 +4,7 @@ import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapSqliteError } from '../domain/errors.ts';
+import { mapSqliteError, resolveSqliteCallbackError } from '../domain/errors.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
 import type { SqliteDatabaseHandle, SqliteRuntimeAdapters } from './types.ts';
 
@@ -115,21 +115,32 @@ export async function runSqliteTransaction<T>(
           exclusive: parentActive.exclusive,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        let savepointCreated = false;
         try {
           await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
-          savepointCreated = true;
-          const result = await work(nestedTx);
+        } catch (error) {
+          throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        let result: T;
+        try {
+          result = await work(nestedTx);
+        } catch (error) {
+          try {
+            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            // Preserve the originating failure.
+          }
+          throw resolveSqliteCallbackError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        try {
           await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
           return result;
         } catch (error) {
-          if (savepointCreated) {
-            try {
-              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-            } catch {
-              // Preserve the originating failure.
-            }
+          try {
+            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            // Preserve the originating failure.
           }
           throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -168,11 +179,21 @@ export async function runSqliteTransaction<T>(
               try {
                 await exclusive.exec('ROLLBACK');
                 rolledBack = true;
+              } catch {
+                // Preserve the originating caller error even if ROLLBACK fails.
               } finally {
                 exclusive.inTransaction = false;
               }
             }
-            throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+            throw resolveSqliteCallbackError(error, { target: rt.target, space: spaceIds[0] });
+          }
+
+          if (exclusive.closed) {
+            exclusive.inTransaction = false;
+            throw new DbError('db.connection.unavailable', {
+              target: rt.target,
+              space: spaceIds[0],
+            });
           }
 
           if (tx.signal.aborted || options.signal?.aborted) {
@@ -180,6 +201,8 @@ export async function runSqliteTransaction<T>(
               try {
                 await exclusive.exec('ROLLBACK');
                 rolledBack = true;
+              } catch {
+                // Best-effort rollback on pre-COMMIT abort.
               } finally {
                 exclusive.inTransaction = false;
               }
@@ -213,6 +236,8 @@ export async function runSqliteTransaction<T>(
         try {
           await exclusive.exec('ROLLBACK');
           rolledBack = true;
+        } catch {
+          // Preserve the originating error.
         } finally {
           exclusive.inTransaction = false;
         }
@@ -220,7 +245,7 @@ export async function runSqliteTransaction<T>(
       if (rolledBack && rt.hooks) {
         await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
       }
-      throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+      throw error;
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }

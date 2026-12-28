@@ -11,7 +11,7 @@ import {
   resolveOptionalToken,
   resolveRequiredString,
 } from '../domain/capabilities.ts';
-import { mapTursoError } from '../domain/errors.ts';
+import { mapTursoError, resolveTursoCallbackError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 import type { TursoDatabaseHandle, TursoRuntimeAdapters, TursoTargetConfig } from './types.ts';
 
@@ -192,21 +192,32 @@ export async function runTursoTransaction<T>(
           exclusive: parentActive.exclusive,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        let savepointCreated = false;
         try {
           await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
-          savepointCreated = true;
-          const result = await work(nestedTx);
+        } catch (error) {
+          throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        let result: T;
+        try {
+          result = await work(nestedTx);
+        } catch (error) {
+          try {
+            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            // Preserve originating failure.
+          }
+          throw resolveTursoCallbackError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        try {
           await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
           return result;
         } catch (error) {
-          if (savepointCreated) {
-            try {
-              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-            } catch {
-              // Preserve originating failure.
-            }
+          try {
+            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            // Preserve originating failure.
           }
           throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -246,11 +257,21 @@ export async function runTursoTransaction<T>(
               try {
                 await exclusive.exec('ROLLBACK');
                 rolledBack = true;
+              } catch {
+                // Preserve the originating caller error even if ROLLBACK fails.
               } finally {
                 exclusive.inTransaction = false;
               }
             }
-            throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+            throw resolveTursoCallbackError(error, { target: rt.target, space: spaceIds[0] });
+          }
+
+          if (exclusive.closed) {
+            exclusive.inTransaction = false;
+            throw new DbError('db.connection.unavailable', {
+              target: rt.target,
+              space: spaceIds[0],
+            });
           }
 
           if (tx.signal.aborted || options.signal?.aborted) {
@@ -258,6 +279,8 @@ export async function runTursoTransaction<T>(
               try {
                 await exclusive.exec('ROLLBACK');
                 rolledBack = true;
+              } catch {
+                // Best-effort rollback on pre-COMMIT abort.
               } finally {
                 exclusive.inTransaction = false;
               }
@@ -291,6 +314,8 @@ export async function runTursoTransaction<T>(
         try {
           await exclusive.exec('ROLLBACK');
           rolledBack = true;
+        } catch {
+          // Preserve the originating error.
         } finally {
           exclusive.inTransaction = false;
         }
@@ -298,7 +323,7 @@ export async function runTursoTransaction<T>(
       if (rolledBack && rt.hooks) {
         await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
       }
-      throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+      throw error;
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }

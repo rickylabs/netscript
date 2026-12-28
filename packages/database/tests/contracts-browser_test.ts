@@ -72,3 +72,50 @@ Deno.test('database transport errors have an exhaustive mapping and no driver de
     assertThrows(() => new DbError(invalid as DbErrorCode), TypeError);
   }
 });
+
+Deno.test('DbError validates optional sqlState and constraint and drops driver details', () => {
+  const valid = new DbError('db.constraint.unique', {
+    target: 'main',
+    space: 'orders',
+    sqlState: '23505',
+    constraint: 'orders_email_key',
+    table: 'orders',
+    column: 'email',
+    detail: 'Key (email)=(a@b) already exists.',
+    hint: 'Choose another email.',
+  } as Record<string, string>);
+  assertEquals(valid.sqlState, '23505');
+  assertEquals(valid.constraint, 'orders_email_key');
+  assertEquals(Object.hasOwn(valid, 'table'), false);
+  assertEquals(Object.hasOwn(valid, 'column'), false);
+  assertEquals(Object.hasOwn(valid, 'detail'), false);
+  assertEquals(Object.hasOwn(valid, 'hint'), false);
+
+  const maxConstraint = 'c' + '_'.repeat(127);
+  const boundary = new DbError('db.query.failed', {
+    sqlState: 'P0001',
+    constraint: maxConstraint,
+  });
+  assertEquals(boundary.sqlState, 'P0001');
+  assertEquals(boundary.constraint, maxConstraint);
+
+  for (const badState of ['', '2350', '235055', '2350a', '2350!', 'P00 1', 'DETAIL']) {
+    const err = new DbError('db.query.failed', { sqlState: badState });
+    assertEquals(err.sqlState, undefined, `sqlState=${badState}`);
+  }
+  for (
+    const badConstraint of [
+      '',
+      '1starts_with_digit',
+      'has space',
+      'a; DROP TABLE x',
+      'Key (email)=(a@b)',
+      'a'.repeat(129),
+      'bad\nname',
+      '"quoted"',
+    ]
+  ) {
+    const err = new DbError('db.constraint.check', { constraint: badConstraint });
+    assertEquals(err.constraint, undefined, `constraint=${badConstraint}`);
+  }
+});

@@ -4,7 +4,7 @@ import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { mssqlCapabilities, resolveMssqlConnection } from '../domain/capabilities.ts';
-import { mapMssqlError } from '../domain/errors.ts';
+import { mapMssqlError, resolveMssqlCallbackError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveMssqlTarget,
@@ -321,7 +321,10 @@ export function buildMssqlDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapMssqlError(error, { target: targetName, space: descriptor.id });
+                throw resolveMssqlCallbackError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                });
               } finally {
                 live = false;
                 controller.abort();

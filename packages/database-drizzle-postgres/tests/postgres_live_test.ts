@@ -1456,16 +1456,17 @@ Deno.test({
 
     try {
       // Rollback inside space.execute(d => d.transaction(...)) on a max: 1 pool
-      await assertRejects(
+      const outerRollbackErr = new Error('force-rollback');
+      const caughtOuter = await assertRejects(
         () =>
           db.spaces.nested_tx.execute((d) =>
             d.transaction(async (tx) => {
               await tx.insert(items).values({ id: 'rb-1', label: 'must-rollback' });
-              throw new Error('force-rollback');
+              throw outerRollbackErr;
             })
           ),
-        DbError,
       );
+      assertEquals(caughtOuter, outerRollbackErr);
       assertEquals(
         (await adminQuery(testDb.url, `SELECT id FROM nested_tx.items WHERE id = 'rb-1'`)).length,
         0,
@@ -1473,17 +1474,18 @@ Deno.test({
       );
 
       // Commit + inner savepoint rollback inside space.execute(d => d.transaction(...)) on max: 1
+      const innerRollbackErr = new Error('inner-savepoint-rollback');
       await db.spaces.nested_tx.execute((d) =>
         d.transaction(async (tx) => {
           await tx.insert(items).values({ id: 'ok-1', label: 'outer-committed' });
-          await assertRejects(
+          const caughtInner = await assertRejects(
             () =>
               tx.transaction(async (sp) => {
                 await sp.insert(items).values({ id: 'sp-rb', label: 'inner-rolled-back' });
-                throw new Error('inner-savepoint-rollback');
+                throw innerRollbackErr;
               }),
-            DbError,
           );
+          assertEquals(caughtInner, innerRollbackErr);
         })
       );
       const rows = await adminQuery<{ id: string }>(

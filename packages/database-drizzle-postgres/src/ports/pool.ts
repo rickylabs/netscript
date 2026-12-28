@@ -1,3 +1,4 @@
+import type { DbErrorPhase } from '@netscript/database/contracts';
 import type { DbQueryScope } from '@netscript/database-drizzle/telemetry';
 
 /** Row result returned by a physical PostgreSQL query. */
@@ -14,6 +15,11 @@ export interface PostgresQueryOptions {
   readonly shape?: unknown;
   readonly signal?: AbortSignal;
   readonly timeout?: number;
+  readonly phase?: DbErrorPhase;
+  readonly space?: string;
+  readonly rlsContext?: boolean;
+  readonly commitPhase?: boolean;
+  readonly skipErrorMapper?: boolean;
 }
 
 /** Compiled space-scoped prepared query contract passed between `adapters/` and `application/`. */

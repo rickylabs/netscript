@@ -1,83 +1,19 @@
 import { DbError } from '@netscript/database/contracts';
+import {
+  CHECK_ERRCODES,
+  CORRUPT_PRIMARY_CODES,
+  DENIED_CODES,
+  DENIED_PRIMARY_CODES,
+  DENO_CONNECTION_ERROR_NAMES,
+  INVALID_INPUT_PRIMARY_CODES,
+  TIMEOUT_CODES,
+  TIMEOUT_PRIMARY_CODES,
+  UNAVAILABLE_CODES,
+  UNAVAILABLE_PRIMARY_CODES,
+  UNIQUE_ERRCODES,
+} from './error-codes.ts';
 
-const UNIQUE_ERRCODES = new Set([1555, 2067, 2579]);
-const CHECK_ERRCODES = new Set([19, 275, 531, 1043, 1299, 2323, 2835]);
-const INVALID_INPUT_PRIMARY_CODES = new Set([18, 20, 25]);
-const DENIED_PRIMARY_CODES = new Set([3, 8, 23]);
-const TIMEOUT_PRIMARY_CODES = new Set([5, 6, 9]);
-const UNAVAILABLE_PRIMARY_CODES = new Set([7, 10, 13, 14, 15]);
-const CORRUPT_PRIMARY_CODES = new Set([11, 26]);
-
-const TIMEOUT_CODES = new Set([
-  'ETIMEDOUT',
-  'HRANA_TIMEOUT',
-  'STREAM_EXPIRED',
-  'SQLITE_BUSY',
-  'SQLITE_LOCKED',
-  'SQLITE_INTERRUPT',
-]);
-
-const UNAVAILABLE_CODES = new Set([
-  'SQLITE_CANTOPEN',
-  'SQLITE_IOERR',
-  'SQLITE_FULL',
-  'SQLITE_NOMEM',
-  'SQLITE_PROTOCOL',
-  'HRANA_STREAM_CLOSED',
-  'STREAM_CLOSED',
-  'NETWORK_ERROR',
-  'SERVER_ERROR',
-  'SYNC_OFFLINE',
-  'ENOENT',
-  'EIO',
-  'ENOSPC',
-  'EMFILE',
-  'ENFILE',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ECONNABORTED',
-  'EPIPE',
-  'ENOTFOUND',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'EHOSTDOWN',
-  'EAI_AGAIN',
-  'EAI_NONAME',
-  'EADDRNOTAVAIL',
-  'ESHUTDOWN',
-  'EPROTO',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'CERT_UNTRUSTED',
-  'CERT_REVOKED',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
-
-const DENIED_CODES = new Set([
-  'SQLITE_READONLY',
-  'SQLITE_AUTH',
-  'SQLITE_PERM',
-  'HRANA_UNAUTHORIZED',
-  'AUTH_INVALID',
-]);
-
-const DENO_CONNECTION_ERROR_NAMES = new Set([
-  'ConnectionRefused',
-  'ConnectionReset',
-  'ConnectionAborted',
-  'BrokenPipe',
-  'UnexpectedEof',
-  'AddrNotAvailable',
-  'NetworkUnreachable',
-  'HostUnreachable',
-  'BadResource',
-]);
+const driverErrors = new WeakSet<object>();
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -104,6 +40,30 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
   const message = readProp(entry, 'message');
   return typeof message === 'string' && message.startsWith('Failed query:');
+}
+
+/** Mark a raw error thrown directly by a Turso driver operation. */
+export function markTursoDriverError(error: unknown): void {
+  if (typeof error === 'object' && error !== null) {
+    driverErrors.add(error);
+  }
+}
+
+/**
+ * Preserve application callback errors untouched while ensuring driver-originated errors
+ * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
+ */
+export function resolveTursoCallbackError(
+  error: unknown,
+  context: ErrorContext = {},
+): unknown {
+  if (error instanceof DbError) return error;
+  if (typeof error === 'object' && error !== null) {
+    if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
+      return mapTursoError(error, context);
+    }
+  }
+  return error;
 }
 
 /**
@@ -296,9 +256,7 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       }
       if (
         /SQLITE_CORRUPT|SQLITE_NOTADB|database disk image is malformed|file is not a database/i
-          .test(
-            message,
-          )
+          .test(message)
       ) {
         sawCorrupt = true;
         continue;

@@ -4,7 +4,7 @@ import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapMysqlError } from '../domain/errors.ts';
+import { mapMysqlError, resolveMysqlCallbackError } from '../domain/errors.ts';
 import type { MysqlClientPort, MysqlPoolPort } from '../ports/pool.ts';
 import type { MysqlDatabaseHandle, MysqlRuntimeAdapters } from './types.ts';
 
@@ -147,7 +147,12 @@ export async function runMysqlTransactionOnClient<T>(
               client.inTransaction = false;
             }
           }
-          throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+          throw resolveMysqlCallbackError(error, { target: rt.target, space: spaceIds[0] });
+        }
+
+        if (client.closed) {
+          retire = true;
+          throw new DbError('db.connection.unavailable', { target: rt.target, space: spaceIds[0] });
         }
 
         if (tx.signal.aborted || options.signal?.aborted) {
@@ -156,7 +161,7 @@ export async function runMysqlTransactionOnClient<T>(
         }
 
         try {
-          await client.query('COMMIT', [], tx.signal);
+          await client.query('COMMIT', [], tx.signal, true);
           client.inTransaction = false;
           committed = true;
         } catch (error) {
@@ -188,7 +193,7 @@ export async function runMysqlTransactionOnClient<T>(
     if (rolledBack && rt.hooks) {
       await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
     }
-    throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+    throw error;
   }
 }
 
@@ -221,21 +226,32 @@ export async function runMysqlTransaction<T>(
           client: parentActive.client,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        let savepointCreated = false;
         try {
           await parentActive.client.query(`SAVEPOINT ${spName}`, [], nestedTx.signal);
-          savepointCreated = true;
-          const result = await work(nestedTx);
+        } catch (error) {
+          throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        let result: T;
+        try {
+          result = await work(nestedTx);
+        } catch (error) {
+          try {
+            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            await parentActive.client.destroy();
+          }
+          throw resolveMysqlCallbackError(error, { target: rt.target, space: spaceIds[0] });
+        }
+        try {
           await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], nestedTx.signal);
           return result;
         } catch (error) {
-          if (savepointCreated) {
-            try {
-              await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
-              await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
-            } catch {
-              await parentActive.client.destroy();
-            }
+          try {
+            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+            await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
+          } catch {
+            await parentActive.client.destroy();
           }
           throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -260,7 +276,7 @@ export async function runMysqlTransaction<T>(
     if (options.signal?.aborted || client.closed || client.inTransaction) {
       retire = true;
     }
-    throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+    throw error;
   } finally {
     if (retire || options.signal?.aborted || client.closed || client.inTransaction) {
       await client.destroy();

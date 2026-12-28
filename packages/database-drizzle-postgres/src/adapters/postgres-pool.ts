@@ -1,11 +1,12 @@
 import { context } from '@opentelemetry/api';
+import type { DbDriverErrorMapper } from '@netscript/database/contracts';
 import type {
   DbInstrumentation,
   DbQueryScope,
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { markPostgresDriverError, resolvePostgresError } from '../domain/error-boundary.ts';
 import type {
   PostgresClientPort,
   PostgresPoolPort,
@@ -21,6 +22,7 @@ export interface NativePostgresPoolConfig {
   readonly idleTimeoutMillis?: number;
   readonly acquireTimeoutMillis?: number;
   readonly telemetry?: DbInstrumentation;
+  readonly mapError?: DbDriverErrorMapper;
 }
 
 type TelemetryPlugin = InstrumentedConnection['plugin'];
@@ -69,7 +71,7 @@ function createRouterPlugin(
 
 /** Create a `PostgresPoolPort` backed by `drizzle-orm/postgres` pure-TS wire connections. */
 export function createNativePostgresPool(config: NativePostgresPoolConfig): PostgresPoolPort {
-  const { target, url, max, idleTimeoutMillis, acquireTimeoutMillis, telemetry } = config;
+  const { target, url, max, idleTimeoutMillis, acquireTimeoutMillis, telemetry, mapError } = config;
   const instrumentedByConn = new WeakMap<Connection, InstrumentedConnection>();
   const instrumentedByPid = new Map<number, InstrumentedConnection>();
   // Telemetry that names each query itself measures around the driver and needs no plugin in it.
@@ -122,13 +124,11 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
         options: PostgresQueryOptions = {},
       ): Promise<PostgresQueryResult<Row>> {
         try {
-          const mode = options.mode ?? 'object';
-          const extra = {
-            ...(options.name !== undefined ? { name: options.name } : {}),
-            ...(options.shape !== undefined ? { shape: options.shape } : {}),
-            ...(options.signal ? { signal: options.signal } : {}),
-            ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
-          };
+          const driverOpts: Record<string, unknown> = { mode: options.mode ?? 'object' };
+          if (options.name !== undefined) driverOpts.name = options.name;
+          if (options.shape !== undefined) driverOpts.shape = options.shape;
+          if (options.signal) driverOpts.signal = options.signal;
+          if (options.timeout !== undefined) driverOpts.timeout = options.timeout;
           const result = await (conn.query as (
             s: string,
             p?: readonly unknown[],
@@ -137,14 +137,24 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
             readonly rows: readonly unknown[];
             readonly rowCount?: number | null;
             readonly command?: string | null;
-          }>)(sqlText, params, { mode, ...extra });
+          }>)(sqlText, params, driverOpts);
           return {
             rows: result.rows as readonly Row[],
             rowCount: result.rowCount ?? null,
             command: result.command ?? null,
           };
         } catch (error) {
-          throw mapPostgresError(error, { target });
+          markPostgresDriverError(error);
+          const commitPhase = options.commitPhase ?? options.phase === 'commit';
+          throw resolvePostgresError(error, {
+            target,
+            space: options.space,
+            rlsContext: options.rlsContext,
+            commitPhase,
+            phase: options.phase ?? (commitPhase ? 'commit' : 'query'),
+            mapError,
+            skipErrorMapper: options.skipErrorMapper,
+          });
         }
       },
       async runInstrumented<T>(
@@ -176,7 +186,11 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
     },
     async acquire(signal?: AbortSignal): Promise<PostgresClientPort> {
       if (signal?.aborted) {
-        throw mapPostgresError(new DOMException('Aborted', 'AbortError'), { target });
+        throw resolvePostgresError(new DOMException('Aborted', 'AbortError'), {
+          target,
+          phase: 'acquire',
+          mapError,
+        });
       }
       reportPoolCounts();
       try {
@@ -184,12 +198,17 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
         if (signal?.aborted) {
           await conn.end().catch(() => {});
           pool.release(conn);
-          throw mapPostgresError(new DOMException('Aborted', 'AbortError'), { target });
+          throw resolvePostgresError(new DOMException('Aborted', 'AbortError'), {
+            target,
+            phase: 'acquire',
+            mapError,
+          });
         }
         reportPoolCounts();
         return wrapConnection(conn);
       } catch (error) {
-        throw mapPostgresError(error, { target });
+        markPostgresDriverError(error);
+        throw resolvePostgresError(error, { target, phase: 'acquire', mapError });
       }
     },
     release(client: PostgresClientPort): void {
@@ -224,13 +243,11 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
       options: PostgresQueryOptions = {},
     ): Promise<PostgresQueryResult<Row>> {
       try {
-        const mode = options.mode ?? 'object';
-        const extra = {
-          ...(options.name !== undefined ? { name: options.name } : {}),
-          ...(options.shape !== undefined ? { shape: options.shape } : {}),
-          ...(options.signal ? { signal: options.signal } : {}),
-          ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
-        };
+        const driverOpts: Record<string, unknown> = { mode: options.mode ?? 'object' };
+        if (options.name !== undefined) driverOpts.name = options.name;
+        if (options.shape !== undefined) driverOpts.shape = options.shape;
+        if (options.signal) driverOpts.signal = options.signal;
+        if (options.timeout !== undefined) driverOpts.timeout = options.timeout;
         const result = await (pool.execute as (
           s: string,
           p?: readonly unknown[],
@@ -239,14 +256,22 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
           readonly rows: readonly unknown[];
           readonly rowCount?: number | null;
           readonly command?: string | null;
-        }>)(sqlText, params, { mode, ...extra });
+        }>)(sqlText, params, driverOpts);
         return {
           rows: result.rows as readonly Row[],
           rowCount: result.rowCount ?? null,
           command: result.command ?? null,
         };
       } catch (error) {
-        throw mapPostgresError(error, { target });
+        markPostgresDriverError(error);
+        throw resolvePostgresError(error, {
+          target,
+          space: options.space,
+          rlsContext: options.rlsContext,
+          phase: options.phase ?? 'query',
+          mapError,
+          skipErrorMapper: options.skipErrorMapper,
+        });
       }
     },
     async end(): Promise<void> {

@@ -4,7 +4,7 @@ import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapMssqlError } from '../domain/errors.ts';
+import { mapMssqlError, resolveMssqlCallbackError } from '../domain/errors.ts';
 import type { MssqlPoolPort, MssqlTransactionPort } from '../ports/pool.ts';
 import type { MssqlDatabaseHandle, MssqlRuntimeAdapters } from './types.ts';
 
@@ -131,7 +131,7 @@ export async function runMssqlTransaction<T>(
           } catch {
             await parentActive.txPort.retire();
           }
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
+          throw resolveMssqlCallbackError(error, { target: rt.target, space: spaceIds[0] });
         }
       },
       options.signal,
@@ -176,7 +176,7 @@ export async function runMssqlTransaction<T>(
               await txPort.retire();
             }
           }
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
+          throw resolveMssqlCallbackError(error, { target: rt.target, space: spaceIds[0] });
         }
 
         if (tx.signal.aborted || options.signal?.aborted) {

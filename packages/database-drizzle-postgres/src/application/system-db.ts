@@ -70,12 +70,28 @@ export function buildSystemDbCapability(
       let failureReason: string | undefined;
 
       try {
-        await client.query('BEGIN', [], { signal: runOptions.signal });
+        await client.query('BEGIN', [], { signal: runOptions.signal, phase: 'begin' });
         const result = await work(client);
+        if (client.closed) {
+          retire = true;
+          const mapped = new DbError('db.connection.unavailable', { target });
+          failureReason = mapped.code;
+          throw mapped;
+        }
+        if (runOptions.signal?.aborted) {
+          retire = true;
+          const mapped = new DbError('db.connection.timeout', { target });
+          failureReason = mapped.code;
+          throw mapped;
+        }
         let commitPhase = false;
         try {
           commitPhase = true;
-          await client.query('COMMIT', [], { signal: runOptions.signal });
+          await client.query('COMMIT', [], {
+            signal: runOptions.signal,
+            phase: 'commit',
+            commitPhase: true,
+          });
           committed = true;
         } catch (error) {
           retire = true;
