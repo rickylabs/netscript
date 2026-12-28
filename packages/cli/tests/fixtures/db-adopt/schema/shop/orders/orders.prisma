@@ -1,0 +1,42 @@
+model Order {
+  id         String    @id @default(uuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  placerId   String?
+  placer     Customer? @relation("placer", fields: [placerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  qty        Int       @default(0)
+  total      BigInt    @default(0)
+  lines      Line[]
+
+  @@index([customerId])
+  @@index([qty, total], map: "order_qty_total_ix")
+}
+
+model Line {
+  orderId  String  @map("order_id")
+  no       Int
+  sku      String
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  notes    Note[]
+  altSku   String?
+  altOrder String?
+
+  @@id([orderId, no])
+  @@unique([orderId, sku])
+  @@unique([sku, no], name: "skuNo", map: "sku_no_key")
+  @@index([sku(ops: raw("text_pattern_ops"))])
+  @@index([sku], type: Hash, map: "lines_sku_hash")
+  @@map("order_lines")
+}
+
+model Note {
+  id      Int     @id
+  orderId String?
+  lineNo  Int?
+  line    Line?   @relation(fields: [orderId, lineNo], references: [orderId, no])
+  sd      String? @default("x")
+  body    Json
+
+  @@index([body], type: Gin)
+  @@index([body(ops: JsonbPathOps)], type: Gin, map: "note_body_path")
+}

@@ -1,0 +1,48 @@
+enum ListingState {
+  OPEN
+  ON_HOLD @map("on-hold")
+}
+
+/// Every kind of index, sorting, operator class and condition
+model Listing {
+  id           Int                      @id
+  rank         Int?
+  title        String
+  active       Boolean
+  state        ListingState
+  deletedAt    DateTime?
+  size         BigInt
+  code         String                   @unique(sort: Desc)
+  labels       String[]
+  address      String                   @db.Inet
+  since        DateTime                 @default("2020-01-02T03:04:05.1Z")
+  until        DateTime                 @default("2020-01-02T03:04:05.123456+02:30") @db.Timestamptz(6)
+  day          DateTime                 @default("2020-01-02T00:00:00Z") @db.Date
+  opens        DateTime                 @default("1970-01-01T03:04:05Z") @db.Time(0)
+  search       Unsupported("tsvector")?
+  notice       Unsupported("interval")  @default(dbgenerated("'1 day'::interval"))
+  regionOwner  Int?
+  regionNumber Int
+  region       Region?                  @relation(fields: [regionOwner, regionNumber], references: [owner, number])
+
+  @@unique([rank], map: "listing_rank_key", where: raw("rank > 1"))
+  @@index([title], map: "listing_active", where: { active: true })
+  @@index([title], map: "listing_hidden", where: { active: false, deletedAt: null, rank: 3 })
+  @@index([title], map: "listing_deleted", where: { deletedAt: { not: null }, title: "x'y" })
+  @@index([title], map: "listing_titled", where: { title: { not: "q" } })
+  @@index([labels], type: Gin)
+  @@index([labels(ops: ArrayOps)], type: Gin, map: "listing_labels_ops")
+  @@index([address(ops: InetOps)], type: Gist, map: "listing_address")
+  @@index([since(ops: TimestampMinMaxOps), size(ops: Int8MinMaxMultiOps)], type: Brin, map: "listing_since")
+  @@index([title(sort: Asc), rank(sort: Desc)], map: "listing_sorted")
+  @@index([title(ops: raw("text_pattern_ops"), sort: Desc)], map: "listing_pattern")
+  @@index([title], type: SpGist, map: "listing_spgist")
+}
+
+model Region {
+  owner    Int
+  number   Int
+  listings Listing[]
+
+  @@id([owner, number], name: "key")
+}

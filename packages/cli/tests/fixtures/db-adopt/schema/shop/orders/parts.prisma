@@ -1,0 +1,11 @@
+/// The names of its constraints are longer than the 63 bytes that PostgreSQL keeps
+model AVeryLongModelNameThatGoesOnAndOnForever {
+  id                                     Int                                        @id
+  aVeryLongColumnNameThatAlsoGoesOnAndOn Int
+  anotherVeryLongColumnName              Int
+  me                                     AVeryLongModelNameThatGoesOnAndOnForever   @relation("me", fields: [aVeryLongColumnNameThatAlsoGoesOnAndOn], references: [id])
+  mes                                    AVeryLongModelNameThatGoesOnAndOnForever[] @relation("me")
+
+  @@unique([anotherVeryLongColumnName, aVeryLongColumnNameThatAlsoGoesOnAndOn])
+  @@index([aVeryLongColumnNameThatAlsoGoesOnAndOn, anotherVeryLongColumnName])
+}

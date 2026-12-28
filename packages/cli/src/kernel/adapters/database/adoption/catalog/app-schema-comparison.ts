@@ -9,7 +9,7 @@ import type { CatalogDifference } from '../../../../application/database/adopt-s
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
 import { alignCatalog } from './catalog-alignment.ts';
 import type { CatalogColumn, CatalogTable, SchemaCatalog } from './schema-catalog.ts';
-import type { CatalogInspector } from './shadow-schema.ts';
+import type { CatalogInspector, ShadowSchema } from './shadow-schema.ts';
 
 /** Result of the comparison. */
 export interface AppSchemaComparison {
@@ -35,6 +35,29 @@ interface Reports {
   readonly conflict: Report;
   readonly fromDatabase: Report;
   readonly onlyInDatabase: Report;
+}
+
+type Differences = Pick<AppSchemaComparison, 'conflicts' | 'fromDatabase' | 'onlyInDatabase'>;
+
+/** Collect the differences that `compare` reports. */
+function collect(compare: (report: Reports) => void): Differences {
+  const conflicts: CatalogDifference[] = [];
+  const fromDatabase: CatalogDifference[] = [];
+  const onlyInDatabase: CatalogDifference[] = [];
+  const reportTo = (list: CatalogDifference[]): Report => (difference) => {
+    list.push({ space: 'public', ...difference });
+  };
+  compare({
+    conflict: reportTo(conflicts),
+    fromDatabase: reportTo(fromDatabase),
+    onlyInDatabase: reportTo(onlyInDatabase),
+  });
+  return { conflicts, fromDatabase, onlyInDatabase };
+}
+
+/** Default or generation clause of a column. */
+function valueOf(column: CatalogColumn | undefined): string | undefined {
+  return column?.generated ?? column?.default;
 }
 
 function describeColumn({ type, notNull }: CatalogColumn): string {
@@ -63,8 +86,8 @@ function compareColumns(
       });
       continue;
     }
-    const wanted = column.generated ?? column.default;
-    const found = actual.generated ?? actual.default;
+    const wanted = valueOf(column);
+    const found = valueOf(actual);
     if (wanted === found) continue;
     const difference = {
       table,
@@ -125,24 +148,52 @@ function compareEnums(expected: SchemaCatalog, live: SchemaCatalog, report: Repo
   }
 }
 
-/** Keep the tables of the schema, without the foreign keys that point to other tables. */
-function selectAppTables(
-  live: SchemaCatalog,
-  expected: SchemaCatalog,
-  report: Reports,
-): SchemaCatalog {
-  const tables = new Map<string, CatalogTable>();
-  for (const [name, table] of live.tables) {
+/** Report the enums, and what the database attaches to the tables. */
+function compareObjects(expected: SchemaCatalog, live: SchemaCatalog, report: Reports): void {
+  compareEnums(expected, live, report);
+  for (const [name, { attachments, constraints }] of live.tables) {
     if (!expected.tables.has(name)) continue;
-    const constraints = new Map(table.constraints);
-    for (const [constraint, { definition, references }] of table.constraints) {
+    for (const part of attachments) report.onlyInDatabase({ table: name, part });
+    for (const [constraint, { definition, references }] of constraints) {
       if (references === undefined || expected.tables.has(references)) continue;
-      constraints.delete(constraint);
       report.onlyInDatabase({
         table: name,
         part: `constraint ${quoteIdentifier(constraint)}`,
         actual: definition,
       });
+    }
+  }
+}
+
+function compareTables(expected: SchemaCatalog, live: SchemaCatalog, report: Reports): void {
+  for (const [name, table] of expected.tables) {
+    const actual = live.tables.get(name);
+    if (!actual) {
+      report.conflict({ table: name, expected: 'table' });
+      continue;
+    }
+    compareColumns(name, table, actual, report);
+    compareDefinitions(
+      name,
+      'constraint',
+      constraintTexts(table),
+      constraintTexts(actual),
+      report,
+    );
+    compareDefinitions(name, 'index', table.indexes, actual.indexes, report);
+  }
+}
+
+/** Keep the tables of the schema, without the foreign keys that point to other tables. */
+function selectAppTables(live: SchemaCatalog, expected: SchemaCatalog): SchemaCatalog {
+  const tables = new Map<string, CatalogTable>();
+  for (const [name, table] of live.tables) {
+    if (!expected.tables.has(name)) continue;
+    const constraints = new Map(table.constraints);
+    for (const [constraint, { references }] of table.constraints) {
+      if (references !== undefined && !expected.tables.has(references)) {
+        constraints.delete(constraint);
+      }
     }
     tables.set(name, { ...table, constraints });
   }
@@ -150,34 +201,75 @@ function selectAppTables(
 }
 
 /**
- * Use the text of the live database for the checks and indexes that the statements created from it.
+ * Use the text of the live database for each definition of `schema` that `same` accepts.
  *
  * PostgreSQL can write a condition in another way after it reads its own text, such as
- * `IN (...)` on a `varchar` column. The condition itself stays the same.
+ * `IN (...)` on a `varchar` column, so equal definitions can have different texts.
  */
-function keepTakenOver(
+function useLiveTexts(
   schema: SchemaCatalog,
   live: SchemaCatalog,
-  statements: readonly string[],
+  same: (table: string, read: (table: CatalogTable) => string | undefined) => boolean,
 ): SchemaCatalog {
-  const run = new Set(statements);
   const tables = new Map<string, CatalogTable>();
   for (const [name, table] of schema.tables) {
     const actual = live.tables.get(name);
+    const columns = new Map(table.columns);
+    for (const [column, found] of actual?.columns ?? []) {
+      const own = columns.get(column);
+      if (!own || !same(name, ({ columns }) => valueOf(columns.get(column)))) continue;
+      columns.set(column, { ...own, default: found.default, generated: found.generated });
+    }
     const constraints = new Map(table.constraints);
-    const indexes = new Map(table.indexes);
     for (const [constraint, found] of actual?.constraints ?? []) {
-      const statement = `ALTER TABLE ${quoteIdentifier(name)} ADD CONSTRAINT ${
-        quoteIdentifier(constraint)
-      } ${found.definition}`;
-      if (constraints.has(constraint) && run.has(statement)) constraints.set(constraint, found);
+      if (!constraints.has(constraint)) continue;
+      if (same(name, (from) => from.constraints.get(constraint)?.definition)) {
+        constraints.set(constraint, found);
+      }
     }
-    for (const [index, definition] of actual?.indexes ?? []) {
-      if (indexes.has(index) && run.has(definition)) indexes.set(index, definition);
+    const indexes = new Map(table.indexes);
+    for (const [index, found] of actual?.indexes ?? []) {
+      if (!indexes.has(index)) continue;
+      if (same(name, ({ indexes }) => indexes.get(index))) indexes.set(index, found);
     }
-    tables.set(name, { ...table, constraints, indexes });
+    tables.set(name, { ...table, columns, constraints, indexes });
   }
   return { ...schema, tables };
+}
+
+interface TakeOver {
+  readonly statements: readonly string[];
+  /** Definitions of the shadow schema after the statements. */
+  readonly result: SchemaCatalog;
+  readonly complete: boolean;
+}
+
+/** Give the tables of a shadow schema the definitions of the live database. */
+async function takeOver(
+  shadow: ShadowSchema,
+  current: SchemaCatalog,
+  live: SchemaCatalog,
+): Promise<TakeOver> {
+  const statements: string[] = [];
+  let result = current;
+  let next = alignCatalog(current, live).statements;
+  for (let round = 0; round < MAX_ROUNDS && next.length > 0; round++) {
+    await shadow.run(next);
+    statements.push(...next);
+    result = await shadow.read();
+    // Each definition that was different comes from the text of the live database now.
+    next = alignCatalog(useLiveTexts(result, live, () => true), live).statements;
+  }
+  return { statements, result, complete: next.length === 0 };
+}
+
+async function createShadow(
+  inspector: CatalogInspector,
+  statements: readonly string[],
+): Promise<ShadowSchema> {
+  const shadow = await inspector.shadow();
+  await shadow.run(statements);
+  return shadow;
 }
 
 /**
@@ -195,66 +287,49 @@ export async function compareAppSchema(
     readonly isPluginTable: (table: string) => boolean;
   },
 ): Promise<AppSchemaComparison> {
-  const conflicts: CatalogDifference[] = [];
-  const fromDatabase: CatalogDifference[] = [];
-  const onlyInDatabase: CatalogDifference[] = [];
-  const reportTo = (list: CatalogDifference[]): Report => (difference) => {
-    list.push({ space: 'public', ...difference });
-  };
-  const report: Reports = {
-    conflict: reportTo(conflicts),
-    fromDatabase: reportTo(fromDatabase),
-    onlyInDatabase: reportTo(onlyInDatabase),
-  };
-  const known = new Set(options.tables);
   const catalog = await inspector.read('public');
-  for (const name of catalog.tables.keys()) {
-    if (!known.has(name) && !TOOL_TABLES.has(name) && !options.isPluginTable(name)) {
-      report.onlyInDatabase({ table: name, actual: 'table' });
+  const known = new Set(options.tables);
+  const { onlyInDatabase: others } = collect((report) => {
+    for (const name of catalog.tables.keys()) {
+      if (!known.has(name) && !TOOL_TABLES.has(name) && !options.isPluginTable(name)) {
+        report.onlyInDatabase({ table: name, actual: 'table' });
+      }
     }
-  }
-  for (const part of catalog.objects) report.onlyInDatabase({ part });
+    for (const part of catalog.objects) report.onlyInDatabase({ part });
+  });
+  const none = { conflicts: [], fromDatabase: [], statements: [] };
   if (!options.tables.some((name) => catalog.tables.has(name))) {
-    return { database: 'empty', conflicts, fromDatabase, onlyInDatabase, statements: [] };
+    return { database: 'empty', ...none, onlyInDatabase: others };
   }
 
-  const shadow = await inspector.shadow();
-  await shadow.run(options.statements);
-  let expected = await shadow.read();
-  const live = selectAppTables(catalog, expected, report);
-  compareEnums(expected, live, report);
-  for (const [name, table] of expected.tables) {
-    const actual = live.tables.get(name);
-    if (!actual) {
-      report.conflict({ table: name, expected: 'table' });
-      continue;
-    }
-    compareColumns(name, table, actual, report);
-    compareDefinitions(name, 'constraint', constraintTexts(table), constraintTexts(actual), report);
-    compareDefinitions(name, 'index', table.indexes, actual.indexes, report);
-    for (const part of actual.attachments) report.onlyInDatabase({ table: name, part });
-  }
-  if (conflicts.length > 0) {
-    return { database: 'differs', conflicts, fromDatabase, onlyInDatabase, statements: [] };
-  }
+  const shadow = await createShadow(inspector, options.statements);
+  const expected = await shadow.read();
+  const live = selectAppTables(catalog, expected);
+  const compare = (schema: SchemaCatalog): Differences => {
+    const found = collect((report) => {
+      compareObjects(schema, catalog, report);
+      compareTables(schema, live, report);
+    });
+    return { ...found, onlyInDatabase: [...others, ...found.onlyInDatabase] };
+  };
+  const differences = compare(expected);
+  if (differences.conflicts.length > 0) return { ...none, database: 'differs', ...differences };
 
-  const statements: string[] = [];
-  let next = alignCatalog(expected, live).statements;
-  for (let round = 0; round < MAX_ROUNDS && next.length > 0; round++) {
-    await shadow.run(next);
-    statements.push(...next);
-    expected = keepTakenOver(await shadow.read(), live, statements);
-    next = alignCatalog(expected, live).statements;
+  let taken = await takeOver(shadow, expected, live);
+  // A definition that comes out the same from the text of the database only differs in its text.
+  const { tables } = taken.result;
+  const compared = useLiveTexts(expected, live, (table, read) => {
+    const before = expected.tables.get(table);
+    const after = tables.get(table);
+    return before !== undefined && after !== undefined && read(before) === read(after);
+  });
+  const needed = alignCatalog(compared, live).statements;
+  if (needed.length !== alignCatalog(expected, live).statements.length) {
+    taken = await takeOver(await createShadow(inspector, options.statements), compared, live);
   }
-  if (next.length > 0) {
-    // The definitions do not come out the same, so the migration cannot take them over.
-    return {
-      database: 'differs',
-      conflicts: fromDatabase,
-      fromDatabase: [],
-      onlyInDatabase,
-      statements: [],
-    };
-  }
-  return { database: 'matches', conflicts, fromDatabase, onlyInDatabase, statements };
+  const { fromDatabase, onlyInDatabase } = compare(compared);
+  return taken.complete
+    ? { ...none, database: 'matches', fromDatabase, onlyInDatabase, statements: taken.statements }
+    // The migration cannot take these definitions over.
+    : { ...none, database: 'differs', conflicts: fromDatabase, onlyInDatabase };
 }
