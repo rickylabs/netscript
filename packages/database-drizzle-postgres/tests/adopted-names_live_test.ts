@@ -47,28 +47,30 @@ Deno.test({
   ignore: !adminUrl,
   async fn() {
     const spans: string[] = [];
-    trace.setGlobalTracerProvider({
-      getTracer: () => ({
-        startSpan(_name: string, options: { attributes: Record<string, unknown> }) {
-          const { attributes } = options;
-          spans.push(`${attributes['db.operation.name']} ${attributes['db.collection.name']}`);
-          return {
-            setAttribute() {},
-            setAttributes() {},
-            recordException() {},
-            setStatus() {},
-            end() {},
-            addEvent() {},
-            isRecording: () => true,
-            spanContext: () => ({
-              traceId: '1'.repeat(32),
-              spanId: '1'.repeat(16),
-              traceFlags: 1,
-            }),
-          };
-        },
-      }),
-    } as unknown as Parameters<typeof trace.setGlobalTracerProvider>[0]);
+    trace.setGlobalTracerProvider(
+      {
+        getTracer: () => ({
+          startSpan(_name: string, options: { attributes: Record<string, unknown> }) {
+            const { attributes } = options;
+            spans.push(`${attributes['db.operation.name']} ${attributes['db.collection.name']}`);
+            return {
+              setAttribute() {},
+              setAttributes() {},
+              recordException() {},
+              setStatus() {},
+              end() {},
+              addEvent() {},
+              isRecording: () => true,
+              spanContext: () => ({
+                traceId: '1'.repeat(32),
+                spanId: '1'.repeat(16),
+                traceFlags: 1,
+              }),
+            };
+          },
+        }),
+      } as unknown as Parameters<typeof trace.setGlobalTracerProvider>[0],
+    );
     const seen: string[] = [];
     const hooks = createDbHooks([{
       name: 'names',

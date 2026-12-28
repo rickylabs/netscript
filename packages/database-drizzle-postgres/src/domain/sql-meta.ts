@@ -10,8 +10,7 @@ export function classifySqlOperation(sqlText: string): DbQueryContext['operation
   return 'OTHER';
 }
 
-const PLAIN_TARGET =
-  /\b(?:FROM|INTO|UPDATE)\s+(?:"?[a-z_][a-z0-9_]*"?\.)?"?([a-z_][a-z0-9_]*)"?/i;
+const PLAIN_TARGET = /\b(?:FROM|INTO|UPDATE)\s+(?:"?[a-z_][a-z0-9_]*"?\.)?"?([a-z_][a-z0-9_]*)"?/i;
 const QUOTED = `"(?:[^"]|"")+"`;
 const ADOPTED_TARGET = new RegExp(
   `\\b(?:FROM|INTO|UPDATE)\\s+(?:(?:${QUOTED}|[a-z_]\\w*)\\s*\\.\\s*)?(${QUOTED}|[a-z_]\\w*)`,

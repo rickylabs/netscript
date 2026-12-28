@@ -143,9 +143,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
 
     const items = extractPreparedMultiItems(queries);
     const trackMeta = guard.hooks !== undefined || guard.telemetry !== undefined;
-    const contexts = trackMeta
-      ? items.map((entry) => queryContext(guard, entry.sql))
-      : undefined;
+    const contexts = trackMeta ? items.map((entry) => queryContext(guard, entry.sql)) : undefined;
 
     if (guard.hooks && contexts) {
       for (const ctx of contexts) guard.hooks.query('beforeQuery', ctx);
@@ -297,9 +295,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
 
     const items = extractPreparedMultiItems(queries);
     const trackMeta = guard.hooks !== undefined || guard.telemetry !== undefined;
-    const contexts = trackMeta
-      ? items.map((entry) => queryContext(guard, entry.sql))
-      : undefined;
+    const contexts = trackMeta ? items.map((entry) => queryContext(guard, entry.sql)) : undefined;
 
     if (guard.hooks && contexts) {
       for (const ctx of contexts) guard.hooks.query('beforeQuery', ctx);

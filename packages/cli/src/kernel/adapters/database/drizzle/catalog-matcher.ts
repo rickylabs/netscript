@@ -13,7 +13,11 @@ import {
 } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
-import { parseDependsOn, parseMigrationsModule, parseUnmanagedTables } from './fast-schema-parser.ts';
+import {
+  parseDependsOn,
+  parseMigrationsModule,
+  parseUnmanagedTables,
+} from './fast-schema-parser.ts';
 import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
 
 /** Expected table -> column -> `{ typeNorm, notNull }` catalog model. */
