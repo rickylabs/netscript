@@ -196,13 +196,14 @@ function createPublishHttpInput<TMessage extends SagaMessage>(
   message: TMessage,
   options: SagaPublisherPublishOptions,
 ): PublishHttpInput {
+  const correlationKey = options.correlationKey ?? message.correlationKey;
   return Object.freeze({
     type: message.type,
     payload: normalizePayload(message.payload),
-    correlationId: options.correlationKey ?? message.correlationKey,
-    correlationKey: options.correlationKey ?? message.correlationKey,
+    correlationId: message.correlationId ?? correlationKey,
+    correlationKey,
     idempotencyKey: options.idempotencyKey ?? message.idempotencyKey,
-    concurrencyKey: options.concurrencyKey,
+    concurrencyKey: options.concurrencyKey ?? message.concurrencyKey,
     topic: options.topic,
     traceparent: options.traceparent ?? message.traceparent,
     tracestate: options.tracestate ?? message.tracestate,

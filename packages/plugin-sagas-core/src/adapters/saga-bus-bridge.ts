@@ -113,7 +113,7 @@ export class SagaBusBridge implements SagaBusPort {
     await this.#handleAndDispatch(
       withPublishOptions(message, options),
       undefined,
-      new InstanceLedger(),
+      new InstanceLedger(message.correlationId),
     );
   }
 
@@ -158,7 +158,7 @@ export class SagaBusBridge implements SagaBusPort {
         await this.#dispatchSend(message, compensation, ledger);
         return;
       case 'scheduled':
-        await this.#dispatchScheduled(message, compensation);
+        await this.#dispatchScheduled(message, compensation, ledger);
         return;
       case 'complete':
         return;
@@ -367,6 +367,7 @@ export class SagaBusBridge implements SagaBusPort {
         {
           type: message.target.id,
           payload: message.payload,
+          correlationId: ledger.correlationId,
           idempotencyKey: message.idempotencyKey,
           concurrencyKey: message.concurrencyKey,
           traceparent: child?.traceparent,
@@ -384,7 +385,8 @@ export class SagaBusBridge implements SagaBusPort {
 
   async #dispatchScheduled(
     message: CascadedMessage<'scheduled'>,
-    execution?: SagaCompensationRequest,
+    execution: SagaCompensationRequest | undefined,
+    ledger: InstanceLedger,
   ): Promise<void> {
     const span = this.#instrumentation?.startCascadeScheduleSpan({
       ...cascadeContext(execution),
@@ -393,7 +395,7 @@ export class SagaBusBridge implements SagaBusPort {
     try {
       const child = span && this.#instrumentation?.spanContext(span);
       await this.#schedule(
-        withScheduledContext(message, execution?.correlationId, child),
+        withScheduledContext(message, execution, ledger.correlationId, child),
         execution,
       );
       if (span) this.#instrumentation?.finishSpan(span, SagaTelemetryOutcomes.SUCCESS);
@@ -450,7 +452,13 @@ function withPublishOptions(message: SagaMessage, options: SagaPublishOptions): 
  * that call reached.
  */
 class InstanceLedger {
+  /** Correlation id the published message carried beside its correlation key. */
+  readonly correlationId?: string;
   readonly #entries = new Map<string, Readonly<{ state: SagaState; version?: number }>>();
+
+  constructor(correlationId?: string) {
+    this.correlationId = correlationId;
+  }
 
   /** Record the state and version a transition or compensation commit left an instance at. */
   record(instanceId: string, state: SagaState, version: number | undefined): void {
@@ -489,18 +497,27 @@ function cascadeContext(request?: SagaCompensationRequest): Readonly<{
   };
 }
 
+/**
+ * Give a scheduled message the correlation of the instance that scheduled it. Without a separate
+ * correlation id, the id of the flow is a correlation key and routes the message. With one, only
+ * the key of the instance can.
+ */
 function withScheduledContext(
   scheduled: CascadedMessage<'scheduled'>,
+  execution: SagaCompensationRequest | undefined,
   correlationId: string | undefined,
   parent: SagaTraceParent | undefined,
 ): CascadedMessage<'scheduled'> {
-  if (!('type' in scheduled.message) || (!correlationId && !parent)) return scheduled;
+  const routingKey = correlationId === undefined
+    ? execution?.correlationId as SagaCorrelationKey | undefined
+    : execution?.correlationKey;
+  if (!('type' in scheduled.message) || (!routingKey && !parent)) return scheduled;
   return Object.freeze({
     ...scheduled,
     message: Object.freeze({
       ...scheduled.message,
-      correlationKey: scheduled.message.correlationKey ??
-        (correlationId as SagaCorrelationKey | undefined),
+      correlationKey: scheduled.message.correlationKey ?? routingKey,
+      correlationId: scheduled.message.correlationId ?? correlationId,
       traceparent: parent?.traceparent ?? scheduled.message.traceparent,
       tracestate: parent?.tracestate ?? scheduled.message.tracestate,
     }),

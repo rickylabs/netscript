@@ -692,6 +692,7 @@ assertServiceAuthPolicy(policy);
 | `ServiceGuardedAuthPolicy` | interface | Native authentication with optional authorization; excludes public fields. |
 | `ServicePublicAuthPolicy` | interface | Literal public opt-out with a nonblank reason; excludes guard fields. |
 | `assertServiceAuthPolicy` | function | Validates an explicit posture and required callable ports without changing options. |
+| `validatePrincipalExpiry` | function | Checks `claims.exp` of a principal at a given time, for code that outlives the request, such as a stream. Returns a `PrincipalExpiryValidation`: `ok: false` with a `reason` of `expired-token` or `invalid-expiry`, or `ok: true` with `expiresAtMs`. That time is at most five minutes ahead, or the milliseconds of the optional third argument. |
 | `createContractAuthorizer` | function | Traverses a metadata-bearing contract and returns an opt-in authorizer bound by the service builder. |
 | `createContractOverlayAuthorizer` | function | Enforces only access-marked procedures and leaves every other request to the service's own policy. |
 | `createInternalCredentialAuthenticator` | function | Accepts the internal bearer derived for this service and mints internal service principals. |

@@ -8,7 +8,13 @@
  */
 
 import type { KvStore } from './kv-store.ts';
-import type { KvKey, WatchEvent, WatchOptions, WatchPrefixOptions, WatchStream } from './common.ts';
+import type {
+  KvKey,
+  WatchOptions,
+  WatchPrefixOptions,
+  WatchPrefixStream,
+  WatchStream,
+} from './common.ts';
 
 /**
  * Extended KV interface with reactive watch capabilities.
@@ -89,6 +95,10 @@ export interface WatchableKv extends KvStore {
    * This is the recommended method for watching job executions and
    * other dynamic collections where new entries are created frequently.
    *
+   * First-party handles expose an optional `ready` promise. To read current
+   * state yourself and miss no change, pass `skipInitial: true`, start
+   * iteration, await `ready`, and read the state after that.
+   *
    * @param prefix - Key prefix to watch
    * @param options - Watch options (signal, debounce, pollInterval)
    * @returns Async iterable that yields individual watch events
@@ -110,7 +120,7 @@ export interface WatchableKv extends KvStore {
   watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
-  ): AsyncIterable<WatchEvent<T>>;
+  ): WatchPrefixStream<T>;
 
   /**
    * Check if watch is supported by this backend.
