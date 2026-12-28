@@ -1000,6 +1000,7 @@ packages/database-drizzle-turso/src/application/types.ts	package:other	S4	mentio
 packages/database-drizzle-turso/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-turso/tests/turso_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle/tests/prisma_source_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle/tests/telemetry_statement_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/database/connection-strings/mssql.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
