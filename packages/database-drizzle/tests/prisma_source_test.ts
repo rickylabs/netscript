@@ -150,7 +150,10 @@ Deno.test('a path that only the running config knows is a problem, not a guess',
     [`export default { schema: 'schema', schema: 'other' };`, /more than one/],
     ['export default config;', OBJECT],
     [`export default defineConfig({ schema: 'schema' });`, OBJECT],
-    [`const config = { schema: 'schema' };\nconfig.schema = 'other';\nexport default config;`, OBJECT],
+    [
+      `const config = { schema: 'schema' };\nconfig.schema = 'other';\nexport default config;`,
+      OBJECT,
+    ],
     [`module.exports = { schema: 'schema' };\nmodule.exports.schema = 'other';`, OBJECT],
     [`export default {`, /not valid TypeScript/],
   ];

@@ -115,7 +115,8 @@ export async function withAdoptDatabase(
             let rows: readonly Record<string, unknown>[] = [];
             const list = typeof statements === 'string' ? splitPostgresSql(statements) : statements;
             for (const statement of list) {
-              ({ rows } = await db.execute(sql.raw(statement)) as unknown as { rows: typeof rows });
+              const result: unknown = await db.execute(sql.raw(statement));
+              ({ rows } = result as { readonly rows: typeof rows });
             }
             return rows;
           });

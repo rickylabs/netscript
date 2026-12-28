@@ -858,7 +858,10 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
     assertEquals(new Set(hashes).size, 7);
     // A file that the command does not read does not end an approval.
     await Deno.mkdir(join(root, 'examples'));
-    await Deno.writeTextFile(join(root, 'examples', 'other.prisma'), 'model Other { id Int @id }\n');
+    await Deno.writeTextFile(
+      join(root, 'examples', 'other.prisma'),
+      'model Other { id Int @id }\n',
+    );
     assertEquals(await adoptHash(), hashes.at(-1));
     // An approval is refused when the files that the command would remove are not known.
     const readable = await Deno.readTextFile(join(workspace, 'prisma.config.ts'));

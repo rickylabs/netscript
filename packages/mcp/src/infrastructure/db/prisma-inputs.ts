@@ -89,7 +89,9 @@ export async function hashAdoptInputs(projectRoot: string): Promise<string> {
     texts(source.files),
     texts(source.unread),
     texts(source.settings),
-    cleanup ? [cleanup.record, ...cleanup.files, ...cleanup.changed].map(({ content }) => content) : null,
+    cleanup
+      ? [cleanup.record, ...cleanup.files, ...cleanup.changed].map(({ content }) => content)
+      : null,
     recorded,
   ]));
 }

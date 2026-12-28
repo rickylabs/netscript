@@ -18,8 +18,7 @@ interface Node {
 /** Thrown for each expression that this module does not evaluate. */
 class UnknownValue extends Error {}
 
-const PRISMA_CONFIG =
-  /^(?:npm:)?(?:prisma(?:@[^/]+)?\/config|@prisma\/config(?:@[^/]+)?)$/;
+const PRISMA_CONFIG = /^(?:npm:)?(?:prisma(?:@[^/]+)?\/config|@prisma\/config(?:@[^/]+)?)$/;
 const PATH_MODULE = /^(?:node:path|path|(?:jsr:)?@std\/path(?:@[^/]+)?)$/;
 const URL_MODULE = /^(?:node:url|url)$/;
 const WRAPPERS = new Set([
@@ -39,7 +38,7 @@ const isNode = (value: unknown): value is Node =>
   typeof (value as { type?: unknown }).type === 'string';
 
 function* walk(value: unknown): Generator<Node> {
-  if (Array.isArray(value)) for (const item of value) yield* walk(item);
+  if (Array.isArray(value)) { for (const item of value) yield* walk(item); }
   else if (isNode(value)) {
     yield value;
     for (const child of Object.values(value)) yield* walk(child);
@@ -125,9 +124,10 @@ class ConfigReader {
       }
     }
     // `module.exports.schema = …` changes the exported object afterwards.
-    const uses = [...walk(this.program)].filter((node) =>
-      node.type === 'Identifier' && node.name === 'exports'
-    ).length;
+    const uses =
+      [...walk(this.program)].filter((node) =>
+        node.type === 'Identifier' && node.name === 'exports'
+      ).length;
     const [value, ...more] = found;
     if (!value || more.length > 0 || uses > 1) throw new UnknownValue(NOT_AN_OBJECT);
     return value;
@@ -144,7 +144,9 @@ class ConfigReader {
         other.type === 'Identifier' && other.name === name
       ).length;
       // Any other use can change the object: the declaration and the export are two.
-      if (value && uses === 2) return this.object(value);
+      if (value && uses === 2) {
+        return this.object(value);
+      }
     }
     if (node.type === 'CallExpression') {
       const { from, name } = this.imports.get(nameOf(node.callee) ?? '') ?? { from: '', name: '' };
@@ -281,16 +283,17 @@ function readSchema(reader: ConfigReader): Node | undefined {
  * @param file Absolute path of the file. Prisma reads `schema` relative to its folder.
  */
 export function readPrismaConfigPath(source: string, file: string): PrismaConfigPath {
-  let program: Node;
+  let program: unknown;
   try {
     program = parse(source, {
       sourceType: /\.cjs$|\.cts$/.test(file) ? 'script' : 'module',
       plugins: ['typescript'],
-    }).program as unknown as Node;
+    }).program;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { kind: 'unknown', message: `The file is not valid TypeScript: ${message}` };
   }
+  if (!isNode(program)) return { kind: 'unknown', message: NOT_AN_OBJECT };
   try {
     const reader = new ConfigReader(program, file);
     const schema = readSchema(reader);

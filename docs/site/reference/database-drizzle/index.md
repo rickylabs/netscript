@@ -234,7 +234,7 @@ system schemas. If Kit reports `missing_hints`, resolve the choices with
 ## Prisma files
 
 `readPrismaSource` finds the files that
-[`netscript db adopt`](../cli/commands.md#adopt-a-prisma-database) converts and removes. It parses
+[`netscript db adopt`](/reference/cli/commands/#adopt-a-prisma-database) converts and removes. It parses
 `prisma.config.*` and does not run it. A path that is only known when the config runs is a problem in
 the result.
 
