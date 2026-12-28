@@ -2178,3 +2178,190 @@ Deno.test({
     });
   },
 });
+
+Deno.test({
+  name:
+    'W6 live PG 18 (#3269): generated PostgreSQL service answers out-of-range integer id with HTTP 400 db.query.invalid_input',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await withScratchDatabase(BASE_PG_URL!, 'w6_3269_svc', async (dbUrl) => {
+      await Deno.mkdir(join(REPO_ROOT, '.llm', 'tmp'), { recursive: true });
+      const parentDir = await Deno.makeTempDir({
+        dir: join(REPO_ROOT, '.llm', 'tmp'),
+        prefix: 'pg-err-e2e-',
+      });
+      const projectName = 'members-err-e2e';
+      const projectRoot = join(parentDir, projectName);
+      const devCli = join(REPO_ROOT, 'packages', 'cli', 'bin', 'netscript-dev.ts');
+      try {
+        const initOut = await new Deno.Command(Deno.execPath(), {
+          args: [
+            'run',
+            '--allow-all',
+            '--unstable-kv',
+            devCli,
+            'init',
+            projectName,
+            '--path',
+            parentDir,
+            '--db',
+            'postgres',
+            '--service',
+            '--service-name',
+            'members',
+            '--model-name',
+            'Member',
+            '--ci',
+            '--yes',
+            '--no-git',
+            '--force',
+          ],
+          cwd: REPO_ROOT,
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        assert(
+          initOut.success,
+          `netscript-dev init failed (${initOut.code}): ${
+            new TextDecoder().decode(initOut.stderr) || new TextDecoder().decode(initOut.stdout)
+          }`,
+        );
+
+        const migrateEnv: Record<string, string> = {
+          ...Deno.env.toObject(),
+          CI: 'false',
+          NETSCRIPT_ENV: 'development',
+          DATABASE_URL: dbUrl,
+          ConnectionStrings__main: dbUrl,
+          NETSCRIPT_DB_TARGET: 'main',
+          NETSCRIPT_DB_ROLE_SCOPED: 'false',
+          NETSCRIPT_DB_AUTO_SEED: 'on-empty',
+          NO_COLOR: '1',
+        };
+        const migrateOut = await new Deno.Command(Deno.execPath(), {
+          args: [
+            'run',
+            '--allow-all',
+            '--unstable-kv',
+            'database/postgres/scripts/migrate.ts',
+            '--target',
+            'main',
+          ],
+          cwd: projectRoot,
+          env: migrateEnv,
+          clearEnv: true,
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        assert(
+          migrateOut.success,
+          `generated migrate.ts failed (${migrateOut.code}): ${
+            new TextDecoder().decode(migrateOut.stderr) ||
+            new TextDecoder().decode(migrateOut.stdout)
+          }`,
+        );
+
+        const probeScript = join(projectRoot, 'services', 'members', 'src', '_verify_3269.ts');
+        await Deno.writeTextFile(
+          probeScript,
+          `import { serviceBuilder } from './main.ts';
+const started = await serviceBuilder.start();
+try {
+  const okRes = await started.app.request('/api/members/1');
+  const okBody = await okRes.text();
+  const badRes = await started.app.request('/api/members/99999999999999');
+  const badBody = await badRes.text();
+  const rpcBadRes = await started.app.request('/api/rpc/v1/members/getById', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-netscript-rpc-protocol': 'orpc-v2',
+    },
+    body: JSON.stringify({ json: { id: 99999999999999 } }),
+  });
+  const rpcBadBody = await rpcBadRes.text();
+  console.log('NETSCRIPT_PROBE_RESULT:' + JSON.stringify({
+    okStatus: okRes.status,
+    okBody,
+    badStatus: badRes.status,
+    badBody,
+    rpcBadStatus: rpcBadRes.status,
+    rpcBadBody,
+  }));
+} finally {
+  await started.stop();
+}
+`,
+        );
+
+        const probeOut = await new Deno.Command(Deno.execPath(), {
+          args: [
+            'run',
+            '--allow-all',
+            '--unstable-kv',
+            'src/_verify_3269.ts',
+          ],
+          cwd: join(projectRoot, 'services', 'members'),
+          env: {
+            ...migrateEnv,
+            NETSCRIPT_ENV: 'production',
+          },
+          clearEnv: true,
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        const probeStdout = new TextDecoder().decode(probeOut.stdout).trim();
+        const probeStderr = new TextDecoder().decode(probeOut.stderr).trim();
+        assert(
+          probeOut.success,
+          `generated service probe failed (${probeOut.code}): ${probeStderr || probeStdout}`,
+        );
+        const markerLine = probeStdout
+          .split('\n')
+          .find((line) => line.startsWith('NETSCRIPT_PROBE_RESULT:'));
+        assert(
+          markerLine,
+          `missing probe marker in stdout: ${probeStdout} (stderr: ${probeStderr})`,
+        );
+        const result = JSON.parse(markerLine.slice('NETSCRIPT_PROBE_RESULT:'.length)) as {
+          readonly okStatus: number;
+          readonly badStatus: number;
+          readonly badBody: string;
+          readonly rpcBadStatus: number;
+          readonly rpcBadBody: string;
+        };
+
+        assertEquals(result.okStatus, 200);
+        assertEquals(result.badStatus, 400);
+        const badPayload = JSON.parse(result.badBody) as {
+          readonly code?: string;
+          readonly data?: { readonly code?: string; readonly retryable?: boolean };
+        };
+        assertEquals(badPayload.code, 'BAD_REQUEST');
+        assertEquals(badPayload.data?.code, 'db.query.invalid_input');
+        assertEquals(badPayload.data?.retryable, false);
+        assertEquals(result.badBody.includes('out of range'), false);
+        assertEquals(result.badBody.includes('SELECT'), false);
+        assertEquals(result.badBody.includes('postgresql://'), false);
+        assertEquals(result.badBody.includes('postgres://'), false);
+        assertEquals(result.badBody.includes('app.members'), false);
+
+        assertEquals(result.rpcBadStatus, 400);
+        const rpcPayload = JSON.parse(result.rpcBadBody) as {
+          readonly json?: {
+            readonly code?: string;
+            readonly data?: { readonly code?: string; readonly retryable?: boolean };
+          };
+          readonly code?: string;
+          readonly data?: { readonly code?: string; readonly retryable?: boolean };
+        };
+        const rpcErr = rpcPayload.json ?? rpcPayload;
+        assertEquals(rpcErr.code, 'BAD_REQUEST');
+        assertEquals(rpcErr.data?.code, 'db.query.invalid_input');
+        assertEquals(rpcErr.data?.retryable, false);
+      } finally {
+        await Deno.remove(parentDir, { recursive: true }).catch(() => {});
+      }
+    });
+  },
+});

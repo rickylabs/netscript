@@ -1,6 +1,8 @@
 /** Closed database failure codes shared by adapters and transports. */
 export type DbErrorCode =
   | 'db.query.not_found'
+  | 'db.query.invalid_input'
+  | 'db.query.failed'
   | 'db.constraint.unique'
   | 'db.constraint.foreign_key'
   | 'db.constraint.check'
@@ -21,7 +23,10 @@ export type DbErrorCode =
 export interface DbErrorDetails {
   /** Stable database failure code. */
   readonly code: DbErrorCode;
-  /** Whether the caller can retry the complete operation. */
+  /**
+   * Whether the failure is a recognized transient condition that may succeed on retry.
+   * On `db.query.failed`, `false` means there is no known reason why repeating the same call would succeed later.
+   */
   readonly retryable: boolean;
   /** Logical target identifier, when available. */
   readonly target?: string;
@@ -52,6 +57,8 @@ const statuses: Record<DbRpcCode, number> = {
 };
 const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
   'db.query.not_found': ['NOT_FOUND', 'Check the record identifier and try again.'],
+  'db.query.invalid_input': ['BAD_REQUEST', 'Check the supplied values and types.'],
+  'db.query.failed': ['INTERNAL_SERVER_ERROR', 'Check the query and server logs.'],
   'db.constraint.unique': ['CONFLICT', 'Choose a different unique value.'],
   'db.constraint.foreign_key': ['BAD_REQUEST', 'Check the referenced record.'],
   'db.constraint.check': ['BAD_REQUEST', 'Check the supplied values.'],
@@ -88,7 +95,10 @@ const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
 export class DbError extends Error implements DbErrorDetails {
   /** Stable failure code. */
   readonly code: DbErrorCode;
-  /** Transient failures may be retried at the operation boundary. */
+  /**
+   * `true` for recognized transient failures (`503` and `504`) that may succeed on retry.
+   * On `db.query.failed`, `false` means there is no known reason why repeating the same call would succeed later.
+   */
   readonly retryable: boolean;
   /** HTTP response status. */
   readonly status: number;

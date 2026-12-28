@@ -18,37 +18,49 @@ function measurement(value: number, integer = false) {
   return value;
 }
 
-interface Measurements {
+export interface Measurements {
   enter(): void;
   leave(): void;
   start(): void;
-  finish(binding: DbOperation, durationMs: number, errorType?: string): void;
+  finish(binding: DbOperation, durationMs: number, errorType?: string, system?: string): void;
   snapshotMetrics(): QueryMetricsSnapshot;
-  pool(connections: number, pendingRequests: number): void;
-  cdcLag(value: number): void;
-  useTime(value: number): void;
-  batch(binding: DbOperation, value: number): void;
+  pool(connections: number, pendingRequests: number, system?: string): void;
+  cdcLag(value: number, system?: string): void;
+  useTime(value: number, system?: string): void;
+  batch(binding: DbOperation, value: number, system?: string): void;
   shutdown(): Promise<void>;
 }
 
-export function createMetrics(port: MeterPort, system: string, target: string): Measurements {
+export function createMetrics(
+  port: MeterPort,
+  defaultSystem: string,
+  target: string,
+): Measurements {
   const meter = port.getMeter('@netscript/database-drizzle');
   const duration = meter.createHistogram('db.client.operation.duration', { unit: 's' });
   const useTime = meter.createHistogram('db.client.connection.use_time', { unit: 's' });
   const size = meter.createHistogram('netscript.db.batch.size', { unit: '{query}' });
-  const common = labels(system, target);
-  const succeeded = new Map<DbOperation, ReturnType<typeof labels>>();
+  const commonBySystem = new Map<string, ReturnType<typeof labels>>();
+  const succeededBySystem = new Map<string, Map<DbOperation, ReturnType<typeof labels>>>();
   const totals = { queries: 0, inFlight: 0, failures: 0, durationMs: 0 };
-  const samples = new Map<string, number>();
+  const samples = new Map<string, { readonly value: number; readonly system: string }>();
   const cleanup: Array<() => void> = [];
   let active = 0;
   let resolveDrain: (() => void) | undefined;
   let shutdown: Promise<void> | undefined;
 
-  function labelsOf(binding: DbOperation, errorType?: string) {
+  function commonOf(system: string) {
+    let known = commonBySystem.get(system);
+    if (!known) commonBySystem.set(system, known = labels(system, target));
+    return known;
+  }
+
+  function labelsOf(system: string, binding: DbOperation, errorType?: string) {
     if (errorType) return labels(system, target, binding, errorType);
-    let known = succeeded.get(binding);
-    if (!known) succeeded.set(binding, known = labels(system, target, binding));
+    let byOp = succeededBySystem.get(system);
+    if (!byOp) succeededBySystem.set(system, byOp = new Map());
+    let known = byOp.get(binding);
+    if (!known) byOp.set(binding, known = labels(system, target, binding));
     return known;
   }
 
@@ -56,7 +68,7 @@ export function createMetrics(port: MeterPort, system: string, target: string): 
     const instrument = meter.createObservableGauge(name, { unit });
     const observe: Parameters<typeof instrument.addCallback>[0] = (result) => {
       const sample = samples.get(name);
-      if (sample !== undefined) result.observe(sample, common);
+      if (sample !== undefined) result.observe(sample.value, commonOf(sample.system));
     };
     cleanup.push(() => instrument.removeCallback(observe));
     instrument.addCallback(observe);
@@ -99,38 +111,38 @@ export function createMetrics(port: MeterPort, system: string, target: string): 
       totals.queries++;
       totals.inFlight++;
     },
-    finish(binding: DbOperation, durationMs: number, errorType?: string) {
+    finish(binding: DbOperation, durationMs: number, errorType?: string, system = defaultSystem) {
       totals.inFlight--;
       if (errorType) totals.failures++;
       if (Number.isFinite(durationMs) && durationMs >= 0) {
         totals.durationMs += durationMs;
-        safely(() => duration.record(durationMs / 1000, labelsOf(binding, errorType)));
+        safely(() => duration.record(durationMs / 1000, labelsOf(system, binding, errorType)));
       }
       drain();
     },
     snapshotMetrics(): QueryMetricsSnapshot {
       return Object.freeze({ ...totals });
     },
-    pool(connections: number, pendingRequests: number) {
+    pool(connections: number, pendingRequests: number, system = defaultSystem) {
       open();
       measurement(connections, true);
       measurement(pendingRequests, true);
-      samples.set(count, connections);
-      samples.set(pending, pendingRequests);
+      samples.set(count, { value: connections, system });
+      samples.set(pending, { value: pendingRequests, system });
     },
-    cdcLag(value: number) {
+    cdcLag(value: number, system = defaultSystem) {
       open();
-      samples.set(lag, measurement(value));
+      samples.set(lag, { value: measurement(value), system });
     },
-    useTime(value: number) {
+    useTime(value: number, system = defaultSystem) {
       open();
       const seconds = measurement(value) / 1000;
-      safely(() => useTime.record(seconds, common));
+      safely(() => useTime.record(seconds, commonOf(system)));
     },
-    batch(binding: DbOperation, value: number) {
+    batch(binding: DbOperation, value: number, system = defaultSystem) {
       open();
       measurement(value, true);
-      safely(() => size.record(value, labelsOf(binding)));
+      safely(() => size.record(value, labelsOf(system, binding)));
     },
     shutdown(): Promise<void> {
       shutdown ??= Promise.resolve().then(async () => {

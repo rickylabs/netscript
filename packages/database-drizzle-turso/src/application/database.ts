@@ -2,6 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
+import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import {
   assertNotWasmDriver,
   tursoCapabilities,
@@ -27,6 +28,17 @@ import type {
   TursoTargetConfig,
   TursoTargetOptions,
 } from './types.ts';
+
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindTursoTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'turso') => DbInstrumentation).call(telemetry, 'turso')
+    : telemetry;
+}
 
 export { unwrapTursoDrizzle };
 export type {
@@ -143,7 +155,7 @@ export function buildTursoDatabaseDefinition<
             connection,
             scope: createTransactionScope(name),
             hooks: cfg.hooks,
-            telemetry: cfg.telemetry,
+            telemetry: bindTursoTelemetry(cfg.telemetry),
             defaultOperation: cfg.defaultOperation,
             spacesById,
             connectedObserved: false,
@@ -245,7 +257,10 @@ export function buildTursoDatabaseDefinition<
               durationMs: performance.now() - start,
             });
           } catch (error) {
-            const mapped = mapTursoError(error, { target: primaryTarget });
+            const mapped = mapTursoError(error, {
+              target: primaryTarget,
+              mode: rt.connection.mode,
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
@@ -351,7 +366,11 @@ export function buildTursoDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapTursoError(error, { target: targetName, space: descriptor.id });
+                throw mapTursoError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                  mode: rt.connection.mode,
+                });
               } finally {
                 live = false;
                 controller.abort();

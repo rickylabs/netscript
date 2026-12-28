@@ -1,4 +1,13 @@
 import { DbError } from '@netscript/database/contracts';
+import {
+  CONNECTION_CODES,
+  DENIED_NUMBERS,
+  DENO_CONNECTION_ERROR_NAMES,
+  INVALID_INPUT_NUMBERS,
+  SERIALIZATION_NUMBERS,
+  TIMEOUT_CODES,
+  TRANSIENT_SERVER_NUMBERS,
+} from './error-codes.ts';
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -7,6 +16,14 @@ function readProp(value: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+function readServerNumber(entry: unknown): number | undefined {
+  const direct = readProp(entry, 'number');
+  if (typeof direct === 'number') return direct;
+  const info = readProp(entry, 'info');
+  const nested = readProp(info, 'number');
+  return typeof nested === 'number' ? nested : undefined;
 }
 
 function unwrapChain(error: unknown): readonly unknown[] {
@@ -24,6 +41,12 @@ function unwrapChain(error: unknown): readonly unknown[] {
     current = readProp(current, 'cause');
   }
   return chain;
+}
+
+function isDrizzleQueryWrapper(entry: unknown): boolean {
+  if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
 /**
@@ -49,7 +72,7 @@ export function mapMssqlError(
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   return knownMssqlError(error, context) ??
-    new DbError('db.connection.unavailable', registeredNames(context));
+    new DbError('db.query.failed', registeredNames(context));
 }
 
 type ErrorContext = NonNullable<Parameters<typeof mapMssqlError>[1]>;
@@ -73,14 +96,31 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
+  let sawServerNumber = false;
+  let sawLoginWithoutNumber = false;
+  let hasAnyCode = false;
 
+  // Pass 1: classify strictly by structured SQL Server error numbers, tedious codes, and error names.
   for (const entry of chain) {
     const name = readProp(entry, 'name');
-    if (name === 'AbortError' || name === 'TimeoutError') sawTimeout = true;
-    const code = String(readProp(entry, 'code') ?? '');
-    const num = readProp(entry, 'number');
+    if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') {
+      sawTimeout = true;
+    }
+    if (typeof name === 'string' && DENO_CONNECTION_ERROR_NAMES.has(name)) {
+      sawConnectionLost = true;
+    }
+    const rawCode = readProp(entry, 'code');
+    const code = typeof rawCode === 'string' ? rawCode : '';
+    const num = readServerNumber(entry);
     const message = String(readProp(entry, 'message') ?? '');
+    if (code !== '' || num !== undefined) {
+      hasAnyCode = true;
+    }
+    if (num !== undefined) {
+      sawServerNumber = true;
+    }
 
+    // 1. Constraint violations.
     if (num === 2627 || num === 2601) {
       return new DbError('db.constraint.unique', names);
     }
@@ -93,27 +133,67 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
     if (num === 515) {
       return new DbError('db.constraint.check', names);
     }
+
+    // 2. Explicit 400 allowlist for invalid supplied values (excludes 8116/8117/8134 SQL faults).
+    if (num !== undefined && INVALID_INPUT_NUMBERS.has(num)) {
+      return new DbError('db.query.invalid_input', names);
+    }
+
+    // 3. Deadlock and serialization conflicts (including In-Memory OLTP 41302/41305/41325).
     if (num === 1205) {
       return new DbError('db.tx.deadlock_detected', names);
     }
-    if (num === 3960) {
+    if (num !== undefined && SERIALIZATION_NUMBERS.has(num)) {
       return new DbError('db.tx.serialization_failure', names);
     }
-    if (num === 229 || num === 230 || num === 262 || num === 297 || num === 18456) {
+
+    // 4. Sign-in and permission denials (including unwrapped ELOGIN 18456/18452).
+    if (num !== undefined && DENIED_NUMBERS.has(num)) {
       sawDenied = true;
+      continue;
     }
-    if (
-      num === 1222 || code === 'ETIMEOUT' || code === 'ETIMEDOUT' ||
-      /timed?\s*out|abort(?:ed)?|lock request time out/i.test(message)
-    ) {
+
+    // 5. Timeouts.
+    if (num === 1222 || num === -2 || TIMEOUT_CODES.has(code)) {
       sawTimeout = true;
+      continue;
     }
+
+    // 6. Connection outages, AG replica transitions (983), and Azure SQL throttling (10936, etc.).
     if (
-      code === 'ESOCKET' || code === 'ECONNRESET' || code === 'ECONNREFUSED' ||
-      code === 'ECONNCLOSED' || code === 'ENOTFOUND' ||
-      /connection\s+(?:is\s+closed|lost|reset)/i.test(message)
+      (num !== undefined && TRANSIENT_SERVER_NUMBERS.has(num)) ||
+      CONNECTION_CODES.has(code) ||
+      code.startsWith('ERR_TLS_') ||
+      code.startsWith('ERR_SSL_')
     ) {
       sawConnectionLost = true;
+      continue;
+    }
+
+    // 7. Bare tedious ELOGIN without a server number stays db.connection.unavailable.
+    if (code === 'ELOGIN' && num === undefined) {
+      sawLoginWithoutNumber = true;
+    }
+  }
+
+  if (!sawServerNumber && sawLoginWithoutNumber) {
+    sawConnectionLost = true;
+  }
+
+  // Pass 2: text may decide only when the error chain carries no code or server error number.
+  if (!hasAnyCode && !sawDenied && !sawTimeout && !sawConnectionLost) {
+    for (const entry of chain) {
+      if (isDrizzleQueryWrapper(entry)) continue;
+      const message = String(readProp(entry, 'message') ?? '');
+      if (/timed?\s*out|abort(?:ed)?|lock request time out/i.test(message)) {
+        sawTimeout = true;
+      }
+      if (
+        /connection\s+(?:is\s+)?(?:closed|lost|reset|terminated|refused)|failed to connect to|socket\s+(?:closed|hang up|reset)|pool\s+is\s+(?:destroyed|closed)/i
+          .test(message)
+      ) {
+        sawConnectionLost = true;
+      }
     }
   }
 
