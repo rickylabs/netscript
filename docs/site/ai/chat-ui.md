@@ -9,7 +9,7 @@ order: 3
 
 The AI chat interface ships as the `ai` collection in the `@netscript/fresh-ui` copy registry: a
 composer, a message thread, tool-call cards, a model picker and a generative-UI block renderer.
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 Install it with `netscript ui:add ai`. The CLI copies each item into your app; edit, restyle or
 delete the copied source. An update creates a new copy rather than a version bump. The collection

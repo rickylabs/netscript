@@ -11,7 +11,7 @@ order: 1
 
 Read the allocated endpoint from Aspire. `NETSCRIPT_AUTH_BACKEND` selects the backend. The installer pins `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}` and sibling packages to the workspace's NetScript version; use the CLI rather than editing imports by hand.
 
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 {{ comp.diagram({
 src: "/assets/diagrams/auth-flow.svg",

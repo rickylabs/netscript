@@ -46,7 +46,7 @@ This installs the `@netscript/plugin-auth` dependency, emits the user-owned `aut
 barrel and registers it. The plugin composes one active backend behind the `auth-api` oRPC service
 and contributes the service entry and the `/api/v1/auth/*` routes. Only the `better-auth` backend
 contributes the `ns_auth` Drizzle space; the default `kv-oauth` backend needs no SQL database. The
-installer pins exact alpha specifiers such as `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}`,
+installer pins exact versions such as `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}`,
 so the workspace gets matching dependencies, generated glue, registry entries and Aspire resources
 together.
 

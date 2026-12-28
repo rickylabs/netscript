@@ -8,7 +8,7 @@ order: 3
 # Durable streams
 
 Durable streams are typed change logs that producers write and HTTP/SSE consumers read to
-materialize the latest value per key. {{ comp.badge({ status: "alpha" }) }}
+materialize the latest value per key. {{ comp.badge({ status: "beta" }) }}
 
 {{ comp.diagram({
   src: "/assets/diagrams/streams-pipeline.svg",

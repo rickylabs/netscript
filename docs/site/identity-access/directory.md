@@ -9,7 +9,7 @@ order: 2
 
 Live `DirectoryPort` queries look up users and groups, read stable provider-immutable identifiers, and evaluate transitive membership against an explicit, bounded set of candidate group IDs. `AuthBackendPort` and `Principal` handle authentication and request identity separately.
 
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 {{ comp.diagram({
   src: "/assets/diagrams/directory-architecture.svg",

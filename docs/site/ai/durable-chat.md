@@ -9,7 +9,7 @@ order: 2
 
 `@netscript/fresh/ai` turns a Fresh route into a durable AI chat: message history and in-flight tool
 calls survive reload, reconnect and multi-tab replay, because a durable session stream backs them
-instead of component state. {{ comp.badge({ status: "alpha" }) }}
+instead of component state. {{ comp.badge({ status: "beta" }) }}
 
 The subpath ships in `@netscript/fresh{{ releaseSpecifier }}`. It composes
 `@durable-streams/tanstack-ai-transport`, `@tanstack/ai-preact`, `@tanstack/ai`, and the
