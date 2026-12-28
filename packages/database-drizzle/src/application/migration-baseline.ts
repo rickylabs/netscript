@@ -189,6 +189,8 @@ export async function review(
   const baselineDigest = await migrationDigest(
     JSON.stringify(['netscript.baseline.v1', facts, extensions.baseline]),
   );
+  const withoutTransaction = pending.filter((step) => step.concurrent)
+    .map(({ namespace, id }) => namespace + '.' + id);
   const payload = {
     target,
     baselineDigest,
@@ -198,6 +200,7 @@ export async function review(
         Object.freeze({ id: namespace + '.' + id, digest })
       ),
     ),
+    ...(withoutTransaction.length ? { withoutTransaction: Object.freeze(withoutTransaction) } : {}),
   };
   const plan = Object.freeze({ ...payload, digest: await planDigest(payload) });
   return { plan, pending, install: extensions.install };
