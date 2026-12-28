@@ -5,10 +5,15 @@
 - `triggerJob` and `triggerTask` return `runId` and `acceptedAt` and accept an `idempotencyKey`.
   `triggerTask` also accepts `traceparent` and `tracestate`. Implementations of the contract and
   test doubles must return both new fields.
-- Add `KvWorkerIdempotencyStore.acceptTrigger`, which keeps the receipt of a keyed trigger, and an
-  `id` option for `KvExecutionState.create`.
+- Add `KvWorkerIdempotencyStore.acceptTrigger`, which keeps the receipt of a keyed trigger,
+  `findTrigger`, which looks a receipt up, and an `id` option for `KvExecutionState.create`.
+- Add `KvExecutionState.refuse`, which ends an open or unknown execution as `failed` and never
+  changes a stored result.
+- Add `keepUntil` to the metadata of `WorkerIdempotencyPort.markApplied` and `resolveAppliedTtlMs` to
+  `./runtime`. An own implementation of the port has to keep the marker at least that long.
 - Add `createWorkerCommandClient`, which connects a typed workers service client to the command
-  outbox sink.
+  outbox sink. It turns every error into a failure class of the relay. After a lost answer the relay
+  keeps the command and sends it again under the same key.
 - Publish factory-owned discovery axes and exclusions through `./discovery`.
 - Add bounded bytes/JSON stdin to task builders and execution options; close stdin after delivery
   and use null stdin when no payload is supplied.

@@ -150,8 +150,45 @@ once. The outbox row stores both as `acceptance_identity` and `accepted_at`; rea
 [`getExecution`](/reference/workers/#trigger-procedures-rpc-routes). A key has to stay with one
 payload: the workers service refuses the same key with another payload.
 
+`createWorkerCommandClient` reads the answer of the workers service, and the relay acts on it:
+
+| Answer | Failure class | The relay |
+| --- | --- | --- |
+| `triggered: true` with a run id and a valid time | None | Marks the command as published. |
+| HTTP 400 or 422 | `rejected` | Tries again after a delay. The third failure ends the delivery. |
+| HTTP 401 or 403 | `misconfigured` | Ends the delivery. |
+| HTTP 404 or 429, or a job whose payload schema the API has not loaded | `unavailable` | Tries again after a delay. The third failure ends the delivery. |
+| Anything else: a timeout, a lost connection, another HTTP 5xx, an incomplete receipt | `timeout` or `invalid_response` | Keeps the command and sends it again under the same key when the lease ends. |
+
+In the last case the workers service may have taken the command, so the relay reports neither
+success nor failure. `maxFailures` sets the number of failures that end a delivery. No error text of
+the workers service reaches the outbox or the log.
+
 `netscript db migrate` adds the columns, checks and indexes for `recovery: true` to the outbox of
 the sagas plugin. [Outbox migrations](/reference/sagas/#outbox-migrations) lists the locks they take.
+
+### Plan for an outage
+
+The relay repeats a command without an answer three times, once for each lease. Then it parks the
+command and calls `onAlert('parked', id)` with the id of the row. By default that is a warning in the
+log. The row stays in the outbox. `maxRecoveries` sets the number of repetitions: with the default
+lease of 30 seconds, 2880 covers an outage of one day.
+
+Send a parked command again when the workers service answers. The same key gives the same run, so the
+job does not run twice:
+
+```sql
+UPDATE ns_sagas.netscript_command_outbox
+SET parked_at = NULL, recovery_count = 0
+WHERE id = 'message-id';
+```
+
+The workers service remembers a key for seven days. Afterwards the same command starts a new run, so
+look for the result of the job before you send an older command again. Set `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`
+to more than the longest time a command can wait, including outages of the relay and parked commands.
+
+A command keeps its key, also when its run failed. To try the work again on purpose, commit a new
+saga transition that sends the command. It gets a new key and a new run.
 
 ## Follow the three boundaries
 

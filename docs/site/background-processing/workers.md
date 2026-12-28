@@ -251,7 +251,8 @@ A caller that repeats a trigger with the same `idempotencyKey` and payload gets 
 and `acceptedAt`, and the job runs once. The API remembers a key for seven days, also when the run
 failed; use a new key to run the work again. Read the run with
 `workers.getExecution({ jobId, executionId: runId })`. It answers `NOT_FOUND` until a worker takes
-the message from the queue. The [trigger reference](/reference/workers/#trigger-procedures-rpc-routes)
+the message from the queue, and again three days after the end of the run unless the job sets
+`retention.kvRetentionDays`. The [trigger reference](/reference/workers/#trigger-procedures-rpc-routes)
 lists the limits.
 
 A service that calls the workers API declares the dependency in its config section with

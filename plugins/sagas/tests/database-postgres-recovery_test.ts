@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
+import { delay } from '@std/async';
 import { defineDatabase, postgres } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationPort } from '@netscript/database-drizzle-postgres/migrations';
 import { createTestDatabase } from '@netscript/database-drizzle-postgres/testing';
@@ -7,6 +8,7 @@ import {
   createPostgresCommandOutboxRelayStore,
   type PostgresCommandClientHandle,
 } from '@netscript/database/commands/postgres';
+import { CommandRelayError, runCommandRelay } from '@netscript/service/commands/relay';
 import { createPostgresSagaCommandRetention } from '@netscript/plugin-sagas-core/stores';
 import { transitionRequest } from '../../../packages/plugin-sagas-core/tests/transition-conformance.ts';
 import {
@@ -207,6 +209,64 @@ Deno.test({
 
     assertEquals(await describeOutbox(manualClient), byHand);
     assertEquals(await describeOutbox(freshClient), byHand);
+  },
+});
+
+Deno.test({
+  name: 'a command without an answer is reported with its id and can be sent again',
+  ignore,
+  async fn() {
+    await using testDb = await createTestDatabase({ adminUrl: adminUrl!, prefix: 'sagas_parked' });
+    await migrate(testDb.url);
+    await using client = createPostgresCommandClient({ connectionString: testDb.url });
+    await client.root.$queryRawUnsafe(`
+INSERT INTO ${table} (id, execution_id, command_name, command_version, destination, topic,
+ payload_json, dedupe_key, correlation_id, available_at)
+VALUES ('message-1', 'execution', 'command', 1, 'workers', 'topic', '{}', 'key-1', 'key-1', now())`);
+    const { recovery } = relays(client);
+    const host = new AbortController();
+    const keys: string[] = [];
+    const alerts: unknown[] = [];
+    let answers = false;
+    const running = runCommandRelay({
+      store: recovery,
+      sinks: new Map([['workers', {
+        id: 'workers',
+        publish: ({ dedupeKey }) => {
+          keys.push(dedupeKey);
+          return answers ? Promise.resolve() : Promise.reject(new CommandRelayError('timeout'));
+        },
+      }]]),
+      signal: host.signal,
+      leaseMs: 2_000,
+      maxRecoveries: 1,
+      retentionConfigured: true,
+      onAlert: (alert, id) => alerts.push([alert, id]),
+    });
+    const until = async (condition: string) => {
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        const rows = await client.root.$queryRawUnsafe<unknown[]>(
+          `SELECT id FROM ${table} WHERE ${condition}`,
+        );
+        if (rows.length) return;
+        await delay(50);
+      }
+      throw new Error(`No row with ${condition}`);
+    };
+    try {
+      await until('parked_at IS NOT NULL AND failure_count = 0 AND last_failure IS NULL');
+      assertEquals(alerts, [['parked', 'message-1']]);
+      answers = true;
+      await client.root.$queryRawUnsafe(
+        `UPDATE ${table} SET parked_at = NULL, recovery_count = 0 WHERE id = 'message-1'`,
+      );
+      await until('published_at IS NOT NULL');
+      assertEquals(keys, ['key-1', 'key-1', 'key-1']);
+    } finally {
+      host.abort();
+      await running;
+    }
   },
 });
 

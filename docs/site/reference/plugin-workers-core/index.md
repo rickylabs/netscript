@@ -118,12 +118,18 @@ a runtime or touching storage.
 | `WorkerIdempotencyInput`  | type alias | Input used to resolve and claim an applied key for one worker delivery.                          |
 | `WorkerIdempotencyClaim`  | type alias | Result returned when a worker delivery attempts to claim an applied key.                         |
 | `WorkerIdempotencySource` | type alias | How a worker delivery idempotency key was resolved.                                              |
+| `resolveAppliedTtlMs`     | function   | Lifetime of an applied marker that keeps the outcome until `keepUntil`.                          |
 
 Delivery is at-least-once with an applied-key guard window. A crash after an external effect and
 before marking it applied can repeat that effect; one effective application requires independently
 idempotent downstream persistence. A key is resolved from a caller-supplied key, the message id, or
 a payload hash (`WorkerIdempotencySource` records which), then claimed against the port before the
 effect runs.
+
+`markApplied` receives `keepUntil` in its metadata when the outcome has to be known longer than the
+given lifetime. An implementation of `WorkerIdempotencyPort` passes both to
+`resolveAppliedTtlMs(ttlMs, metadata, now)` from `@netscript/plugin-workers-core/runtime` and stores
+the marker for the result.
 
 #### Settlement after a successful handler
 
@@ -201,16 +207,29 @@ require their own propagation verification.
 - Without an `idempotencyKey` every call is a new run.
 - With a key, the store saves the receipt before it calls `enqueue`. A later call with the same job
   or task, key and payload returns that receipt. It calls `enqueue` again only when the first call
-  did not confirm that the message reached the queue. Both messages carry one execution id and one
-  key, so the worker runs one of them.
+  did not confirm that the message reached the queue. Both messages carry one execution id, so the
+  worker runs one of them.
 - The same key with another payload returns `null`. The order of object keys does not matter.
 - A key belongs to one job or task. The same key for another target is another run.
 - The receipt stays for `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS` (default seven days) plus
   `delayMs`. After that the key starts a new run.
 - A key whose run failed still returns the first receipt. Use a new key to run the work again.
+- `findTrigger(input)` looks a key up and starts nothing. Its `WorkerTriggerLookup` has the status
+  `unknown`, `accepted` with the receipt, or `conflict` for another payload. The workers API asks it
+  before it reads the job or task, so a repeated key also finds its run after the job was removed.
 
-The worker saves the execution under the `executionId` of the message. A worker that refuses the
-message, for example because the job is disabled, saves a `failed` execution with the reason.
+The worker saves the execution under the `executionId` of the message, and that run has one outcome:
+
+- A repeated message neither starts a finished run again nor changes its execution. This holds for as
+  long as the key returns the receipt, for completed and for failed runs.
+- A run that did not finish, for example because the worker stopped, continues with the next message.
+- A worker that refuses the message, for example because the job is disabled, saves a `failed`
+  execution with the reason.
+- When the worker cannot read a registry or a store, the message goes back to the queue.
+- A replay from the dead letters is a new run with a new id.
+
+The execution of a finished run stays readable for `retention.kvRetentionDays` (default 3). Later
+`getExecution` answers `NOT_FOUND`, while the key still returns the receipt.
 
 ## Checked command sink
 
@@ -225,7 +244,9 @@ independently idempotent. Construction needs no permissions; supplied clients ow
 `createWorkerCommandClient(client)` turns a typed service client of the workers contract into the
 `workers` option of the sink. It sends the dedupe key as `idempotencyKey`, passes the abort signal in
 the call context, and returns `acceptedAt` as a `Date`. The payload of a worker command is an object
-or `null`; the client refuses other payloads with `CommandRelayError('rejected')`.
+or `null`; the client refuses other payloads with `CommandRelayError('rejected')`. It accepts only a
+receipt with `triggered: true` and a valid time, and turns every error into a failure class of the
+relay without its text.
 [Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)
 shows it in a relay.
 

@@ -124,14 +124,30 @@ from `@netscript/fresh/query/ssr`.
 ## Worker triggers and the saga outbox
 
 `triggerJob` and `triggerTask` now also return `runId` and `acceptedAt`, and both accept an
-`idempotencyKey`. Update the workers API and the background workers together: a worker of the
-previous release records a run under another id. Add both fields to test doubles that implement the
-workers contract. [Trigger a job from a typed client](/background-processing/workers/#trigger-a-job-from-a-typed-client)
+`idempotencyKey`. Add both fields to test doubles that implement the workers contract.
+[Trigger a job from a typed client](/background-processing/workers/#trigger-a-job-from-a-typed-client)
 shows the call.
 
+Upgrade the processes in this order:
+
+1. All background workers. A worker of the previous release records a run under another id.
+2. All workers API processes. An API of the previous release ignores the `idempotencyKey` and
+   returns no `runId`.
+3. The process that relays saga commands.
+
+To go back, stop the relay, replace the API, let the job and task queues run empty, and then replace
+the workers.
+
 Run `netscript db migrate` to prepare the PostgreSQL outbox of the sagas plugin for the recovery
-relay. [Outbox migrations](/reference/sagas/#outbox-migrations) lists each step, its lock and the
-order for a large table. The migrations accept a table whose recovery columns you added by hand.
+relay. The last step blocks writes to `netscript_command_outbox` while it builds two indexes.
+[Outbox migrations](/reference/sagas/#outbox-migrations) lists each step, its lock and the way to
+keep writes running on a large table.
+
+If you added recovery columns, checks or indexes by hand, the first step compares them with the
+expected definitions before it changes anything. Equal ones stay. If one differs, the command stops,
+and its error names the object, the expected definition and yours. Correct the object and run the
+command again.
+
 Then replace your own worker client with `createWorkerCommandClient`, and replace the `search_path`
 of the relay connection with the `schema` option:
 [Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service).

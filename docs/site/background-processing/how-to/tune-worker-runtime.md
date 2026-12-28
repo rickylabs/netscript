@@ -232,6 +232,7 @@ the separate namespace `workers:job-dlq:<queue>`. This works independently of th
 A record keeps the original job message, message id, trace headers, enqueue/failure times, error,
 and actual handler-attempt count in `deliveryCount`. Missing or disabled definitions have zero
 handler attempts and reason `unroutable`. Queue-level poison-message storage remains separate.
+For a run that the workers API accepted, the message id is the `runId`.
 
 ```ts
 import type { JobMessage, Worker } from '@netscript/plugin-workers/worker';
@@ -247,6 +248,8 @@ console.log(failures.length, health.deadLetters);
 // After correcting the cause, replay a bounded batch through the ordinary job queue.
 await worker.deadLetters.reprocess((record) => jobs.enqueue(record.payload), { limit: 10 });
 ```
+
+A replay is a new run with a new id. The failed execution keeps its outcome.
 
 The background `/health` response includes `deadLetters: { available, depth }`. Depth is read from
 durable storage for each request, including after replay or writes from another worker.

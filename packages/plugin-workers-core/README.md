@@ -235,7 +235,9 @@ const sink = createWorkerCommandOutboxSink({
 `createWorkerCommandClient` sends the dedupe key as the `idempotencyKey` of the trigger. The workers
 API answers a repeated key with the first `runId` and `acceptedAt`, so a command that the relay sends
 twice is one run. `KvWorkerIdempotencyStore.acceptTrigger` keeps that receipt for seven days after
-the delay of the trigger, or for `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`.
+the delay of the trigger, or for `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`. HTTP 400 and 422
+become `rejected`, and 401 and 403 become `misconfigured`. After a timeout, a lost connection or an
+incomplete receipt the relay keeps the command and sends it again under the same key.
 
 Worker applied keys provide at-least-once delivery with an applied-key guard window. A crash after
 an external effect and before `markApplied` can repeat that effect. One effective downstream
