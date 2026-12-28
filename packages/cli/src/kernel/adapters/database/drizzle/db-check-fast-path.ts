@@ -4,6 +4,8 @@
  * Zero-dependency offline `netscript db check` inspector and CLI fast path.
  * Imports ONLY `./fast-schema-parser.ts` and Web Crypto (`crypto.subtle`) so
  * `bin/netscript.ts` executes warm offline `db check` well under the 200 ms budget.
+ * `./migration-file-findings.ts` loads only when a migration contains a `CONCURRENTLY` statement
+ * or a file is not recorded.
  */
 
 import {
@@ -11,7 +13,10 @@ import {
   extractQuotedString,
   fastMigrationDigest,
   findReferencedSchemas,
+  normalizeFastSql,
+  normalizeGeneratedMigrationSql,
   parseDependsOn,
+  type ParsedMigrationEntry,
   parseDrizzleSchemaTables,
   parseMigrationsModuleDetailed,
 } from './fast-schema-parser.ts';
@@ -35,6 +40,8 @@ export interface DrizzleCheckFinding {
     | 'unknown_dependency'
     | 'undeclared_fk_dependency'
     | 'digest_mismatch'
+    | 'migration_mode'
+    | 'unrecorded_migration'
     | 'snapshot_drift'
     | 'invalid_space';
   readonly space?: string;
@@ -200,6 +207,63 @@ function diffSchemaAgainstSnapshot(
   return findings;
 }
 
+const CONCURRENT_TEXT = /\bCONCURRENTLY\b|@netscript-no-transaction/i;
+
+/** Text of every `migration.sql` by the path of its folder. */
+async function readMigrationFiles(
+  dir: string,
+  folder = '',
+): Promise<ReadonlyMap<string, string>> {
+  const files = new Map<string, string>();
+  try {
+    for await (const { name, isDirectory, isFile } of Deno.readDir(join(dir, folder))) {
+      const path = join(folder, name);
+      if (isDirectory) {
+        for (const [id, sql] of await readMigrationFiles(dir, path)) files.set(id, sql);
+      } else if (isFile && name === 'migration.sql') {
+        files.set(folder, normalizeFastSql(await Deno.readTextFile(join(dir, path))));
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  return files;
+}
+
+/** Find migrations that cannot run, and files that `migrations.generated.ts` does not match. */
+async function inspectMigrationFiles(
+  config: string,
+  spaceId: string,
+  dir: string,
+  entries: readonly ParsedMigrationEntry[],
+): Promise<readonly DrizzleCheckFinding[]> {
+  const dialect =
+    (['mysql', 'mssql', 'sqlite', 'turso'] as const).find((name) =>
+      new RegExp(`dialect\\s*:\\s*['"]${name}['"]`).test(config)
+    ) ?? 'postgres';
+  const recorded = new Map(entries.map(({ id, sql }) => [id, normalizeFastSql(sql)]));
+  const files = new Map(
+    [...await readMigrationFiles(join(dir, 'migrations'))]
+      .map(([id, sql]) => [id, normalizeGeneratedMigrationSql(dialect, sql)] as const)
+      .filter(([id, sql]) => recorded.get(id) !== sql),
+  );
+  const ids = [
+    ...new Set([
+      ...files.keys(),
+      ...[...recorded].filter(([, sql]) => CONCURRENT_TEXT.test(sql)).map(([id]) => id),
+    ]),
+  ].sort();
+  if (!ids.length) return [];
+
+  // Deno reads everything behind a literal `import()` before it runs the first line. A URL keeps
+  // that away from every check that has nothing to ask.
+  const url = new URL('./migration-file-findings.ts', import.meta.url).href;
+  const { migrationFileFindings } = await import(
+    url
+  ) as typeof import('./migration-file-findings.ts');
+  return await migrationFileFindings({ dialect, space: spaceId, entries, files, ids });
+}
+
 /** Run complete offline Drizzle PG 18 workspace integrity checks. */
 export async function inspectDrizzleWorkspace(options: {
   readonly projectRoot: string;
@@ -319,6 +383,15 @@ export async function inspectDrizzleWorkspace(options: {
         });
       }
     }
+
+    findings.push(
+      ...await inspectMigrationFiles(
+        drizzleConfigRaw ?? '',
+        spaceId,
+        dir,
+        parsedMigrations.entries,
+      ),
+    );
 
     const parsedTables = schemaSource
       ? parseDrizzleSchemaTables(schemaSource)
