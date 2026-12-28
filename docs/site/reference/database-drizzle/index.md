@@ -32,7 +32,11 @@ adapters execute them against
 
 A target names one database. A space owns a schema or a table prefix inside it.
 Give each PostgreSQL space a schema with the same name. To adopt tables in `public`,
-set `adoptPublic: true` on a single space. A prefix alone grants no access control.
+set `adoptPublic: true` on a single space. That space can use every table and column name
+that PostgreSQL accepts in quotes, such as `Customer`, up to 63 bytes. In all other spaces
+a name starts with a lower-case letter and has only lower-case letters, digits and `_`.
+If other software keeps tables in `public`, list them in `unmanagedTables`, so that
+`netscript db check --live` does not report them. A prefix alone grants no access control.
 Pass your application's two Drizzle schema modules to this function.
 
 ```ts
@@ -88,7 +92,7 @@ the first page when `where` is undefined.
 | Symbol | Purpose |
 | --- | --- |
 | `createDbHooks`, `DbHookRegistration`, `DbHooks` | Order named hooks using their `after` dependencies. |
-| `DbHookContext`, `DbQueryContext` | Identify the target and space. Query hooks also receive structural facts such as `hasWhere`. |
+| `DbHookContext`, `DbQueryContext` | Identify the target and space. Query hooks also receive structural facts such as `hasWhere`. In a space with `adoptPublic`, `adopted` is `true` and `collection` can have upper-case letters. |
 | `DbQueryInterceptor` | Run synchronously. Return `false` from `beforeQuery` to deny a query before dispatch. |
 | `DbConnectionObserver` | Finish initialization before lending a connection. |
 | `DbTransactionObserver` | Observe an acknowledged commit or confirmed rollback. |

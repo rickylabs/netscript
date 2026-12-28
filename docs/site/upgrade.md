@@ -352,28 +352,54 @@ into the Drizzle release.
 
 ### 1. Adopt an existing PostgreSQL workspace with Prisma {#1-adopt-an-existing-00x-postgresql-prisma-workspace}
 
-Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
+`netscript db adopt` converts a PostgreSQL workspace (`database/postgres/`) and the database that
+belongs to it. Run it from the workspace root before you upgrade dependencies:
 
 ```bash
 netscript db adopt --dry-run
 netscript db adopt
 ```
 
-`netscript db adopt` targets PostgreSQL workspaces (`database/postgres/`). When existing `.prisma`
-models are present, it parses those models and migration history, writes the converted Drizzle
-space to `database/postgres/spaces/public/{schema.ts,dto.ts,space.ts}` (with `adoptPublic: true`),
-removes the legacy `.prisma` schema files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`,
-`RoleScoped`, removing `prisma-studio`), and reconciles existing migration history without dropping
-production tables. Existing target names and data paths are preserved (for example `postgres` and
-`.data/postgres` on adopted 0.0.x workspaces).
+`--dry-run` prints the SQL for the plugin tables, each model with its file and table, and each file
+that the command creates, replaces or removes. It changes nothing.
+
+The command does this:
+
+1. It reads the Prisma schema from the path in `prisma.config.ts` or `package.json`, or else from
+   `database/postgres/schema/`, with every nested `.prisma` file. The models become the space
+   `database/postgres/spaces/public/`: `schema.ts`, `dto.ts`, a first migration and `space.ts` with
+   `adoptPublic: true`. Tables, columns, defaults, indexes, foreign keys and their actions keep the
+   names and definitions of the database. `schema.ts` also exports the relations of the models.
+2. It creates that schema in a temporary PostgreSQL schema, compares it with your tables and rolls
+   the transaction back. An index, a check or a default that only the database has goes into the
+   first migration. The plan names every other table, column, view, function and trigger that only
+   the database has. They stay as they are.
+3. It moves the tables of the first-party plugins from `public` into `ns_auth`, `ns_sagas`,
+   `ns_workers` and `ns_triggers`. Each space moves in one transaction, which also gives the tables
+   the types, defaults, constraints and indexes of a new installation and records the migrations.
+   Your own indexes on these tables stay.
+4. It writes the files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`, `RoleScoped`, without
+   `prisma-studio`), records the first migration as applied and removes the `.prisma` files. Target
+   names and data paths stay the same, for example `postgres` and `.data/postgres`.
+
+A model, type or attribute that the command cannot convert, a `.prisma` file outside the schema
+folder, a table that differs from its model, or a file that cannot be written stops the command
+before the first change. The message names the file and the model. If a run stops later, for example
+because the connection closes, run the command again. It skips the spaces that it adopted.
 
 After adoption:
 
 1. Update `@database/dto` and `@database/zod` in root `deno.json` and `contracts/deno.json` to
    point to `./database/postgres/spaces/public/dto.ts` (`db adopt` does not rewrite legacy
    `@database/zod` import-map entries automatically).
-2. Verify schema parity against your preserved target key (for example `postgres`):
-   `netscript db check --db postgres --live` and `netscript db doctor --db postgres`.
+2. Compare the workspace with the database under your preserved target key (for example
+   `postgres`): `netscript db check --db postgres --live` and
+   `netscript db doctor --db postgres`. The check ignores `_prisma_migrations`. List other tables
+   that share `public` in [`unmanagedTables`](/reference/database-drizzle/#spaces).
+3. Adopt each further database of the application, such as production, with the converted workspace:
+   `netscript db adopt --url <owner-url>`. The files stay the same.
+4. Delete `prisma.config.ts` and the `migrations/` folder of Prisma in `database/postgres/`. The
+   command leaves both in place.
 
 ### 2. Update schema, DTO, and type imports
 

@@ -310,13 +310,54 @@ carries the target-management and migration-history verbs:
 | `netscript db dto-emit`           | Verify or emit standalone browser-safe Zod DTO modules without `drizzle-orm` imports. Flags: `--db <target>`, `--project-root <path>`, `--json`. |
 | `netscript db doctor`             | Inspect server compatibility, scoped runtime and replication roles, pending migrations, catalog drift, and multi-writer local SQLite or Turso advisories. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
 | `netscript db sync [pull\|push\|status]` | Synchronize a Turso `Mode: 'Sync'` embedded replica with its remote primary (`pull`, `push`, or `status`). Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--sync-url <url>`, `--auth-token <token>`, `--project-root <path>`, `--json`. |
-| `netscript db adopt`              | Preflight and atomically migrate an existing Prisma PostgreSQL database and workspace into per-plugin Drizzle spaces (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`) and `public`. Flags: `--db <target>`, `--url <url>`, `--yes`, `--dry-run`, `--project-root <path>`, `--json`. |
+| `netscript db adopt`              | Convert a Prisma PostgreSQL workspace and its database into the Drizzle space `public` and the plugin spaces `ns_auth`, `ns_sagas`, `ns_workers` and `ns_triggers`. Flags: `--db <target>`, `--url <url>`, `--yes`, `--dry-run`, `--skip-workspace-cutover`, `--project-root <path>`, `--json`. See [Adopt a Prisma database](#adopt-a-prisma-database). |
 
 > [!IMPORTANT]
 > Database commands that connect to a live database require Aspire to be running
 > (`cd aspire && aspire start`) unless you pass `--mode direct` / `--url` or scaffolded a
 > file-backed `sqlite` engine. Schema-only `netscript db check`, `netscript db validate --offline`,
 > and `netscript db dto-emit` bypass Aspire and run directly inside each database workspace.
+
+### Differences that `db check --live` reports
+
+`netscript db check --live` compares the tables and columns of each space with the database and exits
+with code `4` when they differ. `differences` in the JSON output, and the text output, name the
+space, the table, the column and both definitions. In a space with `adoptPublic: true`, the check
+ignores `_prisma_migrations` and the tables in `unmanagedTables`. Every other table that the space
+does not declare is a difference.
+
+### Adopt a Prisma database
+
+`netscript db adopt` plans the whole change first. `--dry-run` prints the plan. Without `--yes` the
+command asks before it starts.
+
+| Part | What the command does |
+| --- | --- |
+| Schema files | Reads the path in `prisma.config.*`, `.config/prisma.*` or `prisma.schema` of `package.json`. Without one, it reads `schema/`, `schema.prisma` or `prisma/` in `database/postgres/`, then in the project root. Nested `.prisma` files are included. |
+| Application models | Writes `schema.ts`, `dto.ts`, `space.ts`, `snapshot.json` and the migration `0001_init` in `database/postgres/spaces/public/`. |
+| Types and defaults | Keeps the type of the column, such as `@db.Uuid`, `@db.Char(2)` and `Unsupported("tsvector")`. `BigInt @default(0)` becomes `.default(0n)`. `uuid()`, `cuid()`, `nanoid()`, `ulid()` and `@updatedAt` run in the application, as in Prisma. |
+| Keys and indexes | Keeps names, sort orders, operator classes, index types and the `where` of partial indexes. |
+| Relations | Writes each foreign key with its name, `onDelete` and `onUpdate`, also for compound keys, self relations and the table of a many-to-many relation. Exports `relations` with the relation fields. |
+| Definitions in the database | Takes indexes, constraints and defaults that only the database has into `0001_init`. Lists tables, columns, views, functions and triggers that only the database has. |
+| Plugin tables | Moves them into the schema of the plugin and gives them the definitions of a new installation. An index that you added stays, unless it uses a column that the plugin no longer has. The plan names both. |
+| Extensions | Lists the extensions of the datasource. An administrator installs them in a new database before `db migrate`. |
+
+The command exits with code `2`, before it changes the database or a file, when:
+
+- a `.prisma` file is outside the schema folder, or the config computes the schema path;
+- a model, view, type, default or attribute has no conversion;
+- the database lacks a table, column, index or constraint of a model, or a column has another type;
+- a row of a plugin table does not fit a check of the plugin space;
+- a plugin table is in `public` and also in the schema of the plugin;
+- a file cannot be written or removed.
+
+With `--json`, `schema.models`, `schema.problems`, `schema.conflicts`, `schema.fromDatabase`,
+`schema.onlyInDatabase` and `schema.changes` hold the plan. Code `3` means that the prompt was
+declined.
+
+`--skip-workspace-cutover` moves the plugin tables and leaves the workspace alone. In a converted
+workspace, `db adopt --url <url>` adopts one more database: it compares the tables with `0001_init`
+and records that migration as applied.
 
 ## `tokens`: Fresh application design tokens
 

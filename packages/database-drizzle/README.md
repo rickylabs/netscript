@@ -28,7 +28,8 @@ uses the smallest available space ID at each step.
 
 For PostgreSQL, use a schema named after the space. Set `adoptPublic` to `true`
 only when adopting an existing public schema. This allows one space on the target
-to own `public`, including a space named `public`. Names beginning with `pg_` and
+to own `public`, including a space named `public`. Its tables and columns can have any
+quoted name, such as `Customer`. List tables of other software in `unmanagedTables`. Names beginning with `pg_` and
 the name `information_schema` remain reserved.
 
 ```ts

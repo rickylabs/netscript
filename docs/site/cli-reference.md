@@ -323,7 +323,7 @@ local `turso` targets need no container. Migrations include compiled plugin spac
     { name: "Add a database target", type: "netscript db add <engine>", desc: "Add a database workspace to an existing project." },
     { name: "List database targets", type: "netscript db list", desc: "List registered database targets." },
     { name: "Remove a database target", type: "netscript db remove <target>", desc: "Remove a database target." },
-    { name: "Adopt a legacy workspace", type: "netscript db adopt", desc: "Adopt a legacy workspace to Drizzle spaces." },
+    { name: "Adopt a legacy workspace", type: "netscript db adopt", desc: "Convert a Prisma PostgreSQL workspace and its database into Drizzle spaces." },
     { name: "Emit plugin database spaces", type: "netscript plugin db emit", desc: "Emit compiled plugin dialect spaces." }
   ]
 }) }}
