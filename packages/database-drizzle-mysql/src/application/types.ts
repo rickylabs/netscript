@@ -1,6 +1,7 @@
 import type { MysqlConnectionSettings } from '@netscript/database/connection-strings/mysql';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import type { MysqlErrors } from '../domain/errors.ts';
 import type { MysqlClientPort, MysqlPoolPort } from '../ports/pool.ts';
 
 /** Options supplied to `mysql(options)` for one MySQL 8.0/8.4 target. */
@@ -163,6 +164,7 @@ export interface MysqlRuntimeAdapters<TDriverDb = unknown> {
     readonly target: string;
     readonly settings: MysqlConnectionSettings;
     readonly max?: number;
+    readonly errors?: MysqlErrors;
   }): MysqlPoolPort;
   createGuardedDb(
     client: MysqlClientPort,
@@ -174,6 +176,7 @@ export interface MysqlRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly errors: MysqlErrors;
       assertActive(): void;
       onAbort?(): void;
       runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;

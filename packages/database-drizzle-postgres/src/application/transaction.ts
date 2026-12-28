@@ -89,9 +89,6 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
   });
 }
 
-/** Connections with an open transaction. The frame of the callback ends before `COMMIT` does. */
-const busy = new WeakSet<object>();
-
 /** Check the spaces of a transaction and read the tenant that row-level security needs. */
 function resolveTenant(
   rt: ActiveTargetRuntime,
@@ -144,39 +141,34 @@ export async function runTransactionOnClient<T>(
   assertNoActiveProbe(EFFECT_TX_PROBE_NAME, rt.target);
   const { requiresRls, tenantId } = resolveTenant(rt, spaceIds);
   const { rawConnection } = client;
-  if (busy.has(rawConnection)) throw new DbError('db.tx.context_mismatch', { target: rt.target });
   const { signal, operationName, onRetire } = options;
   const space = spaceIds[0]!;
   const location = { target: rt.target, space };
   const names = { space, rlsContext: requiresRls };
   let open = false;
 
-  busy.add(rawConnection);
-  try {
-    return await settleTransaction<T>({
-      signal,
-      async run(done) {
-        if (!rt.connectedClients.has(rawConnection)) {
-          await rt.hooks?.observe('onConnect', location);
-          rt.connectedClients.add(rawConnection);
-        }
-        return await rt.scope.run(rawConnection, spaceIds, async (tx) => {
-          rt.activeByTx.set(tx, { client, rlsActive: requiresRls, operationName });
-          const begin = { ...names, signal: tx.signal, phase: 'begin' } as const;
-          await client.query('BEGIN', [], begin);
-          if (tenantId) await bindTenant(rt, client, tenantId, begin);
-          open = true;
-          return done(await work(tx));
-        }, signal);
-      },
-      commit: () => client.commit({ ...names, signal }),
-      rollback: async () => open && await client.rollback({ signal }),
-      retire: onRetire,
-      observe: (phase) => Promise.resolve(rt.hooks?.observe(phase, location)),
-    });
-  } finally {
-    busy.delete(rawConnection);
-  }
+  return await settleTransaction<T>({
+    connection: rawConnection,
+    signal,
+    async run(done) {
+      if (!rt.connectedClients.has(rawConnection)) {
+        await rt.hooks?.observe('onConnect', location);
+        rt.connectedClients.add(rawConnection);
+      }
+      return await rt.scope.run(rawConnection, spaceIds, async (tx) => {
+        rt.activeByTx.set(tx, { client, rlsActive: requiresRls, operationName });
+        const begin = { ...names, signal: tx.signal, phase: 'begin' } as const;
+        await client.query('BEGIN', [], begin);
+        if (tenantId) await bindTenant(rt, client, tenantId, begin);
+        open = true;
+        return done(await work(tx));
+      }, signal);
+    },
+    commit: () => client.commit({ ...names, signal }),
+    rollback: async () => open && await client.rollback({ signal }),
+    retire: onRetire,
+    observe: (phase) => Promise.resolve(rt.hooks?.observe(phase, location)),
+  });
 }
 
 /**

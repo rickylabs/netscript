@@ -1,5 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
-import { driverFailure } from '@netscript/database/driver';
+import { callbackError, driverFailure } from '@netscript/database/driver';
 import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import { DrizzleQueryError, is } from 'drizzle-orm';
 import type { PgTransactionConfig, PreparedQueryConfig } from 'drizzle-orm/pg-core';
@@ -70,9 +70,10 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
       try {
         return await origExecute(placeholderValues);
       } catch (error) {
-        // The client below already translated the error, and Drizzle puts its own around it.
-        const inner = !driverFailure(error) && is(error, DrizzleQueryError) ? error.cause : error;
-        throw guard.errors.translate(inner, querySite(guard));
+        // Drizzle puts its own error around what the client below or a query hook threw.
+        throw !driverFailure(error) && is(error, DrizzleQueryError)
+          ? callbackError(error.cause)
+          : guard.errors.translate(error, querySite(guard));
       }
     };
     return prepared;
@@ -160,6 +161,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
       : options?.metrics;
     const t0 = metricsUnit ? performance.now() : 0;
     guard.onInFlightDelta?.(1);
+    let answered = false;
     try {
       const runBatch = async (): Promise<{
         readonly rawResults: DriverQueryResultLike[];
@@ -250,12 +252,14 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
       if (outcome.metricsObj) {
         Object.assign(mapped, { metrics: outcome.metricsObj });
       }
+      answered = true;
       if (guard.hooks && contexts) {
         const durationMs = performance.now() - start;
         for (const ctx of contexts) guard.hooks.query('afterQuery', { ...ctx, durationMs });
       }
       return mapped;
     } catch (error) {
+      if (answered) throw error;
       if (guard.hooks && contexts) {
         const durationMs = performance.now() - start;
         for (const ctx of contexts) guard.hooks.query('onError', { ...ctx, durationMs });
@@ -345,19 +349,21 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
           };
           continue;
         }
+        let answered = false;
         try {
           const value = mapMultiValue(items[i]!.prepared, res.value);
+          answered = true;
           if (guard.hooks && contexts) {
             guard.hooks.query('afterQuery', { ...contexts[i]!, durationMs });
           }
           out[i] = { status: 'fulfilled', value };
         } catch (error) {
-          if (guard.hooks && contexts) {
+          if (!answered && guard.hooks && contexts) {
             guard.hooks.query('onError', { ...contexts[i]!, durationMs });
           }
           out[i] = {
             status: 'rejected',
-            reason: guard.errors.translate(error, querySite(guard)),
+            reason: answered ? error : guard.errors.translate(error, querySite(guard)),
           };
         }
       }
@@ -397,6 +403,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
             : undefined;
           if (guard.hooks && ctx) guard.hooks.query('beforeQuery', ctx);
           const start = trackMeta ? performance.now() : 0;
+          let answered = false;
           try {
             let result: PostgresQueryResult<unknown>;
             const mode = entry.mode === 'arrays' ? 'array' as const : 'object' as const;
@@ -434,11 +441,13 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
               }
             }
             const value = mapMultiValue(entry.prepared, result);
+            answered = true;
             if (guard.hooks && ctx) {
               guard.hooks.query('afterQuery', { ...ctx, durationMs: performance.now() - start });
             }
             return value;
           } catch (error) {
+            if (answered) throw error;
             if (guard.hooks && ctx) {
               guard.hooks.query('onError', { ...ctx, durationMs: performance.now() - start });
             }

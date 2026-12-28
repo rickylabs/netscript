@@ -189,6 +189,20 @@ export const CONNECTION_ERRNOS: ReadonlySet<number> = new Set([
   4031,
 ]);
 
+/** The server sends one of these when it ends the session, whatever it was doing for it. */
+export const SESSION_END_ERRNOS: ReadonlySet<number> = new Set([
+  1053,
+  1080,
+  1152,
+  1158,
+  1159,
+  1160,
+  1161,
+  1927,
+  3032,
+  4031,
+]);
+
 export const DENO_CONNECTION_ERROR_NAMES: ReadonlySet<string> = new Set([
   'ConnectionRefused',
   'ConnectionReset',

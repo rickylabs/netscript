@@ -1,6 +1,9 @@
 import { DbError } from '@netscript/database/contracts';
-
-const driverErrors = new WeakSet<object>();
+import {
+  createDriverErrors,
+  type DriverErrors,
+  type DriverErrorSite,
+} from '@netscript/database/driver';
 
 const UNIQUE_ERRCODES = new Set([1555, 2067, 2579]);
 const CHECK_ERRCODES = new Set([19, 275, 531, 1043, 1299, 2323, 2835]);
@@ -10,6 +13,12 @@ const DENIED_PRIMARY_CODES = new Set([3, 8, 23]);
 const TIMEOUT_PRIMARY_CODES = new Set([5, 6, 9]);
 const UNAVAILABLE_PRIMARY_CODES = new Set([7, 10, 13, 14, 15]);
 const CORRUPT_PRIMARY_CODES = new Set([11, 26]);
+/** After these primary codes a write can be in the file, in the journal, or nowhere. */
+const UNCERTAIN_PRIMARY_CODES = new Set([
+  ...UNAVAILABLE_PRIMARY_CODES,
+  ...CORRUPT_PRIMARY_CODES,
+  9,
+]);
 const UNAVAILABLE_CODES = new Set([
   'ERR_SQLITE_CLOSED',
   'ENOENT',
@@ -50,28 +59,24 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-/** Mark a raw error thrown directly by a `node:sqlite` driver call. */
-export function markSqliteDriverError(error: unknown): void {
-  if (typeof error === 'object' && error !== null) {
-    driverErrors.add(error);
-  }
+/** The place where the raw errors of one SQLite target become errors of NetScript. */
+export type SqliteErrors = DriverErrors<DriverErrorSite>;
+
+/** Create the error boundary of one target. */
+export function createSqliteErrors(target: string): SqliteErrors {
+  return createDriverErrors({
+    target,
+    classify: (raw, { space }) => mapSqliteError(raw, { target, space }),
+  });
 }
 
-/**
- * Preserve application callback errors untouched while ensuring driver-originated errors
- * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
- */
-export function resolveSqliteCallbackError(
-  error: unknown,
-  context: ErrorContext = {},
-): unknown {
-  if (error instanceof DbError) return error;
-  if (typeof error === 'object' && error !== null) {
-    if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
-      return mapSqliteError(error, context);
-    }
-  }
-  return error;
+/** Whether SQLite answered a statement with an error that leaves the database file as it was. */
+export function isSqliteRefusal(error: unknown): boolean {
+  return unwrapChain(error).some((entry) => {
+    const errcode = readProp(entry, 'errcode');
+    return typeof errcode === 'number' && errcode > 0 &&
+      !UNCERTAIN_PRIMARY_CODES.has(errcode & 0xff);
+  });
 }
 
 /**
@@ -96,6 +101,11 @@ export function mapSqliteError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
+  const known = unwrapChain(error).find((entry) => entry instanceof DbError);
+  if (known instanceof DbError) return known;
+  if (context.commitPhase && !isSqliteRefusal(error)) {
+    return new DbError('db.tx.unknown_commit_outcome', registeredNames(context));
+  }
   return knownSqliteError(error, context) ??
     new DbError('db.query.failed', registeredNames(context));
 }
@@ -111,17 +121,13 @@ function registeredNames(context: ErrorContext) {
 }
 
 /** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
-export function knownSqliteError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+function knownSqliteError(error: unknown, context: ErrorContext): DbError | undefined {
   const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
   const names = registeredNames(context);
 
   let sawBusyOrTimeout = false;
   let sawUnavailable = false;
   let sawDenied = false;
-  let sawCorrupt = false;
   let hasStructuredCode = false;
 
   // Pass 1: classify by numeric SQLite errcode, driver code, and error name.
@@ -185,7 +191,6 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
       matchesSqliteFamily(code, 'SQLITE_CORRUPT') ||
       code === 'SQLITE_NOTADB'
     ) {
-      sawCorrupt = true;
       continue;
     }
     if (
@@ -212,7 +217,7 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
   }
 
   // Pass 2: text may decide only when the error chain carries no numeric errcode or driver code.
-  if (!hasStructuredCode && !sawDenied && !sawBusyOrTimeout && !sawUnavailable && !sawCorrupt) {
+  if (!hasStructuredCode && !sawDenied && !sawBusyOrTimeout && !sawUnavailable) {
     for (const entry of chain) {
       if (isDrizzleQueryWrapper(entry)) continue;
       const errstr = String(readProp(entry, 'errstr') ?? '');
@@ -259,7 +264,6 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
             combined,
           )
       ) {
-        sawCorrupt = true;
         continue;
       }
       if (
@@ -278,9 +282,6 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
     }
   }
 
-  if (context.commitPhase && (sawBusyOrTimeout || sawUnavailable || sawCorrupt)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawBusyOrTimeout) return new DbError('db.connection.timeout', names);
   if (sawUnavailable) return new DbError('db.connection.unavailable', names);

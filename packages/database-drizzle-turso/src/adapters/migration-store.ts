@@ -268,6 +268,15 @@ export function createTursoMigrationStore(
                 await exclusive.sync.pull();
               }
               const beginSql = exclusive.mode === 'External' ? 'BEGIN' : 'BEGIN IMMEDIATE';
+              async function undo(): Promise<void> {
+                if (!exclusive.inTransaction) return;
+                try {
+                  await exclusive.exec('ROLLBACK');
+                } finally {
+                  exclusive.inTransaction = false;
+                }
+              }
+
               const session: MigrationSession = {
                 inspect(namespace: string): Promise<MigrationState> {
                   return inspectWithConnection(
@@ -287,9 +296,9 @@ export function createTursoMigrationStore(
                   checkAborted(stepSignal);
                   const journalTable = journalTableName(step.namespace);
                   const quoted = quoteIdent(journalTable, 'journal table');
-                  let commitPhase = false;
+                  const call = { signal: stepSignal };
                   try {
-                    await exclusive.exec(beginSql, stepSignal);
+                    await exclusive.exec(beginSql, { ...call, phase: 'begin' });
                     exclusive.inTransaction = true;
                     await exclusive.exec(
                       `CREATE TABLE IF NOT EXISTS ${quoted} (
@@ -298,52 +307,38 @@ export function createTursoMigrationStore(
                     digest TEXT NOT NULL,
                     applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
                   )`,
-                      stepSignal,
+                      call,
                     );
                     for (const stmt of step.statements) {
                       checkAborted(stepSignal);
-                      await exclusive.exec(stmt, stepSignal);
+                      await exclusive.exec(stmt, call);
                     }
                     await exclusive.run(
                       `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
                       [step.id, step.digest],
-                      stepSignal,
+                      call,
                     );
-                    commitPhase = true;
-                    await exclusive.exec('COMMIT', stepSignal);
-                    exclusive.inTransaction = false;
-                    if (exclusive.mode === 'Sync' && exclusive.sync) {
-                      await exclusive.sync.push();
-                    }
                   } catch (error) {
-                    if (commitPhase) {
-                      exclusive.inTransaction = false;
-                      if (error instanceof DbError) throw error;
-                      const mapped = mapTursoError(error, {
-                        target,
-                        commitPhase: true,
-                        mode: exclusive.mode,
-                      });
-                      throw mapped.code === 'db.tx.unknown_commit_outcome'
-                        ? mapped
-                        : new DbError('db.tx.unknown_commit_outcome', { target });
-                    }
-                    if (exclusive.inTransaction) {
-                      try {
-                        await exclusive.exec('ROLLBACK');
-                      } finally {
-                        exclusive.inTransaction = false;
-                      }
-                    }
+                    await undo();
                     if (stepSignal?.aborted) {
                       throw new DOMException('Migration cancelled.', 'AbortError');
                     }
                     throw mapTursoError(error, { target, mode: exclusive.mode });
                   }
+                  const result = await exclusive.commit(call);
+                  if (result.outcome === 'committed') {
+                    if (exclusive.mode === 'Sync') await exclusive.sync?.push();
+                    return;
+                  }
+                  if (result.outcome === 'not_sent') {
+                    await undo();
+                    checkAborted(stepSignal);
+                  }
+                  throw result.error;
                 },
               };
               return await work(session);
-            }, signal);
+            }, { signal });
           },
           signal,
         );

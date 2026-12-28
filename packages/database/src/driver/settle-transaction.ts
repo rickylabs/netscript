@@ -1,7 +1,10 @@
+import { DbError } from '../contracts/error.ts';
 import { callbackError, type CommitResult } from './driver-errors.ts';
 
 /** The steps of one transaction on one connection. */
 export interface TransactionSteps<T> {
+  /** Identity of the connection. Until this transaction ended, another one on it is refused. */
+  readonly connection?: object;
   /**
    * Begin the transaction and run the callback. Pass the value of the callback through `done` as
    * soon as there is one. A frame around the callback can still refuse it.
@@ -18,6 +21,9 @@ export interface TransactionSteps<T> {
   /** Tell observers how the transaction ended. They cannot change it. */
   observe?(phase: 'afterCommit' | 'afterRollback'): Promise<unknown>;
 }
+
+/** Connections with an open transaction. A frame around the callback ends before `COMMIT` does. */
+const busy = new WeakSet<object>();
 
 /**
  * Run one transaction to its end. The value of the callback returns only after the server
@@ -44,6 +50,18 @@ export interface TransactionSteps<T> {
  * ```
  */
 export async function settleTransaction<T>(steps: TransactionSteps<T>): Promise<T> {
+  const { connection } = steps;
+  if (!connection) return await settle(steps);
+  if (busy.has(connection)) throw new DbError('db.tx.context_mismatch');
+  busy.add(connection);
+  try {
+    return await settle(steps);
+  } finally {
+    busy.delete(connection);
+  }
+}
+
+async function settle<T>(steps: TransactionSteps<T>): Promise<T> {
   async function observe(phase: 'afterCommit' | 'afterRollback'): Promise<void> {
     try {
       await steps.observe?.(phase);

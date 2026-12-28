@@ -1,6 +1,7 @@
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import type { TursoMode, TursoSyncHandle, TursoSyncPolicy } from '../domain/capabilities.ts';
+import type { TursoErrors } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 
 /** Options supplied to `turso(options)` for one Turso target. */
@@ -190,6 +191,7 @@ export interface TursoRuntimeAdapters<TDriverDb = unknown> {
     readonly pullOnConnect?: boolean;
     readonly busyTimeoutMs?: number;
     readonly multiprocessWal?: boolean;
+    readonly errors?: TursoErrors;
   }): Promise<TursoConnectionPort>;
   createGuardedDb(
     connection: TursoConnectionPort,
@@ -201,6 +203,7 @@ export interface TursoRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly errors: TursoErrors;
       assertActive(): void;
       runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;
     },

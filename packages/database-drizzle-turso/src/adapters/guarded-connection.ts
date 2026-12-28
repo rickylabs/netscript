@@ -1,6 +1,8 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, driverFailure } from '@netscript/database/driver';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import { DrizzleQueryError, is } from 'drizzle-orm';
 import {
   bigintFromBlob,
   booleanFromInteger,
@@ -13,7 +15,7 @@ import {
   refineSqliteCodecs,
 } from 'drizzle-orm/sqlite-core';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import { mapTursoError, markTursoDriverError } from '../domain/errors.ts';
+import type { TursoErrors } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
@@ -51,6 +53,7 @@ export interface TursoDispatchGuard {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
+  readonly errors: TursoErrors;
   assertActive(): void;
   runNested<T>(work: (txDb: SqliteRemoteDatabase) => Promise<T>): Promise<T>;
 }
@@ -73,51 +76,25 @@ function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
 }
 
-function raceWithAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-  space: string,
-): Promise<T> {
-  if (signal.aborted) {
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      reject(new DbError('db.connection.timeout', { target, space }));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 /**
  * Wrap a `TursoConnectionPort` in a lifetime-fenced async `SqliteRemoteDatabase`
- * via `drizzle-orm/sqlite-proxy`, with hooks, telemetry observation, abort racing,
- * sanitized `DbError` mapping, and nested savepoint transaction routing.
+ * via `drizzle-orm/sqlite-proxy`, with hooks, telemetry observation, sanitized `DbError`
+ * results, and nested savepoint transaction routing.
  */
 export function createGuardedTursoDatabase(
   connection: TursoConnectionPort,
   guard: TursoDispatchGuard,
 ): SqliteRemoteDatabase {
   const telemetry = bindTursoTelemetry(guard.telemetry);
+  const { errors } = guard;
+  const site = { phase: 'query', space: guard.space, signal: guard.signal } as const;
+
+  /** Drizzle puts its own error around what the connection or a query hook threw. */
+  function translate(error: unknown): unknown {
+    return !driverFailure(error) && is(error, DrizzleQueryError)
+      ? callbackError(error.cause)
+      : errors.translate(error, site);
+  }
 
   async function dispatch<T>(sqlText: string, exec: () => Promise<T>): Promise<T> {
     guard.assertActive();
@@ -130,12 +107,12 @@ export function createGuardedTursoDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
-    const run = () => raceWithAbort(exec(), guard.signal, guard.target, guard.space);
+    let result: T;
     try {
       const operationName = telemetry?.operation
         ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = telemetry && operationName
+      result = telemetry && operationName
         ? await telemetry.observe(
           operationName,
           {
@@ -146,28 +123,20 @@ export function createGuardedTursoDatabase(
           },
           async () => {
             try {
-              return await run();
+              return await exec();
             } catch (error) {
-              throw mapTursoError(error, {
-                target: guard.target,
-                space: guard.space,
-                mode: connection.mode,
-              });
+              // The span of a failed query has the default DbError code.
+              throw errors.record(error, site);
             }
           },
         )
-        : await run();
-      guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
-      return result;
+        : await exec();
     } catch (error) {
-      markTursoDriverError(error);
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapTursoError(error, {
-        target: guard.target,
-        space: guard.space,
-        mode: connection.mode,
-      });
+      throw errors.translate(error, site);
     }
+    guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
+    return result;
   }
 
   function getRow(
@@ -192,7 +161,7 @@ export function createGuardedTursoDatabase(
   ): Promise<unknown[] | Record<string, unknown> | undefined> {
     return dispatch(
       sqlText,
-      () => connection.get(sqlText, params, rowMode ?? 'array', guard.signal),
+      () => connection.get(sqlText, params, rowMode ?? 'array', site),
     ) as Promise<
       unknown[] | Record<string, unknown> | undefined
     >;
@@ -216,7 +185,7 @@ export function createGuardedTursoDatabase(
   ): Promise<unknown[][] | Record<string, unknown>[]> {
     return dispatch(
       sqlText,
-      () => connection.all(sqlText, params, rowMode ?? 'array', guard.signal),
+      () => connection.all(sqlText, params, rowMode ?? 'array', site),
     ) as Promise<
       unknown[][] | Record<string, unknown>[]
     >;
@@ -227,7 +196,7 @@ export function createGuardedTursoDatabase(
       get: getRow,
       all: allRows,
       run(sqlText: string, params: unknown[]) {
-        return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
+        return dispatch(sqlText, () => connection.run(sqlText, params, site));
       },
     },
     { codecs: TURSO_SQLITE_CODECS },
@@ -272,11 +241,7 @@ export function createGuardedTursoDatabase(
           try {
             return await bound(...execArgs);
           } catch (error) {
-            throw mapTursoError(error, {
-              target: guard.target,
-              space: guard.space,
-              mode: connection.mode,
-            });
+            throw translate(error);
           }
         };
       }

@@ -40,32 +40,31 @@ export function createGuardedDrizzleDatabase(
     statement?: string,
   ): Promise<T> {
     guard.assertActive();
-    guard.onInFlightDelta?.(1);
-    if (!trackMeta) {
-      try {
-        return await exec();
-      } catch (error) {
-        throw guard.errors.translate(error, querySite(guard));
-      } finally {
-        guard.onInFlightDelta?.(-1);
+    const baseCtx: DbQueryContext | undefined = trackMeta
+      ? {
+        target: guard.target,
+        space: guard.space,
+        operation: classifySqlOperation(sqlText),
+        collection: extractCollection(sqlText, guard.space),
+        hasWhere: hasWhereClause(sqlText),
       }
-    }
-
-    const baseCtx: DbQueryContext = {
-      target: guard.target,
-      space: guard.space,
-      operation: classifySqlOperation(sqlText),
-      collection: extractCollection(sqlText, guard.space),
-      hasWhere: hasWhereClause(sqlText),
-    };
-    guard.hooks?.query('beforeQuery', baseCtx);
-    const start = performance.now();
+      : undefined;
+    if (baseCtx) guard.hooks?.query('beforeQuery', baseCtx);
+    const start = baseCtx ? performance.now() : 0;
+    guard.onInFlightDelta?.(1);
+    let answered = false;
     try {
+      if (!baseCtx) return await exec();
       const result = await observedQuery(client, guard, baseCtx, statement, exec);
+      answered = true;
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
-      guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
+      // From here on an error comes from a hook of the application.
+      if (answered) throw error;
+      if (baseCtx) {
+        guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
+      }
       throw guard.errors.translate(error, querySite(guard));
     } finally {
       guard.onInFlightDelta?.(-1);
@@ -209,6 +208,7 @@ export function createParallelDrizzleDatabase(
       if (guard.hooks && ctx) guard.hooks.query('beforeQuery', ctx);
       const start = trackMeta ? performance.now() : 0;
       guard.onInFlightDelta?.(1);
+      let answered = false;
       try {
         const mode = opts?.mode === 'array' ? 'array' as const : 'object' as const;
         const name = typeof opts?.name === 'string' ? opts.name : undefined;
@@ -247,11 +247,13 @@ export function createParallelDrizzleDatabase(
             pool.release(client);
           }
         }
+        answered = true;
         if (guard.hooks && ctx) {
           guard.hooks.query('afterQuery', { ...ctx, durationMs: performance.now() - start });
         }
         return result;
       } catch (error) {
+        if (answered) throw error;
         if (guard.hooks && ctx) {
           guard.hooks.query('onError', { ...ctx, durationMs: performance.now() - start });
         }

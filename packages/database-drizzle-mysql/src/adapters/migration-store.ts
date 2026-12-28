@@ -190,7 +190,7 @@ export function createMysqlMigrationStore(
         const lockRows = await client.query<{ readonly acquired: number | null }>(
           'SELECT GET_LOCK(?, ?) AS acquired',
           [lockName, lockTimeoutSeconds],
-          signal,
+          { signal },
         );
         if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
           throw new DbError('db.connection.timeout', { target });
@@ -225,13 +225,13 @@ export function createMysqlMigrationStore(
                   applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
                 )`,
                 [],
-                stepSignal,
+                { signal: stepSignal },
               );
               // Record pending intent BEFORE executing implicit-commit DDL statements.
               await client.query(
                 `INSERT INTO ${quoted} (id, digest, status) VALUES (?, ?, 'pending')`,
                 [step.id, step.digest],
-                stepSignal,
+                { signal: stepSignal },
               );
             } catch (error) {
               if (stepSignal?.aborted) {
@@ -243,12 +243,12 @@ export function createMysqlMigrationStore(
             try {
               for (const stmt of step.statements) {
                 checkAborted(stepSignal);
-                await client.query(stmt, [], stepSignal);
+                await client.query(stmt, [], { signal: stepSignal });
               }
               await client.query(
                 `UPDATE ${quoted} SET status = 'applied', applied_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
                 [step.id],
-                stepSignal,
+                { signal: stepSignal },
               );
             } catch (error) {
               // Because prior DDL statements may have implicitly committed, leave status='pending'

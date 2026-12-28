@@ -1,8 +1,9 @@
 import type { MysqlConnectionSettings } from '@netscript/database/connection-strings/mysql';
-import { DbError } from '@netscript/database/contracts';
-import { createPool, type PoolConnection, type PoolOptions } from 'mysql2/promise';
-import { mapMysqlError, markMysqlDriverError } from '../domain/errors.ts';
-import type { MysqlClientPort, MysqlPoolPort } from '../ports/pool.ts';
+import type { CommitResult } from '@netscript/database/driver';
+import { createPool, type Pool, type PoolConnection, type PoolOptions } from 'mysql2/promise';
+import { raceWithAbort } from '../domain/abort.ts';
+import { createMysqlErrors, isMysqlRefusal, type MysqlErrors } from '../domain/errors.ts';
+import type { MysqlClientPort, MysqlPoolPort, MysqlQueryOptions } from '../ports/pool.ts';
 
 function sslOption(
   sslMode: MysqlConnectionSettings['sslMode'],
@@ -20,42 +21,11 @@ function sslOption(
   }
 }
 
-function raceWithAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal | undefined,
-  target: string,
-  onAbort: () => void,
-): Promise<T> {
-  if (!signal) return work;
-  if (signal.aborted) {
-    onAbort();
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) return;
-      settled = true;
-      onAbort();
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        reject(error);
-      },
-    );
-  });
+/** The part of a `mysql2/promise` pool that this adapter uses. */
+export type Mysql2Pool = Pick<Pool, 'getConnection' | 'end'>;
+
+function connectionClosed(): Error {
+  return Object.assign(new Error('The connection is closed.'), { code: 'POOL_CLOSED' });
 }
 
 /** Create a `mysql2/promise` pool adapter enforcing Aspire `sslMode` and safe retirement. */
@@ -63,6 +33,7 @@ export function createMysql2Pool(config: {
   readonly target: string;
   readonly settings: MysqlConnectionSettings;
   readonly max?: number;
+  readonly errors?: MysqlErrors;
 }): MysqlPoolPort {
   const ssl = sslOption(config.settings.sslMode);
   const pool = createPool({
@@ -75,43 +46,25 @@ export function createMysql2Pool(config: {
     waitForConnections: true,
     ...(ssl ? { ssl } : {}),
   });
+  return adaptMysql2Pool(pool, config.errors ?? createMysqlErrors(config.target));
+}
 
+/** Bind the port to an existing pool. */
+export function adaptMysql2Pool(pool: Mysql2Pool, errors: MysqlErrors): MysqlPoolPort {
   let ended = false;
   const rawByClient = new WeakMap<MysqlClientPort, PoolConnection>();
 
   return {
     async acquire(signal?: AbortSignal): Promise<MysqlClientPort> {
-      if (signal?.aborted) {
-        throw new DbError('db.connection.timeout', { target: config.target });
-      }
       let conn: PoolConnection;
-      let abortedDuringAcquire = false;
-      const pendingConn = pool.getConnection();
       try {
-        conn = await raceWithAbort(pendingConn, signal, config.target, () => {
-          abortedDuringAcquire = true;
-          void pendingConn.then(
-            (lateConn) => {
-              try {
-                lateConn.destroy();
-              } catch {
-                // Best-effort cleanup of late checkout.
-              }
-            },
-            () => {},
-          );
+        signal?.throwIfAborted();
+        const pending = pool.getConnection();
+        conn = await raceWithAbort(pending, signal, () => {
+          void pending.then((late) => late.destroy()).catch(() => {});
         });
       } catch (error) {
-        markMysqlDriverError(error);
-        throw mapMysqlError(error, { target: config.target });
-      }
-      if (abortedDuringAcquire || signal?.aborted) {
-        try {
-          conn.destroy();
-        } catch {
-          // Best-effort cleanup.
-        }
-        throw new DbError('db.connection.timeout', { target: config.target });
+        throw errors.translate(error, { phase: 'acquire', signal });
       }
       let closed = false;
       let inTransaction = false;
@@ -140,23 +93,34 @@ export function createMysql2Pool(config: {
         async query<T = Record<string, unknown>>(
           sqlText: string,
           params: readonly unknown[] = [],
-          querySignal?: AbortSignal,
-          commitPhase?: boolean,
+          options: MysqlQueryOptions = {},
         ): Promise<readonly T[]> {
-          if (closed) {
-            throw new DbError('db.connection.unavailable', { target: config.target });
-          }
+          const { signal, space, phase = 'query' } = options;
           try {
+            if (closed) throw connectionClosed();
             const [rows] = await raceWithAbort(
               conn.query(sqlText, [...params]),
-              querySignal,
-              config.target,
+              signal,
               destroyConn,
             );
             return Array.isArray(rows) ? (rows as T[]) : [];
           } catch (error) {
-            markMysqlDriverError(error);
-            throw mapMysqlError(error, { target: config.target, commitPhase });
+            throw errors.translate(error, { phase, space, signal });
+          }
+        },
+        async commit(site: Omit<MysqlQueryOptions, 'phase'> = {}): Promise<CommitResult> {
+          const { signal } = site;
+          if (closed || signal?.aborted) {
+            const reason = signal?.aborted ? signal.reason : connectionClosed();
+            return errors.commitFailed('not_sent', reason, site);
+          }
+          try {
+            await raceWithAbort(conn.query('COMMIT'), signal, destroyConn);
+            inTransaction = false;
+            return { outcome: 'committed' };
+          } catch (error) {
+            destroyConn();
+            return errors.commitFailed(isMysqlRefusal(error) ? 'refused' : 'unknown', error, site);
           }
         },
         destroy(): Promise<void> {

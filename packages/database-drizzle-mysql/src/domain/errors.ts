@@ -1,5 +1,10 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  createDriverErrors,
+  type DriverErrors,
+  type DriverErrorSite,
+} from '@netscript/database/driver';
+import {
   CHECK_CODES,
   CHECK_ERRNOS,
   CONNECTION_CODES,
@@ -14,6 +19,7 @@ import {
   INVALID_INPUT_SQLSTATES,
   QUERY_FAILED_CODES,
   QUERY_FAILED_ERRNOS,
+  SESSION_END_ERRNOS,
   SQLSTATE_PATTERN,
   TIMEOUT_CODES,
   TIMEOUT_ERRNOS,
@@ -21,7 +27,16 @@ import {
   UNIQUE_ERRNOS,
 } from './error-codes.ts';
 
-const driverErrors = new WeakSet<object>();
+/** The place where the raw errors of one MySQL target become errors of NetScript. */
+export type MysqlErrors = DriverErrors<DriverErrorSite>;
+
+/** Create the error boundary of one target. Each connection of the target uses the same one. */
+export function createMysqlErrors(target: string): MysqlErrors {
+  return createDriverErrors({
+    target,
+    classify: (raw, { space }) => mapMysqlError(raw, { target, space }),
+  });
+}
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -50,29 +65,18 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-/** Mark a raw error thrown directly by a `mysql2` driver or pool call. */
-export function markMysqlDriverError(error: unknown): void {
-  if (typeof error === 'object' && error !== null) {
-    driverErrors.add(error);
-  }
+/**
+ * Whether the server answered a statement with an error and keeps the session. After `COMMIT` this
+ * means that nothing was written. The numbers from 2000 to 2999 belong to clients.
+ */
+export function isMysqlRefusal(error: unknown): boolean {
+  return unwrapChain(error).some((entry) => {
+    const errno = readProp(entry, 'errno');
+    return typeof errno === 'number' && errno >= 1000 && (errno < 2000 || errno >= 3000) &&
+      !SESSION_END_ERRNOS.has(errno);
+  });
 }
 
-/**
- * Preserve application callback errors untouched while ensuring driver-originated errors
- * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
- */
-export function resolveMysqlCallbackError(
-  error: unknown,
-  context: ErrorContext = {},
-): unknown {
-  if (error instanceof DbError) return error;
-  if (typeof error === 'object' && error !== null) {
-    if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
-      return mapMysqlError(error, context);
-    }
-  }
-  return error;
-}
 /**
  * Map a `mysql2` or Drizzle failure into a sanitized `DbError`.
  * Raw SQL, parameter values, credentials and server addresses are never copied.
@@ -107,6 +111,9 @@ export function mapMysqlError(
       break;
     }
   }
+  if (context.commitPhase && !isMysqlRefusal(error)) {
+    return new DbError('db.tx.unknown_commit_outcome', registeredNames(context, sqlState));
+  }
   return knownMysqlError(error, context) ??
     new DbError('db.query.failed', registeredNames(context, sqlState));
 }
@@ -123,11 +130,8 @@ function registeredNames(context: ErrorContext, sqlState?: string) {
 }
 
 /** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
-export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+function knownMysqlError(error: unknown, context: ErrorContext): DbError | undefined {
   const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
 
   let firstSqlState: string | undefined;
   let sawTimeout = false;
@@ -243,9 +247,6 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
   }
 
   const names = registeredNames(context, firstSqlState);
-  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawTimeout) return new DbError('db.connection.timeout', names);
   if (sawConnectionLost) return new DbError('db.connection.unavailable', names);

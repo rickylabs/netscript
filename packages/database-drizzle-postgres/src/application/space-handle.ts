@@ -238,6 +238,7 @@ export function buildPostgresSpaceHandle<
             measured,
             ...(signal ? { signal } : {}),
           });
+        let answered = false;
         try {
           const scope = {
             rlsActive,
@@ -254,11 +255,13 @@ export function buildPostgresSpaceHandle<
             raw = await execQuery();
           }
           const mapped = compiled.mapResult(raw) as Awaited<ReturnType<TPrepared['execute']>>;
+          answered = true;
           if (rt.hooks && baseCtx) {
             rt.hooks.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
           }
           return mapped;
         } catch (error) {
+          if (answered) throw error;
           if (rt.hooks && baseCtx) {
             rt.hooks.query('onError', { ...baseCtx, durationMs: performance.now() - start });
           }

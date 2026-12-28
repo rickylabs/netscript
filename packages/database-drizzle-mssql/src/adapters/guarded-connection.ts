@@ -1,9 +1,12 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, driverFailure } from '@netscript/database/driver';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import { DrizzleQueryError, is } from 'drizzle-orm';
 import { drizzle, type NodeMsSqlDatabase } from 'drizzle-orm/node-mssql';
 import type mssql from 'mssql';
-import { mapMssqlError, markMssqlDriverError } from '../domain/errors.ts';
+import { raceWithAbort } from '../domain/abort.ts';
+import type { MssqlErrors } from '../domain/errors.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
 
@@ -25,6 +28,7 @@ export interface MssqlDispatchGuard {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
+  readonly errors: MssqlErrors;
   assertActive(): void;
   onAbort?(): void;
   runNested<T>(work: (txDb: NodeMsSqlDatabase) => Promise<T>): Promise<T>;
@@ -50,44 +54,6 @@ function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
 }
 
-function raceWithAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-  space: string,
-  cancel: () => void,
-): Promise<T> {
-  if (signal.aborted) {
-    cancel();
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) return;
-      settled = true;
-      cancel();
-      reject(new DbError('db.connection.timeout', { target, space }));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-    work.then(
-      (val) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        resolve(val);
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        reject(err);
-      },
-    );
-  });
-}
-
 /**
  * Wrap a `mssql.ConnectionPool` or serialized `mssql.Transaction` in a lifetime-fenced
  * `NodeMsSqlDatabase`, with hook dispatch, telemetry observation, abort/timeout racing,
@@ -100,6 +66,15 @@ export function createGuardedMssqlDatabase(
 ): NodeMsSqlDatabase {
   const source = requestSource as Pick<mssql.ConnectionPool, 'request'>;
   const telemetry = bindMssqlTelemetry(guard.telemetry);
+  const { errors } = guard;
+  const site = { phase: 'query', space: guard.space, signal: guard.signal } as const;
+
+  /** Drizzle puts its own error around what the client below or a query hook threw. */
+  function translate(error: unknown): unknown {
+    return !driverFailure(error) && is(error, DrizzleQueryError)
+      ? callbackError(error.cause)
+      : errors.translate(error, site);
+  }
 
   async function dispatch<T>(
     sqlText: string,
@@ -117,7 +92,7 @@ export function createGuardedMssqlDatabase(
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
     const run = () =>
-      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+      raceWithAbort(exec(), guard.signal, () => {
         try {
           if (typeof req.cancel === 'function') req.cancel();
         } catch {
@@ -125,11 +100,12 @@ export function createGuardedMssqlDatabase(
         }
         guard.onAbort?.();
       });
+    let result: T;
     try {
       const operationName = telemetry?.operation
         ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = telemetry && operationName
+      result = telemetry && operationName
         ? await telemetry.observe(
           operationName,
           {
@@ -143,18 +119,17 @@ export function createGuardedMssqlDatabase(
               return await run();
             } catch (error) {
               // The span of a failed query has the same DbError code that the caller gets.
-              throw mapMssqlError(error, { target: guard.target, space: guard.space });
+              throw errors.record(error, site);
             }
           },
         )
         : await run();
-      guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
-      return result;
     } catch (error) {
-      markMssqlDriverError(error);
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapMssqlError(error, { target: guard.target, space: guard.space });
+      throw errors.translate(error, site);
     }
+    guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
+    return result;
   }
 
   const guardedClient: Pick<mssql.ConnectionPool, 'request'> = {
@@ -209,9 +184,10 @@ export function createGuardedMssqlDatabase(
 
   const session = Reflect.get(db, 'session') as
     | {
-      prepareQuery: (
-        ...args: readonly unknown[]
-      ) => { execute: (...execArgs: readonly unknown[]) => Promise<unknown> };
+      prepareQuery: (...args: readonly unknown[]) => {
+        execute: (...execArgs: readonly unknown[]) => Promise<unknown>;
+        iterator: (...iterArgs: readonly unknown[]) => AsyncGenerator<unknown>;
+      };
     }
     | undefined;
   if (session && typeof session.prepareQuery === 'function') {
@@ -223,7 +199,16 @@ export function createGuardedMssqlDatabase(
         try {
           return await origExecute(...execArgs);
         } catch (error) {
-          throw mapMssqlError(error, { target: guard.target, space: guard.space });
+          throw translate(error);
+        }
+      };
+      const origIterator = prepared.iterator.bind(prepared);
+      // The driver reports a failure on the stream of the rows, while the caller consumes them.
+      prepared.iterator = async function* (...iterArgs: readonly unknown[]) {
+        try {
+          yield* origIterator(...iterArgs);
+        } catch (error) {
+          throw errors.translate(is(error, DrizzleQueryError) ? error.cause : error, site);
         }
       };
       return prepared;

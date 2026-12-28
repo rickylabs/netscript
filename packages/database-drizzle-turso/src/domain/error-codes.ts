@@ -7,6 +7,17 @@ export const TIMEOUT_PRIMARY_CODES: ReadonlySet<number> = new Set([5, 6, 9]);
 export const UNAVAILABLE_PRIMARY_CODES: ReadonlySet<number> = new Set([7, 10, 13, 14, 15]);
 export const CORRUPT_PRIMARY_CODES: ReadonlySet<number> = new Set([11, 26]);
 
+/** After these errors a write can be in the file, in the journal, or nowhere. */
+export const UNCERTAIN_PRIMARY_CODES: ReadonlySet<number> = new Set([
+  ...UNAVAILABLE_PRIMARY_CODES,
+  ...CORRUPT_PRIMARY_CODES,
+  9,
+]);
+export const UNCERTAIN_CODE: RegExp =
+  /^SQLITE_(?:INTERRUPT|NOMEM|IOERR|CORRUPT|FULL|CANTOPEN|PROTOCOL|NOTADB)/;
+export const UNCERTAIN_TEXT: RegExp =
+  /\bI\/O (?:error|failure)|\bcorrupt|\bmalformed\b|\bnot a database\b|\b(?:disk|database) is full\b|\bout of memory\b|\binterrupt/i;
+
 export const TIMEOUT_CODES: ReadonlySet<string> = new Set([
   'ETIMEDOUT',
   'HRANA_TIMEOUT',
