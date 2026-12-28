@@ -11,7 +11,7 @@ order: 104
 A scaffolded Fresh app has one theme and one chrome, and every page gets both. New apps start on
 Studio Utility: ink on neutral gray, sharp corners, hairline rules, and compact density.
 
-Paths are relative to the Fresh app, such as `apps/dashboard/`. In a workspace with several apps,
+Paths are relative to the Fresh app, such as `apps/my-app-web/`. In a workspace with several apps,
 add `--app <name>` to the `ui:*` and `tokens` commands. For routes, islands, and registry
 components, see [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
 
@@ -20,7 +20,7 @@ components, see [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
 Generated files hold the values, and the app shell stamps the selected preset on `<html>`.
 
 ```tree
-apps/dashboard/
+apps/my-app-web/
 ├── client.ts                     # [owned] imports assets/styles.css on every route
 ├── navigation.ts                 # [owned] top-bar links and chrome opt-outs
 ├── tokens.config.json            # [owned] the selected preset

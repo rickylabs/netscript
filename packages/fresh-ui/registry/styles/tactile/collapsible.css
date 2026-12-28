@@ -1,0 +1,8 @@
+.ns-collapsible {
+  & [data-part='trigger'] {
+    color: var(--ns-tactile-text-strong);
+  }
+  & [data-part='content'] {
+    color: var(--ns-tactile-text-body);
+  }
+}

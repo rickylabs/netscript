@@ -179,6 +179,7 @@ export const myStreamSchema = createStateSchema({
 
 /** Materialize page-relative, public-factory-derived support modules for complete examples. */
 export async function materializePageSupports(pageRoot: string): Promise<void> {
+  const appLib = join(pageRoot, 'apps/my-app-web/lib');
   await materializeServiceScaffoldSupport(pageRoot);
   await writeSnippetFile(
     join(pageRoot, 'lib/docs.ts'),
@@ -200,7 +201,7 @@ export const docsQueries = createQueryFactories({
 `,
   );
   await writeSnippetFile(
-    join(pageRoot, 'apps/dashboard/lib/todos.ts'),
+    join(appLib, 'todos.ts'),
     `import { oc } from '@orpc/contract';
 import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
@@ -221,7 +222,7 @@ export const todosQueries = createQueryFactories({
 `,
   );
   await writeSnippetFile(
-    join(pageRoot, 'apps/dashboard/lib/orders.ts'),
+    join(appLib, 'orders.ts'),
     `import { oc } from '@orpc/contract';
 import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
@@ -240,7 +241,7 @@ export const ordersQueries = createQueryFactories({
 `,
   );
   await writeSnippetFile(
-    join(pageRoot, 'apps/dashboard/lib/widgets.ts'),
+    join(appLib, 'widgets.ts'),
     `import { oc } from '@orpc/contract';
 import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';

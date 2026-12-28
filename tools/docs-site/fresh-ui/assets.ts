@@ -42,8 +42,9 @@ const CHART_STYLES: Readonly<Record<string, Readonly<Record<string, string>>>> =
     marks,
     'over-time': overTime,
     ranking,
+    share,
   },
-  'more-charts.css': { matrix, share, hours, days, funnel, cohort, spread, compare, rows },
+  'more-charts.css': { matrix, hours, days, funnel, cohort, spread, compare, rows },
 };
 
 interface CssAsset {

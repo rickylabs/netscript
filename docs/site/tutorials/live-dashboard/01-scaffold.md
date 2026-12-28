@@ -88,7 +88,7 @@ The parts of `my-dashboard/` this track uses:
 
 {{ comp.fileTree({ items: [
   { name: "apps/", children: [
-    { name: "dashboard/", comment: "The Fresh frontend (defineFreshApp), where your dashboard UI lives" }
+    { name: "my-dashboard-web/", comment: "The Fresh frontend (defineFreshApp), where your dashboard UI lives" }
   ] },
   { name: "contracts/", comment: "Shared oRPC + Zod contracts, versioned under versions/v1/" },
   { name: "services/", children: [
@@ -105,7 +105,7 @@ The parts of `my-dashboard/` this track uses:
 
 The two directories this track lives in:
 
-- **`apps/dashboard/`**: your Fresh app. Its entry point is `main.ts`, which calls
+- **`apps/my-dashboard-web/`**: your Fresh app. Its entry point is `main.ts`, which calls
   [`defineFreshApp`](/web-layer/server/#composing-the-runtime-server), and `vite.config.ts`
   configures its build. Chapters 4 and 5 add routes and islands here.
 - **`services/orders/`** and **`contracts/`**: the typed read-model your dashboard reads. You read
@@ -124,13 +124,13 @@ Redis/Garnet KV adapter import must run *before* any code that uses KV, so it si
 file:
 
 ```ts
-// apps/dashboard/main.ts
+// apps/my-dashboard-web/main.ts
 // Register Redis/Garnet KV adapter — must run before any getKv() call.
 import '@netscript/kv/redis';
 import { defineFreshApp } from '@netscript/fresh/server';
 import type { State } from '@app/utils.ts';
 
-export const app = defineFreshApp<State>({ name: 'dashboard' });
+export const app = defineFreshApp<State>({ name: 'my-dashboard-web' });
 ```
 
 The Vite config adds NetScript's Fresh build plugin next to the Fresh and Tailwind plugins.
@@ -138,7 +138,7 @@ The Vite config adds NetScript's Fresh build plugin next to the Fresh and Tailwi
 workspace aliases and watch paths:
 
 ```ts
-// apps/dashboard/vite.config.ts (trimmed to the NetScript-specific wiring)
+// apps/my-dashboard-web/vite.config.ts (trimmed to the NetScript-specific wiring)
 import { fresh } from '@fresh/plugin-vite';
 import tailwindCSS from '@tailwindcss/vite';
 import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
@@ -162,8 +162,8 @@ export default defineConfig(() => ({
 {{ comp callout { type: "note", title: "@app/* aliases point inside your Fresh app" } }}
 The Vite config registers <code>@app</code>, <code>@app/lib</code>, <code>@app/components</code>,
 <code>@app/islands</code> and <code>@app/routes</code> aliases that resolve to folders inside
-<code>apps/dashboard/</code>. In this track, an import like <code>@app/lib/orders.ts</code> means the
-file at <code>apps/dashboard/lib/orders.ts</code>.
+<code>apps/my-dashboard-web/</code>. In this track, an import like <code>@app/lib/orders.ts</code> means the
+file at <code>apps/my-dashboard-web/lib/orders.ts</code>.
 {{ /comp }}
 
 ## Step 5: Bring up orchestration
@@ -177,7 +177,7 @@ aspire restore   # once: restores the Aspire SDK modules into .aspire/
 aspire start       # starts the AppHost and every declared resource
 ```
 
-`aspire start` brings up Postgres, the Redis cache, your `orders` service and the Fresh app, then
+`aspire start` brings up Postgres, the Garnet cache, your `orders` service and the Fresh app, then
 prints the allocated URL for the **Aspire dashboard**:
 
 ```text
@@ -210,14 +210,14 @@ deno task check
 A clean check confirms the scaffold, contracts, and service line up.
 
 - [ ] `netscript --help` lists the public command groups.
-- [ ] `my-dashboard/` exists with `apps/dashboard/`, `contracts/`, and `services/orders/`.
-- [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists `postgres`, `redis`, and `orders`.
+- [ ] `my-dashboard/` exists with `apps/my-dashboard-web/`, `contracts/`, and `services/orders/`.
+- [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists `postgres`, `garnet`, and `orders`.
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` is clean.
 
 {{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
-<code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
+<code>garnet</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
 (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it
 found <code>apphost.mts</code>? A failed <code>curl</code> usually means the service is still
 starting: wait a few seconds and retry.

@@ -33,7 +33,7 @@ enqueue and listen operations. For the concepts, read
   {
     name: "Start Aspire (for real backends)",
     type: "cd aspire && aspire start",
-    desc: "Aspire is step 2 of local dev: it provisions Postgres, Redis (cache) and any broker before your service connects. In-memory and Deno KV adapters need no additional setup; Redis, RabbitMQ and the Postgres queue all expect Aspire up first."
+    desc: "Aspire is step 2 of local dev: it provisions Postgres, Garnet (cache) and any broker before your service connects. In-memory and Deno KV adapters need no additional setup; Redis, RabbitMQ and the Postgres queue all expect Aspire up first."
   },
   {
     name: "Deno KV unstable flag",

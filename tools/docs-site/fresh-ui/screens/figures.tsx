@@ -1,10 +1,12 @@
+import type { VNode } from 'preact';
 import { Trend } from '@netscript/charts/trend';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { type StatsCardProps, StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import type { ShopFigure } from './shop.ts';
 
 /** The same five weeks on Overview and Orders. The figure states the change in text too. */
-export function Figures({ figures, slots }: {
+export function Figures({ figures, slots, report }: {
+  report?: VNode;
   figures: readonly ShopFigure[];
   slots?: (figure: ShopFigure) => Pick<StatsCardProps, 'detail' | 'badge' | 'ticks'>;
 }) {
@@ -31,6 +33,7 @@ export function Figures({ figures, slots }: {
           }
         />
       ))}
+      {report}
     </StatsGrid>
   );
 }

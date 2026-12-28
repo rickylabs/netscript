@@ -137,13 +137,18 @@ export async function start(
     const catalog = await loadPresets();
     const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
+    // Orders shows 35 daily samples on one surface. Keep the area and the weekly curves
+    // smooth by default. The reader's chart settings still take precedence in live.tree.
+    const charts: PresetChoice['charts'] = component === 'orders' && preset.id === 'tactile'
+      ? { ...preset.charts, curve: 'smooth', forms: { ...preset.charts?.forms, time: 'area' } }
+      : preset.charts;
     // The markup stays as the site build made it as long as nothing in it has to change.
     const changed = component !== finished || preset !== usual || icons !== DEFAULT_ICON_LIBRARY ||
       Object.keys(settings).some((key) => key.startsWith('chart-'));
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await twice(() => load(current, preset.charts, usual.charts))
+      ? await twice(() => load(current, charts, usual.charts))
         .catch((error) => void (failure = error))
       : undefined;
     const override = overrides
@@ -167,7 +172,7 @@ export async function start(
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
-    if (!failure) shownCharts = preset.charts;
+    if (!failure) shownCharts = charts;
     Object.assign(root.dataset, {
       preset: preset.id,
       componentStyle: preset.style ?? DEFAULT_STYLE,

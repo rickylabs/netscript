@@ -1,0 +1,9 @@
+.ns-section-divider {
+  & .ns-section-divider__line {
+    background: var(--ns-tactile-groove-dark);
+    box-shadow: 0 1px var(--ns-tactile-groove-light);
+  }
+  & .ns-section-divider__label {
+    color: var(--ns-tactile-text-muted);
+  }
+}

@@ -120,7 +120,7 @@ Give each service one module under `lib/` that builds its typed client and
 query factories. Every loader and island imports from that module:
 
 ```ts
-// apps/dashboard/lib/widgets.ts
+// apps/my-app-web/lib/widgets.ts
 import { createServiceClient } from "@netscript/sdk/client";
 import { createQueryFactories } from "@netscript/sdk/query";
 import { WidgetsContractV1 } from "@my-app/contracts";
@@ -144,7 +144,7 @@ supplies the `queryKey` and a contract-bound `queryFn`, so the hook call adds
 only island concerns such as `staleTime`:
 
 ```tsx
-// apps/dashboard/islands/WidgetIsland.tsx
+// apps/my-app-web/islands/WidgetIsland.tsx
 import { QueryIsland, useIslandQuery } from "@netscript/fresh/query";
 import { widgetsQueries } from "../lib/widgets.ts";
 
@@ -238,7 +238,7 @@ as context, `onError` restores the snapshot, and `onSettled` re-syncs with the
 server:
 
 ```tsx
-// apps/dashboard/islands/TodoIsland.tsx
+// apps/my-app-web/islands/TodoIsland.tsx
 import {
   QueryIsland,
   useIslandMutation,

@@ -68,7 +68,7 @@ and hand interactive work to islands. Routes that need no island ship no island 
 
 ## 5. Observability
 
-{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "An Aspire AppHost starts Postgres, Redis, and an orders plugin's API, worker, and saga runner; the dashboard observes each resource, while the three processes share database and cache connections.", caption: "One plugin can become several observed resources. Aspire starts its API and background processors alongside their shared infrastructure." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "An Aspire AppHost starts Postgres, Garnet, and an orders plugin's API, worker, and saga runner; the dashboard observes each resource, while the three processes share database and cache connections.", caption: "One plugin can become several observed resources. Aspire starts its API and background processors alongside their shared infrastructure." }) }}
 
 The diagram shows one plugin. At workspace scale, the generated AppHost also composes apps,
 services, plugin processors, databases, and cache resources, then injects service-discovery and
