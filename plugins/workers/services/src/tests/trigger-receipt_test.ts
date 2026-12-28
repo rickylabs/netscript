@@ -33,10 +33,10 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
-    const directory = await Deno.makeTempDir({ prefix: 'workers-trigger-' });
     const previousPath = Deno.env.get(KV_PATH_KEY);
-    Deno.env.set(KV_PATH_KEY, `${directory}/kv.sqlite`);
-    const native = await Deno.openKv(`${directory}/kv.sqlite`);
+    // The router and the worker share each queue object, so that memory is enough.
+    Deno.env.set(KV_PATH_KEY, ':memory:');
+    const native = await Deno.openKv(':memory:');
     const kv = new DenoKvAdapter(native);
     let confirmations = true;
     const runtime: WorkersServiceRuntime = {
@@ -86,6 +86,8 @@ Deno.test({
     const startWorker = () => {
       const worker = new Worker({
         workerId: 'trigger-test',
+        queue: getJobQueue(),
+        taskQueue: getTaskQueue(),
         registry: {
           get: async (id) => {
             const registered = await runtime.jobRegistry.get(id);
@@ -237,7 +239,6 @@ Deno.test({
       native.close();
       if (previousPath === undefined) Deno.env.delete(KV_PATH_KEY);
       else Deno.env.set(KV_PATH_KEY, previousPath);
-      await Deno.remove(directory, { recursive: true });
     }
   },
 });

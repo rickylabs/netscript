@@ -28,7 +28,7 @@ import { createServiceClient } from '../../../../packages/sdk/src/client/mod.ts'
 import { SagaEngine } from '../../../../packages/plugin-sagas-core/src/runtime/saga-engine.ts';
 import { createWorkersContract } from '../../../workers/contracts/v1/mod.ts';
 import { type RunningService, startWorkersService } from '../../../workers/services/mod.ts';
-import { getJobQueue } from '../../../workers/services/src/routers/router-context.ts';
+import { getJobQueue, getTaskQueue } from '../../../workers/services/src/routers/router-context.ts';
 import { Worker } from '../../../workers/worker/worker.ts';
 import {
   createDrizzlePostgresSagaTransitionStore,
@@ -109,8 +109,8 @@ Deno.test({
     await using testDb = await createTestDatabase({ adminUrl: adminUrl!, prefix: 'saga_worker' });
     await commitSagaCommand(testDb.url);
 
-    const directory = await Deno.makeTempDir({ prefix: 'saga-worker-' });
-    const restoreKv = setEnv({ services__kv__sqlite__0: `${directory}/kv.sqlite` });
+    // The service and the worker share each queue object, so that memory is enough.
+    const restoreKv = setEnv({ services__kv__sqlite__0: ':memory:' });
     let restoreDiscovery = () => {};
     let service: RunningService | undefined;
     let worker: Worker | undefined;
@@ -148,6 +148,8 @@ Deno.test({
       const payloads: unknown[] = [];
       worker = new Worker({
         workerId: 'saga-worker',
+        queue: getJobQueue(),
+        taskQueue: getTaskQueue(),
         registry: {
           get: async (id) => {
             const registered = await jobs.get(id);
@@ -240,10 +242,10 @@ Deno.test({
       await working;
       await service?.stop();
       await getJobQueue().stop();
+      await getTaskQueue().stop();
       await closeKv();
       restoreDiscovery();
       restoreKv();
-      await Deno.remove(directory, { recursive: true });
     }
   },
 });
