@@ -152,7 +152,7 @@ export interface DirectQueryFactoryOptions {
   /**
    * Stable, non-secret name of the principal that owns the answers, such as a user or account id.
    *
-   * It is part of every key and visible in the page and in developer tools: 1 to 64 printable ASCII
+   * It is part of every key and visible in the page and in developer tools: 1 to 256 printable ASCII
    * characters, never a token, a session id or personal data.
    */
   readonly scope: string;

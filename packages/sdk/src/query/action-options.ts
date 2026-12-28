@@ -19,6 +19,9 @@ import type {
   QueryOptionsWithInitialData,
 } from '../query-client/types.ts';
 
+/** Marks the key segment that holds the scope of a direct query. */
+const SCOPE_KEY_SEGMENT = '$netscript.scope';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -39,17 +42,30 @@ export function invokeClientProcedureWithOptions<
   action: TAction,
   input: ProcedureInput<TContract, TAction>,
   options: unknown,
+  signal?: AbortSignal,
 ): Promise<ProcedureOutput<TContract, TAction>> {
   const candidate = Reflect.get(client as object, action);
   if (typeof candidate !== 'function') {
     throw new Error(`Procedure "${String(action)}" was not found on the service client.`);
   }
-  const result = isRecord(options) && 'context' in options
-    ? Reflect.apply(candidate, client, [input, { context: options.context }])
-    : Reflect.apply(candidate, client, [input]);
+  const request = {
+    ...(isRecord(options) && 'context' in options && { context: options.context }),
+    // The client combines this signal with the one in the context.
+    ...(signal && { signal }),
+  };
+  const result = Reflect.apply(
+    candidate,
+    client,
+    Object.keys(request).length === 0 ? [input] : [input, request],
+  );
   return result as Promise<
     ProcedureOutput<TContract, TAction>
   >;
+}
+
+/** The part of TanStack Query's function context that a direct call uses. */
+export interface QueryFunctionSignal {
+  readonly signal?: AbortSignal;
 }
 
 /** What a factory supplies for the TanStack Query options of one action. */
@@ -62,8 +78,15 @@ export interface ActionOptionsSource<TInput, TOutput> {
   readonly staleTime: number;
   /** Partition suffix that the client's contributions declare for these options. */
   readonly querySuffix: (options: unknown) => readonly unknown[];
-  /** Load a query. */
-  readonly query: (input: TInput, options: ActionQueryOptions) => Promise<TOutput>;
+  /**
+   * Load a query. TanStack Query cancels a fetch when its last observer leaves only if the function
+   * reads `signal`, so the context is passed on unread.
+   */
+  readonly query: (
+    input: TInput,
+    options: ActionQueryOptions,
+    context?: QueryFunctionSignal,
+  ) => Promise<TOutput>;
   /** Run a mutation. */
   readonly mutate: (input: TInput, options: unknown) => Promise<TOutput>;
 }
@@ -85,20 +108,16 @@ export function createActionOptions<TInput, TOutput>(
   source: ActionOptionsSource<TInput, TOutput>,
 ): ActionOptions<TInput, TOutput> {
   const { resource, action, scope } = source;
-  // The scope sits beside the input. TanStack Query matches object members partially, so
-  // [resource, action] still finds every scope and { scope } finds one principal's entries.
-  const inputKey = (input: TInput): readonly unknown[] => [
-    resource,
-    action,
-    scope === undefined ? { input } : { input, scope },
-  ];
+  // TanStack Query matches keys segment by segment and objects by subset. Segments of its own keep
+  // a scope out of reach of { input } alone, while [resource, action] still finds every scope.
   const actionKey = (): readonly unknown[] =>
-    scope === undefined ? [resource, action] : [resource, action, { scope }];
+    scope === undefined ? [resource, action] : [resource, action, SCOPE_KEY_SEGMENT, scope];
+  const inputKey = (input: TInput): readonly unknown[] => [...actionKey(), { input }];
 
   return {
     queryOptions: (input, options = {}) => ({
       queryKey: [...inputKey(input), ...source.querySuffix(options)],
-      queryFn: () => source.query(input, options),
+      queryFn: (context?: QueryFunctionSignal) => source.query(input, options, context),
       staleTime: options.staleTime ?? source.staleTime,
     }),
     mutationOptions: (options = {}) => {

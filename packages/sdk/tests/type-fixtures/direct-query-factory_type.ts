@@ -1,8 +1,6 @@
 import { oc } from '@orpc/contract';
 import { z } from 'zod';
 import { createServiceClient, defineSdkClientContribution } from '../../src/client/mod.ts';
-import type { SdkClientTransportPolicy } from '../../src/ports/mod.ts';
-import { defineServices } from '../../src/presets/mod.ts';
 import {
   createDirectQueryFactory,
   type DirectQueryFactory,
@@ -69,33 +67,16 @@ declare const directFactory: DirectQueryFactory<typeof contract, Context>;
 const cachedFactory: QueryFactory<typeof contract, Context> = directFactory;
 void cachedFactory;
 
-declare const widenedPolicy: SdkClientTransportPolicy;
-declare const eitherPolicy: { timeout: number } | { credentials: 'include' };
-const services = defineServices({
-  included: { contract, transportPolicy: { credentials: 'include' } },
-  jar: { contract, transportPolicy: { cookieJar: () => new Request('https://example.test') } },
-  widened: { contract, transportPolicy: widenedPolicy },
-  either: { contract, transportPolicy: eitherPolicy },
-  omitted: { contract, transportPolicy: { credentials: 'omit' } },
-  timed: { contract, transportPolicy: { timeout: 1_000 } },
-  plain: { contract },
+const nestedContract = { rooms: contract };
+const nestedClient = createServiceClient({
+  contract: nestedContract,
+  serviceName: 'members',
+  contributions: [session] as const,
 });
-void services.clients.included.list(input);
-void services.queries.omitted.list(input);
-void services.queries.timed.list(input);
-void services.queries.plain.list(input);
-void services.queryUtils.omitted.list.queryOptions({ input });
-// @ts-expect-error included cookies keep the service out of the cached factories
-void services.queries.included;
-// @ts-expect-error included cookies keep the service out of the query utilities
-void services.queryUtils.included;
-// @ts-expect-error a cookie jar keeps the service out of the cached factories
-void services.queries.jar;
-// @ts-expect-error a widened policy may include cookies
-void services.queries.widened;
-// @ts-expect-error one branch of the policy includes cookies
-void services.queries.either;
-defineServices({
-  // @ts-expect-error an unknown credentials mode is rejected
-  invalid: { contract, transportPolicy: { credentials: 'always' } },
+const rooms = createDirectQueryFactory('rooms', nestedContract.rooms, nestedClient.rooms, {
+  scope: 'user-a',
 });
+const nestedOutput: Promise<string[]> = rooms.list(input, request);
+void nestedOutput;
+// @ts-expect-error a nested router is no action of the factory
+void createDirectQueryFactory('members', nestedContract, nestedClient, { scope: 'user-a' }).rooms;

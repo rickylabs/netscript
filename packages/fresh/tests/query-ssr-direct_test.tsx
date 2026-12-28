@@ -35,13 +35,14 @@ const users = [
 const input = { limit: 20 };
 
 /** A service that answers with the user of the session header, and its direct-only client. */
-function createMembers() {
+function createMembers(beforeAnswer?: (signal?: AbortSignal) => Promise<void>) {
   const calls: string[] = [];
   const api = implement(contract).$context<{ owner: string }>();
   const app = createService(
     api.router({
-      list: api.list.handler(({ context, input }) => {
+      list: api.list.handler(async ({ context, input, signal }) => {
         calls.push(context.owner);
+        await beforeAnswer?.(signal);
         return { owner: context.owner, limit: input.limit };
       }),
     }),
@@ -123,6 +124,25 @@ Deno.test('a direct query travels from the loader to its own scope in the browse
   } finally {
     resetCacheProvider();
   }
+});
+
+Deno.test('the deadline of a loader aborts its direct call', async () => {
+  const aborted = Promise.withResolvers<boolean>();
+  const members = createMembers(async (signal) => {
+    const guard = setTimeout(() => aborted.resolve(false), 5_000);
+    signal?.addEventListener('abort', () => aborted.resolve(true), { once: true });
+    await aborted.promise;
+    clearTimeout(guard);
+  });
+  const [user] = users;
+  const { list } = members.forUser(user.id);
+  await withSsrQueryClient({ deadlineMs: 100 }, async (queryClient) => {
+    await queryClient.prefetchQuery(
+      list.queryOptions(input, { context: { session: user.session } }),
+    );
+    assertEquals(queryClient.getQueryData(list.clientKey(input)), undefined);
+  });
+  assert(await aborted.promise);
 });
 
 Deno.test('direct queries of two users stay apart in one query client', async () => {

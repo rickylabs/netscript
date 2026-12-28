@@ -221,6 +221,7 @@ export function createServiceClient<
   >;
   registerServiceClientContributionRuntime(
     client,
+    contract,
     Object.freeze({
       directOnly: transportPolicy.directOnly ||
         hasDirectOnlySdkClientContribution(contributionTuple),
