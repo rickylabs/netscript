@@ -334,7 +334,7 @@ the file and the option.
 ### Adopt a Prisma database
 
 `netscript db adopt` is a temporary command for one move, from a NetScript project with Prisma to
-Drizzle. The beta versions of the CLI have it, the stable release does not.
+Drizzle. Only the beta versions of the CLI have it.
 [Run it from a published beta](/upgrade/#migration-commands) when your CLI is newer.
 
 The command plans the whole change first. `--dry-run` prints the plan. Without `--yes` the
@@ -550,9 +550,9 @@ See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 
 ## `ui:migrate`: migrate app-owned Fresh UI copies and Fresh runtime code
 
-These commands are temporary, for the upgrade of an app that already exists. The beta versions of the
-CLI have them, the stable release does not. [Run them from a published
-beta](/upgrade/#migration-commands) when your CLI is newer.
+These commands are temporary, for the upgrade of an app that already exists. Only the beta versions of
+the CLI have them. [Run them from a published beta](/upgrade/#migration-commands) when your CLI is
+newer.
 
 `netscript ui:migrate` shows the available migrations:
 

@@ -98,7 +98,8 @@ export function formatAdoptConfirmationSummary(
 /**
  * Create `netscript db adopt`.
  *
- * Temporary: https://github.com/rickylabs/netscript/issues/3394 removes the command before 0.1.0.
+ * Temporary: https://github.com/rickylabs/netscript/issues/3394 removes the command before the first
+ * release candidate of 0.1.0.
  */
 export function createDbAdoptCommand(
   deps: DbOperationCommandDependencies,

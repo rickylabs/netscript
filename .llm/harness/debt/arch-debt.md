@@ -2787,7 +2787,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   migrations of four plugins, so each new migration of a plugin changes it too. `db check --live`,
   `@netscript/database-drizzle/prisma-source` and `@netscript/mcp` depend on parts of it.
 - **Owner:** CLI and database maintainers.
-- **Target:** Before the stable release 0.1.0. This entry blocks that release.
+- **Target:** Before the first release candidate, `0.1.0-rc.1`. This entry blocks it.
 - **Linked plan:** issue #3394.
 - **Created:** 2026-12-28
 - **Status:** open, DEBT_ACCEPTED for the betas only.
@@ -2800,7 +2800,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   and `charts`. They are no commands that a project keeps using.
 - **Cost:** About 5,400 lines with their data and tests, and pins of old versions in the source.
 - **Owner:** CLI and Fresh UI maintainers.
-- **Target:** Before the stable release 0.1.0. This entry blocks that release.
+- **Target:** Before the first release candidate, `0.1.0-rc.1`. This entry blocks it.
 - **Linked plan:** issue #3395.
 - **Created:** 2026-12-28
 - **Status:** open, DEBT_ACCEPTED for the betas only.
