@@ -35,10 +35,10 @@ export class MigrationRaisedError extends Error {
 }
 
 /**
- * Context of an exception that a `DO` block raises itself. A trigger or a function that the block
- * starts has its own line, and PostgreSQL writes `()` after the name of a function.
+ * Context of an exception that a `DO` block raises itself: one line without brackets. PostgreSQL
+ * writes brackets after the name of each function, and one more line for the block that starts it.
  */
-const RAISED_BY_BLOCK = /^[^\n]*\binline_code_block\b(?!\()[^\n]*\bRAISE\b[^\n]*$/;
+const RAISED_BY_BLOCK = /^[^()\n]*\binline_code_block\b[^()\n]*\bRAISE\b[^()\n]*$/;
 
 /**
  * Read the text of a `RAISE EXCEPTION` in a `DO` block of a migration.

@@ -20,6 +20,13 @@ const SETUP = [
    BEGIN RAISE EXCEPTION USING MESSAGE = 'Row: ' || OLD.note, HINT = OLD.note; END $$`,
   `CREATE TRIGGER "guard" BEFORE UPDATE ON "public"."notes"
    FOR EACH ROW EXECUTE FUNCTION "public"."guard"()`,
+  // Names that look like the one of a `DO` block.
+  `CREATE TYPE "public"."inline_code_block" AS ("note" text)`,
+  `CREATE FUNCTION "public"."check_note"("row" "public"."inline_code_block") RETURNS void
+   LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Row: %', "row"."note"; END $$`,
+  `CREATE SCHEMA "inline_code_block"`,
+  `CREATE FUNCTION "inline_code_block"."check_notes"() RETURNS void LANGUAGE plpgsql AS $$
+   BEGIN RAISE EXCEPTION 'Row: %', (SELECT "note" FROM "public"."notes"); END $$`,
 ];
 
 Deno.test({
@@ -53,6 +60,9 @@ Deno.test({
           `-- Do not raise\n${update}`,
           `DO $$ BEGIN ${update}; IF false THEN RAISE EXCEPTION 'other'; END IF; END $$`,
           `DO $$ BEGIN EXECUTE $x$${update}$x$; END $$`,
+          `SELECT "inline_code_block"."check_notes"()`,
+          `SELECT "public"."check_note"(ROW("note")::"public"."inline_code_block")
+             FROM "public"."notes"`,
         ]
       ) {
         const error = await assertRejects(() => commit('0002_update', [statement]), Error);

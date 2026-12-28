@@ -96,6 +96,8 @@ Deno.test('only the exception that a migration raises itself keeps its text', ()
       undefined,
       'PL/pgSQL function guard_t() line 3 at RAISE',
       'PL/pgSQL function inline_code_block() line 3 at RAISE',
+      'PL/pgSQL function inline_code_block.guard_t() line 3 at RAISE',
+      'PL/pgSQL function guard_t(inline_code_block) line 3 at RAISE',
       'PL/pgSQL function guard_t() line 3 at RAISE\nSQL statement "UPDATE t SET v = 1"\n' +
       'PL/pgSQL function inline_code_block line 1 at SQL statement',
     ]

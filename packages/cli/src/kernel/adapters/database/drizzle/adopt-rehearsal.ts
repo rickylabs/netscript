@@ -19,9 +19,16 @@ export function useSchema({ spaceId }: PluginAdoptSpaceSpec, sql: string, schema
   return sql.replaceAll(new RegExp(`(?<![\\w$])${spaceId}(?![\\w$])`, 'g'), schema);
 }
 
-/** Read the names in the definition of an index or a constraint, and its other words. */
+/** Name in the text of PostgreSQL. A quoted one can contain every word of the statement. */
+const NAME = String.raw`(?:"(?:[^"]|"")+"|\w+)`;
+/** Text of an index before its method. */
+const INDEX_HEAD = new RegExp(
+  `^(CREATE (?:UNIQUE )?INDEX ${NAME}) ON (?:ONLY )?(?:${NAME}\\.)?${NAME} USING `,
+);
+
+/** Read the names in the definition of an index, a constraint or a column, and its other words. */
 function readNames(definition: string): ReadonlySet<string> {
-  const text = definition.replace(/^CREATE .*? USING /, '');
+  const text = definition.replace(INDEX_HEAD, '');
   return new Set(
     [...text.matchAll(/"((?:[^"]|"")+)"|[\w$]+/g)].map(([word, quoted]) =>
       quoted?.replaceAll('""', '"') ?? word
@@ -32,16 +39,18 @@ function readNames(definition: string): ReadonlySet<string> {
 /**
  * Choose the parts of a table that the plan changes, or at which a later migration can stop.
  *
- * @throws ShadowStatementError when the build of an index for a later migration did not finish.
+ * @throws ShadowStatementError when the copy cannot have such a part.
  */
 function selectParts(
   name: string,
   table: CatalogTable,
-  { before, after, legacyColumns, stays }: {
+  { before, after, spaceTables, legacyColumns, stays }: {
     /** Table after the first planned migration. */
     readonly before: CatalogTable | undefined;
     /** Table after the last migration. */
     readonly after: CatalogTable | undefined;
+    /** Tables that the copy has. */
+    readonly spaceTables: { has(name: string): boolean };
     readonly legacyColumns: Readonly<Record<string, string>> | undefined;
     /** Definitions that stay on the table or go with a column, as `table definition`. */
     readonly stays: ReadonlySet<string>;
@@ -58,7 +67,11 @@ function selectParts(
   const hasPart = (target: CatalogTable | undefined, part: string): boolean =>
     target !== undefined && (target.constraints.has(part) || target.indexes.has(part));
   /** Text of the part for the copy, or `undefined` when the plan has nothing to do with it. */
-  const readPart = (kind: string, part: string, definition: string): string | undefined => {
+  const readPart = (
+    kind: string,
+    part: string,
+    { definition, references }: { readonly definition: string; readonly references?: string },
+  ): string | undefined => {
     const names = readNames(definition);
     const isLater = (hasPart(after, part) && !hasPart(before, part)) ||
       laterColumns.some((column) => names.has(column));
@@ -71,23 +84,33 @@ function selectParts(
         `The build of the index "${part}" did not finish. Drop it, and run this command again.`,
       );
     }
+    if (references !== undefined && !spaceTables.has(references)) {
+      throw new ShadowStatementError(
+        `The foreign key "${part}" of the table "${name}" points to "${references}", which is ` +
+          'not a table of the plugin. A migration of the plugin needs a column of this key. ' +
+          'Drop the key, and run this command again.',
+      );
+    }
     names.forEach((column) => columns.add(column));
-    return source.replace(
-      /^(CREATE (?:UNIQUE )?INDEX .*?) ON .*? USING /,
-      `$1 ON ${quoteIdentifier(name)} USING `,
-    );
+    return source.replace(INDEX_HEAD, (_, head) => `${head} ON ${quoteIdentifier(name)} USING `);
   };
+  const constraints = new Map([...table.constraints].flatMap(([part, constraint]) => {
+    const definition = readPart('constraint', part, constraint);
+    return definition === undefined ? [] : [[part, { ...constraint, definition }] as const];
+  }));
+  const indexes = new Map([...table.indexes].flatMap(([part, text]) => {
+    const definition = readPart('index', part, { definition: text });
+    return definition === undefined ? [] : [[part, definition] as const];
+  }));
+  // The parts can name more columns, and a generated column needs the ones of its expression.
+  for (const column of [...columns]) {
+    const { generated } = table.columns.get(column) ?? {};
+    if (generated) readNames(generated).forEach((base) => columns.add(base));
+  }
   return {
     ...table,
-    constraints: new Map([...table.constraints].flatMap(([part, constraint]) => {
-      const definition = readPart('constraint', part, constraint.definition);
-      return definition === undefined ? [] : [[part, { ...constraint, definition }] as const];
-    })),
-    indexes: new Map([...table.indexes].flatMap(([part, text]) => {
-      const definition = readPart('index', part, text);
-      return definition === undefined ? [] : [[part, definition] as const];
-    })),
-    // The parts above can name more columns.
+    constraints,
+    indexes,
     columns: new Map([...table.columns].filter(([column]) => columns.has(column))),
   };
 }
@@ -131,6 +154,7 @@ export async function rehearse(
       selectParts(name, table, {
         before: wanted.tables.get(name),
         after: final.tables.get(name),
+        spaceTables: live.tables,
         legacyColumns: spec.legacyOnlyColumns[name],
         stays,
       }),

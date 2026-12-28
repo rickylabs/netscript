@@ -3,13 +3,17 @@
  * brings, and that a person added before.
  */
 
-import { assertEquals, assertStringIncludes } from '@std/assert';
+import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
 import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import {
   PLUGIN_ADOPT_CATALOG,
   type PluginAdoptSpaceSpec,
 } from '../../src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts';
+import {
+  inspectCatalog,
+  ShadowStatementError,
+} from '../../src/kernel/adapters/database/adoption/catalog/shadow-schema.ts';
 import type { AdoptPrismaDatabaseResult } from '../../src/kernel/application/database/adopt-prisma-database.ts';
 import {
   type AdoptTestDatabase,
@@ -87,14 +91,27 @@ const REFUSED: readonly (readonly [name: string, sql: readonly string[], reason:
     'a unique index on such a column',
     [
       change('ADD COLUMN "terminal_policy" text'),
-      `CREATE UNIQUE INDEX "one_policy" ON "netscript_command_outbox" ("terminal_policy")`,
+      `CREATE UNIQUE INDEX "one ON USING" ON "netscript_command_outbox" ("terminal_policy")`,
     ],
-    'expected no unique index, found "one_policy"',
+    'expected no unique index, found "one ON USING"',
+  ],
+  [
+    'a foreign key from such a column to a table of the application',
+    [
+      'CREATE TABLE "policies" ("name" text PRIMARY KEY)',
+      change('ADD COLUMN "terminal_policy" text CONSTRAINT "known" REFERENCES "policies"'),
+    ],
+    'The foreign key "known" of the table "netscript_command_outbox" points to "policies"',
   ],
   [
     'another index with the name of a later one',
     [`CREATE INDEX "command_outbox_delivery_due" ON "netscript_command_outbox" ("id")`],
     'index "command_outbox_delivery_due": expected',
+  ],
+  [
+    'an index on another table with the name of a later one',
+    [`CREATE INDEX "command_outbox_delivery_due" ON "saga_instances" ("id")`],
+    'The plugin needs the name of the index "command_outbox_delivery_due"',
   ],
   [
     'an index whose build did not finish',
@@ -109,6 +126,14 @@ const REFUSED: readonly (readonly [name: string, sql: readonly string[], reason:
     'a row that a later check does not allow',
     [change(FAILURES), insertMessage(', "failure_count"', ', -1')],
     'netscript_command_outbox_failure_count_check: 1',
+  ],
+  [
+    'a row that breaks a later check together with a column that is not there yet',
+    [
+      change('ADD COLUMN "terminal_policy" text'),
+      insertMessage(', "terminal_policy"', `, 'drop'`),
+    ],
+    'command_outbox_recovery_v1: 1',
   ],
   [
     'an empty cell under a rule that nobody checked',
@@ -137,14 +162,38 @@ Deno.test({
       await t.step('a check of a person in a space that is adopted already', () =>
         withAdoptDatabase(ADMIN_URL, async (database) => {
           assertEquals((await adoptTables(database, { catalog: FIRST_MIGRATION })).exitCode, 0);
-          const cap = 'ADD CONSTRAINT "fc_cap" CHECK ("failure_count" < 100)';
+          const cap = `ADD COLUMN "base" integer DEFAULT 1,
+            ADD COLUMN "cap" integer GENERATED ALWAYS AS ("base" * 2) STORED,
+            ADD CONSTRAINT "fc_cap" CHECK ("failure_count" < "cap")`;
           await database.run([change(`${FAILURES}, ${cap}`, 'ns_sagas')]);
           await assertRefused(database, 'expected no other constraint, found "fc_cap"');
-          await database.run([change('DROP CONSTRAINT "fc_cap"', 'ns_sagas')]);
+          await database.run([change('DROP COLUMN "cap", DROP COLUMN "base"', 'ns_sagas')]);
           assertEquals((await adoptTables(database, { catalog: SAGAS })).exitCode, 0);
           await assertEqualsNewInstallation(database, { spaces: ['ns_sagas'] });
         }, original));
     }),
+});
+
+Deno.test({
+  name: 'the dry run stops at every exception of a migration',
+  ignore: !ADMIN_URL,
+  fn: () =>
+    withAdoptDatabase(
+      ADMIN_URL,
+      (database) =>
+        inspectCatalog({ target: 'postgres', ownerUrl: database.url }, async (inspector) => {
+          const shadow = await inspector.shadow();
+          for (
+            const [text, message] of [
+              [`it''s\nnot $ns_adopt$`, `it's\nnot $ns_adopt$`],
+              ['', 'This statement stops itself: DO $x$'],
+            ]
+          ) {
+            const block = `DO $x$ BEGIN RAISE EXCEPTION '${text}'; END $x$`;
+            await assertRejects(() => shadow.run([block]), ShadowStatementError, message);
+          }
+        }),
+    ),
 });
 
 Deno.test({

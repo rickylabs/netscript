@@ -17,10 +17,14 @@ const NAME = /(?:(?:"([^"]+)"|([\w$]+))\s*\.\s*)?(?:"([^"]+)"|([\w$]+))/y;
 
 /** Code that a statement runs: the body of a `DO` block, or the statement itself. */
 function readCode(statement: string): { readonly code: string; readonly isBlock: boolean } {
-  const open = /^\s*DO\b[^$]*(\$\w*\$)/i.exec(maskSql(statement));
-  if (!open) return { code: statement, isBlock: false };
+  const masked = maskSql(statement);
+  if (!/^\s*DO\b/i.test(masked)) return { code: statement, isBlock: false };
+  const open = /^[^$]*(\$\w*\$)/.exec(masked);
   return {
-    code: statement.slice(open[0].length, statement.lastIndexOf(open[1]!)),
+    code: open
+      ? statement.slice(open[0].length, statement.lastIndexOf(open[1]!))
+      // The body stands in single quotes. Without them, a text in the body counts as code.
+      : statement.replaceAll("'", ' '),
     isBlock: true,
   };
 }

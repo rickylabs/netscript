@@ -274,7 +274,49 @@ function describeDifferences(
   return differences;
 }
 
-/** Add the rules of the later migrations for the columns that the tables have already. */
+/** Report an index whose name the plugin needs for another table, because a schema has it once. */
+function checkIndexNames(
+  tables: SchemaCatalog['tables'],
+  final: SchemaCatalog,
+  block: (message: string, table?: string) => void,
+): void {
+  const namesOf = ({ constraints, indexes }: CatalogTable): readonly string[] => [
+    ...indexes.keys(),
+    ...[...constraints].filter(([, { kind }]) => 'pux'.includes(kind)).map(([name]) => name),
+  ];
+  const owners = new Map(
+    [...final.tables].flatMap(([table, parts]) => namesOf(parts).map((name) => [name, table])),
+  );
+  for (const [table, parts] of tables) {
+    for (const name of namesOf(parts)) {
+      const owner = owners.get(name) ?? table;
+      if (owner === table) continue;
+      block(
+        `The plugin needs the name of the index "${name}" for the table "${owner}". ` +
+          'Rename the index, and run this command again.',
+        table,
+      );
+    }
+  }
+}
+
+/** List the columns that only a later migration adds, with the value that each row gets. */
+function findNewColumns(
+  table: string,
+  live: SchemaCatalog,
+  wanted: SchemaCatalog,
+  final: SchemaCatalog,
+): readonly { readonly column: string; readonly value?: string }[] {
+  return [...final.tables.get(table)?.columns ?? []].filter(([column]) =>
+    !wanted.tables.get(table)?.columns.has(column) && !live.tables.get(table)?.columns.has(column)
+  ).map(([column, { type, generated, default: value }]) =>
+    generated !== undefined || value === OWN_SEQUENCE
+      ? { column }
+      : { column, value: `CAST(${value ?? 'NULL'} AS ${type})` }
+  );
+}
+
+/** Add the rules of the later migrations for the columns whose values are known. */
 function mergeRules(
   live: SchemaCatalog,
   wanted: SchemaCatalog,
@@ -283,11 +325,10 @@ function mergeRules(
   const tables = new Map<string, CatalogTable>();
   for (const [name, table] of wanted.tables) {
     const later = final.tables.get(name);
-    const added = [...later?.columns.keys() ?? []].filter((column) =>
-      !table.columns.has(column) && !live.tables.get(name)?.columns.has(column)
-    );
+    const unknown = findNewColumns(name, live, wanted, final)
+      .filter(({ value }) => value === undefined);
     const usable = (definition: string): boolean =>
-      !added.some((column) => new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(definition));
+      !unknown.some(({ column }) => new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(definition));
     tables.set(name, {
       ...table,
       columns: new Map([...table.columns].map(([column, definition]) => [column, {
@@ -381,6 +422,7 @@ export async function planSpace(
   }
   const live: SchemaCatalog = { ...inSpace, tables };
   const pending = migrations.slice(applied);
+  checkIndexNames(new Map([...inSpace.tables, ...tables]), final, block);
   if (!starts) checkParts(live, wanted, block);
   if (!checkColumns(spec, live, wanted, final, starts, findings)) return idle(begun);
 
@@ -422,7 +464,15 @@ export async function planSpace(
   const rules = later.flat().some((statement) => canChangeRows(statement, final.tables))
     ? wanted
     : mergeRules(live, wanted, final);
-  const probes = buildRowProbes(live, rules, (table) => first.rowsOf(table, schemaOf(table)));
+  const probes = buildRowProbes(live, rules, (table) => {
+    const rows = first.rowsOf(table, schemaOf(table));
+    const values = findNewColumns(table, live, wanted, final).flatMap(({ column, value }) =>
+      value === undefined ? [] : [`${value} AS ${quoteIdentifier(column)}`]
+    );
+    return rows === undefined || values.length === 0
+      ? rows
+      : `(SELECT *, ${values.join(', ')} FROM ${rows} AS "present")`;
+  });
   for (const { table, constraint, sql } of probes) {
     const [row] = await inspector.query(sql);
     const offendingRows = Number(row?.cnt ?? 0);
