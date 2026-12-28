@@ -1,29 +1,51 @@
 import { DbError } from '@netscript/database/contracts';
 import type { PostgresClientPort } from '../ports/pool.ts';
 
-const FIRST_PAUSE_MS = 50;
+const SHORTEST_PAUSE_MS = 50;
 const LONGEST_PAUSE_MS = 500;
 
-function pause(ms: number, signal?: AbortSignal): Promise<void> {
+/** By chance, so that no runner asks more often than another, however long it has waited. */
+const nextPause = () => SHORTEST_PAUSE_MS + Math.random() * (LONGEST_PAUSE_MS - SHORTEST_PAUSE_MS);
+
+async function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const timer = setTimeout(resolve, ms);
   signal?.addEventListener('abort', reject, { once: true });
-  return promise.finally(() => {
+  try {
+    await promise;
+  } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', reject);
-  });
+  }
 }
 
-/** How long this session lets one statement wait for a lock. */
-async function waitLimit(client: PostgresClientPort, signal?: AbortSignal): Promise<number> {
-  const { rows } = await client.query<{ readonly ms: number | null }>(
-    `SELECT pg_catalog.min(setting::pg_catalog.float8) AS ms
+/** The setting that ends a statement of this session when it waits for a lock, if there is one. */
+interface WaitLimit {
+  readonly name?: 'lock_timeout' | 'statement_timeout';
+  readonly ms: number;
+}
+
+async function waitLimit(client: PostgresClientPort, signal?: AbortSignal): Promise<WaitLimit> {
+  const { rows } = await client.query<WaitLimit>(
+    `SELECT name, setting::pg_catalog.float8 AS ms
        FROM pg_catalog.pg_settings
-      WHERE name IN ('lock_timeout', 'statement_timeout') AND setting <> '0'`,
+      WHERE name IN ('lock_timeout', 'statement_timeout') AND setting <> '0'
+      ORDER BY ms, name LIMIT 1`,
     [],
     { signal },
   );
-  return rows[0]?.ms ?? Infinity;
+  return rows[0] ?? { ms: Infinity };
+}
+
+function lockTimeout(target: string, { name, ms }: WaitLimit): DbError {
+  const nextAction = `Apply again when that runner is done, or raise \`${name}\` in the ` +
+    `connection string of the migrations.`;
+  return Object.assign(new DbError('db.connection.timeout', { target }), {
+    message: `Another runner holds the migration lock of the target ${target}. This one stopped ` +
+      `after ${ms} ms, the \`${name}\` of its connection. ${nextAction}`,
+    nextAction,
+  });
 }
 
 /**
@@ -40,9 +62,9 @@ export async function acquireMigrationLock(
   signal?: AbortSignal,
 ): Promise<void> {
   const start = performance.now();
-  let limit: number | undefined;
+  let limit: WaitLimit | undefined;
   try {
-    for (let ms = FIRST_PAUSE_MS;; ms = Math.min(ms * 2, LONGEST_PAUSE_MS)) {
+    while (true) {
       const { rows } = await client.query<{ readonly locked: boolean }>(
         'SELECT pg_catalog.pg_try_advisory_lock($1::int4, $2::int4) AS locked',
         keys,
@@ -50,9 +72,9 @@ export async function acquireMigrationLock(
       );
       if (rows[0]?.locked) return;
       limit ??= await waitLimit(client, signal);
-      const left = limit - (performance.now() - start);
-      if (left <= 0) throw new DbError('db.connection.timeout', { target });
-      await pause(Math.min(ms, left), signal);
+      const left = limit.ms - (performance.now() - start);
+      if (left <= 0) throw lockTimeout(target, limit);
+      await pause(Math.min(nextPause(), left), signal);
     }
   } catch (error) {
     if (signal?.aborted) throw new DOMException('Migration cancelled.', 'AbortError');
