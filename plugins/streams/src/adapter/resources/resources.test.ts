@@ -116,6 +116,7 @@ Deno.test('consumer scaffolder emits StreamDB, query island, and Fresh seed load
     'routes/api/streams/invoices/seed.ts',
   ]);
   assertStringIncludes(artifactText(artifacts[0]), 'createNetScriptStreamEventSourceV1');
+  assertStringIncludes(artifactText(artifacts[0]), 'createStreamReadFetch(options.fetch)');
   assertStringIncludes(artifactText(artifacts[1]), "event.event !== 'data'");
   assertStringIncludes(artifactText(artifacts[1]), "change.headers.operation === 'delete'");
   assertStringIncludes(

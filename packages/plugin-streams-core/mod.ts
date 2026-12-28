@@ -16,7 +16,12 @@
 export { defineStreamSchema } from './src/public/mod.ts';
 export { createDurableStream, DurableStreamProducer } from './src/public/mod.ts';
 export { createServiceStreamProducer } from './src/public/mod.ts';
-export { buildStreamUrl, getStreamsAuth, getStreamsUrl } from './src/public/mod.ts';
+export {
+  buildStreamUrl,
+  createStreamReadFetch,
+  getStreamsAuth,
+  getStreamsUrl,
+} from './src/public/mod.ts';
 export { inspectStreamTopic } from './src/public/mod.ts';
 export type {
   DurableStreamProducerOptions,

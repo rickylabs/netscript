@@ -306,6 +306,28 @@ external serializers must forward the record unchanged to the native client.
 Header forwarding neither issues credentials nor authenticates a reader; callers
 still own reader credential and browser bootstrap policy.
 
+### Caller-provided fetch
+
+Fresh `createNetScriptStreamDB` and the plugin factories `createWorkersStreamDB`,
+`createSagasStreamDB`, `createTriggersStreamDB` and `createAuthStreamDB` accept a `fetch` function.
+It sends every read of the stream, for example with cookies:
+
+```ts
+import { createSagasStreamDB } from "@netscript/plugin-sagas/streams";
+const sagas = createSagasStreamDB({
+  fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
+});
+```
+
+Stream reads do not follow redirects, with and without this option, so headers and cookies do not
+reach another address. `createNetScriptStreamDB` reports a redirect as `failed`. The plugin factories
+treat it like an unavailable server and try again until they are closed.
+
+A factory of your own gets the same behavior from `createStreamReadFetch(fetch?)` in
+`@netscript/plugin-streams-core/config`. Pass its result as `streamOptions.fetch`.
+[Follow the status and restart after an outage](/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
+describes `onStatusChange` and `restart` of the Fresh handle.
+
 ### Resolved stream URLs
 
 `buildStreamUrl` prepends `STREAMS_URL_PREFIX = '/v1/stream/netscript'` to the `streamPath`:

@@ -85,6 +85,18 @@ void wrappedPerson;
 const reconnect: NetScriptStreamDBReconnectOptions = { maxRetries: 2 };
 const status: NetScriptStreamDBStatus | undefined = wrapped.status;
 const preload: (() => Promise<void>) | undefined = wrapped.preload;
+const withFetch = createNetScriptStreamDB({
+  baseUrl: 'https://streams.example.test',
+  streamPath: '/people-fetch',
+  schema: state,
+  fetch: (input, init) => fetch(input, { ...init, credentials: 'include' }),
+});
+const unsubscribe: (() => void) | undefined = withFetch.onStatusChange?.(
+  (next: NetScriptStreamDBStatus) => void next,
+);
+const restarted: boolean | undefined = withFetch.restart?.();
+void unsubscribe;
+void restarted;
 void reconnect;
 void status;
 void preload;

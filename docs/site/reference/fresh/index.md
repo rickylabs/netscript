@@ -504,10 +504,12 @@ Client SDK for end-to-end durable streams backed by a TanStack DB StreamDB.
 | `NetScriptLiveQueryFactory`                 | type alias | Function that builds a live query from the upstream query builder.                                                   |
 | `NetScriptLiveQueryResult`                  | interface  | Result returned by NetScript live-query wrappers.                                                                    |
 | `NetScriptStateSchema`                      | type alias | NetScript-owned state schema accepted by the stream DB factory.                                                      |
-| `NetScriptStreamDB`                         | interface  | NetScript-owned stream database handle returned by the factory.                                                      |
+| `NetScriptStreamDB`                         | interface  | Stream database handle: `collections`, `preload`, `status`, `onStatusChange`, `restart`, `stop` and `dispose`.       |
 | `NetScriptStreamDBFactory`                  | type alias | Factory port used to create a durable stream DB handle.                                                              |
 | `NetScriptStreamDBFactoryInput`             | interface  | Input passed to the underlying stream DB factory port.                                                               |
 | `NetScriptStreamDBOptions`                  | interface  | Options for `createNetScriptStreamDB`.                                                                               |
+| `NetScriptStreamDBReconnectOptions`         | interface  | Finite retry policy: `maxRetries`, `initialDelayMs` and `maxDelayMs`.                                                |
+| `NetScriptStreamDBStatus`                   | type alias | Status of the default consumer, also passed to `onStatusChange` listeners.                                           |
 | `NetScriptStreamStateDefinition`            | type alias | NetScript-owned durable stream state definition.                                                                     |
 
 ## `@netscript/fresh/ai`

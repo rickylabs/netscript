@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `createWorkersStreamDB` accepts `fetch` for every read of the stream. Reads do not follow redirects.
 - **Breaking:** Removed the deprecated singular `WORKER_CONCURRENCY` environment variable fallback
   (scheduled for removal after `0.0.8`). Rename any `WORKER_CONCURRENCY` env var and any
   `"ConcurrencyEnvVar": "WORKER_CONCURRENCY"` entry in `appsettings.json` to `WORKERS_CONCURRENCY`.

@@ -72,15 +72,17 @@ options return the same producer rather than opening a second writer.
 
 ### Endpoint resolution and diagnostics
 
-In browser code, import `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` from
-`@netscript/plugin-streams-core/config`. This keeps the producer and its server credential code
-out of the browser bundle. `getStreamsAuth()` returns an empty object in browsers.
+In browser code, import `getStreamsUrl`, `getStreamsAuth`, `buildStreamUrl` and
+`createStreamReadFetch` from `@netscript/plugin-streams-core/config`. This keeps the producer and
+its server credential code out of the browser bundle. `getStreamsAuth()` returns an empty object in
+browsers.
 
 | Symbol                        | Kind      | Description                                                    |
 | ----------------------------- | --------- | -------------------------------------------------------------- |
 | `getStreamsUrl`               | function  | Resolve the base URL of the durable streams server.            |
 | `getStreamsAuth`              | function  | Resolve authentication headers for the durable streams server. |
 | `buildStreamUrl`              | function  | Build the full stream URL for a NetScript stream path.         |
+| `createStreamReadFetch`       | function  | Wrap the fetch function of a stream reader; no redirects.      |
 | `inspectStreamTopic`          | function  | Inspect a stream schema and optional producer metadata.        |
 | `StreamTopicInspectionInput`  | interface | Input accepted by `inspectStreamTopic`.                        |
 | `StreamTopicInspectionReport` | interface | Diagnostic report returned by `inspectStreamTopic`.            |

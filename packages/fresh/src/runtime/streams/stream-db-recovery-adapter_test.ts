@@ -59,7 +59,8 @@ Deno.test('StreamDB recovery exhausts one capped exponential outage budget', asy
       return Promise.resolve();
     },
   );
-  await assertRejects(() => deadline(recovery.stream.stream()), TypeError);
+  const pending = recovery.orFailure(recovery.stream.stream());
+  await assertRejects(() => deadline(pending), TypeError);
   assertEquals(requests, 5);
   assertEquals(delays, [2, 4, 5, 5]);
   assertEquals(recovery.status, 'failed');
@@ -103,7 +104,8 @@ Deno.test('StreamDB recovery rejects permanent auth and protocol failures withou
         return Promise.resolve();
       },
     );
-    await assertRejects(() => deadline(recovery.stream.stream()), FetchError);
+    const pending = recovery.orFailure(recovery.stream.stream());
+    await assertRejects(() => deadline(pending), FetchError);
     assertEquals([requests, waits], [1, 0]);
     assertEquals(recovery.status, 'failed');
     recovery.stop();
@@ -212,7 +214,7 @@ Deno.test('StreamDB recovery keeps listener and controller counts flat across ba
         status: batches % 3 === 0 ? 204 : 200,
         headers: {
           'content-type': 'application/json',
-          'stream-next-offset': String(batches),
+          'stream-next-offset': String(batches).padStart(4, '0'),
           'stream-up-to-date': 'true',
           ...(batches === 256 ? { 'stream-closed': 'true' } : {}),
         },
@@ -230,7 +232,7 @@ Deno.test('StreamDB recovery keeps listener and controller counts flat across ba
     response.subscribeJson(() => {});
     await deadline(response.closed);
     assertEquals(batches, 256);
-    assertEquals(response.offset, '256');
+    assertEquals(response.offset, '0256');
     assertEquals(
       [...signals].reduce((n, signal) => n + getEventListeners(signal, 'abort').length, 0),
       0,
@@ -258,7 +260,7 @@ Deno.test('StreamDB recovery consumes 200000 ordered catch-up events and resumes
             'stream-up-to-date': 'true',
           },
         })
-        : closedBatch('end'),
+        : closedBatch('large-end'),
     );
   }));
   let consumed = 0;
@@ -270,7 +272,7 @@ Deno.test('StreamDB recovery consumes 200000 ordered catch-up events and resumes
     await deadline(response.closed);
     assertEquals(consumed, count);
     assertEquals(offsets, ['-1', 'large-checkpoint']);
-    assertEquals(response.offset, 'end');
+    assertEquals(response.offset, 'large-end');
     assertEquals(recovery.status, 'stopped');
   } finally {
     recovery.stop();

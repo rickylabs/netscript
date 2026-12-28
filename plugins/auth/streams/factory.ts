@@ -10,6 +10,7 @@
 import { createStreamDB } from '@durable-streams/state/db';
 import {
   buildStreamUrl,
+  createStreamReadFetch,
   getStreamsAuth,
   type StreamCollection,
 } from '@netscript/plugin-streams-core';
@@ -51,12 +52,19 @@ export interface AuthStreamDB {
  * void useAuthRows;
  * ```
  */
-export function createAuthStreamDB(options: { baseUrl?: string } = {}): AuthStreamDB {
+export function createAuthStreamDB(
+  options: {
+    baseUrl?: string;
+    /** Sends every read of the stream. Defaults to `globalThis.fetch`. */
+    fetch?: typeof globalThis.fetch;
+  } = {},
+): AuthStreamDB {
   const streamDb = createStreamDB({
     streamOptions: {
       url: buildStreamUrl('/auth/sessions', options.baseUrl),
       contentType: 'application/json',
       headers: getStreamsAuth(),
+      fetch: createStreamReadFetch(options.fetch),
     },
     state: authStreamSchema,
   });

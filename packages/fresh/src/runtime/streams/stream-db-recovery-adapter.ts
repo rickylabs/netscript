@@ -11,16 +11,58 @@ import type {
   NetScriptStreamDBReconnectOptions,
   NetScriptStreamDBStatus,
 } from './create-stream-db.ts';
+import { createStreamDBStatusTracker, type StreamDBStatusListener } from './stream-db-status.ts';
 
 /** Clock port for recovery backoff; abort must interrupt the wait. */
 export type StreamDBRecoveryWait = (delayMs: number, signal: AbortSignal) => Promise<void>;
 
-interface RecoveryState {
-  status: NetScriptStreamDBStatus;
-  retries: number;
-  offset: string;
-  upToDate: boolean;
-  cursor?: string;
+/** Supervised read side of one StreamDB. */
+export interface StreamDBRecovery {
+  /** Native handle whose `stream()` recovers and resumes. */
+  readonly stream: DurableStream;
+  /** Status after the latest change. */
+  readonly status: NetScriptStreamDBStatus;
+  /** Follow later status changes; the returned function ends the subscription. */
+  onStatusChange(listener: StreamDBStatusListener): () => void;
+  /** Read again from the last consumed batch; false when this consumer cannot continue. */
+  restart(): boolean;
+  /** Settle with `pending`, or reject with the failure that keeps it from settling. */
+  orFailure<T>(pending: Promise<T>): Promise<T>;
+  /** Cancel reads, backoff and pauses for good. */
+  stop(): void;
+}
+
+/** Last batch that the subscriber consumed. */
+interface Position {
+  readonly offset: string;
+  readonly consumed: boolean;
+  /** False makes the next read return at once instead of waiting for new events. */
+  readonly upToDate: boolean;
+  readonly cursor?: string;
+}
+
+/** One finite read and the controller that cancels it. */
+interface Attempt<TJson> {
+  readonly session: StreamResponse<TJson>;
+  readonly controller: AbortController;
+  readonly longPoll: boolean;
+}
+
+const START: Position = { offset: '-1', consumed: false, upToDate: false };
+
+/** Abort reason that tells a restart apart from a stop. */
+const RESTART = Symbol('StreamDB restart');
+
+/** The stream no longer holds the consumed position, so a new read would skip events. */
+class StreamPositionLostError extends Error {
+  override readonly name = 'StreamPositionLostError';
+
+  constructor(requested: string, received: string) {
+    super(
+      `The stream answered offset ${requested} with the earlier offset ${received}, so it was ` +
+        'replaced. Create a new StreamDB to load it from the start.',
+    );
+  }
 }
 
 /** Default clock adapter removes its abort listener on either completion path. */
@@ -51,12 +93,31 @@ function isRecoverableReadError(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
-/** Retain the native handle while supervising only StreamDB's JSON subscription. */
+/** Close the transport of one read; an earlier abort reason stays readable. */
+function release({ session, controller }: Attempt<unknown>): void {
+  controller.abort();
+  session.cancel();
+}
+
+/** Resolve when the signal aborts; the signal itself carries the reason. */
+function aborted(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) =>
+    signal.addEventListener('abort', () => resolve(), { once: true })
+  );
+}
+
+/**
+ * Retain the native handle while supervising only StreamDB's JSON subscription.
+ *
+ * StreamDB starts its consumer once and cannot start another. A read whose budget is used up
+ * therefore pauses in `failed` and keeps the consumer, and `restart()` continues it.
+ */
 export function createStreamDBRecoveryAdapter(
   native: DurableStream,
   options: NetScriptStreamDBReconnectOptions = {},
   wait: StreamDBRecoveryWait = waitForRecovery,
-): { readonly stream: DurableStream; readonly status: NetScriptStreamDBStatus; stop(): void } {
+): StreamDBRecovery {
   const maxRetries = options.maxRetries ?? 5;
   const initialDelayMs = options.initialDelayMs ?? 100;
   const maxDelayMs = options.maxDelayMs ?? 5_000;
@@ -67,7 +128,49 @@ export function createStreamDBRecoveryAdapter(
   ) throw new TypeError('StreamDB recovery requires finite retries and positive capped delays.');
 
   const lifetime = new AbortController();
-  let state: RecoveryState = { status: 'idle', retries: 0, offset: '-1', upToDate: false };
+  const status = createStreamDBStatusTracker();
+  const waiting = new Set<(error: unknown) => void>();
+  let position = START;
+  let retries = 0;
+  /** The read, backoff or pause in progress; there is never more than one. */
+  let step: AbortController | undefined;
+  let failure: { readonly error: unknown; readonly final: boolean } | undefined;
+
+  function stop(): void {
+    lifetime.abort();
+    status.close();
+  }
+
+  function restart(): boolean {
+    if (lifetime.signal.aborted || failure?.final) return false;
+    if (status.current === 'idle' || status.current === 'stopped') return false;
+    retries = 0;
+    // The open request already is the new connection.
+    if (status.current === 'connecting') return true;
+    failure = undefined;
+    position = { ...position, upToDate: false };
+    step?.abort(RESTART);
+    status.set('connecting');
+    return true;
+  }
+
+  async function orFailure<T>(pending: Promise<T>): Promise<T> {
+    const present = failure;
+    let reject!: (error: unknown) => void;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const failed = new Promise<never>((_, rejectFailed) => {
+      reject = rejectFailed;
+      // Collections that loaded before the failure settle `pending` in microtasks.
+      if (present) timer = setTimeout(() => rejectFailed(present.error), 0);
+    });
+    waiting.add(reject);
+    try {
+      return await Promise.race([pending, failed]);
+    } finally {
+      waiting.delete(reject);
+      clearTimeout(timer);
+    }
+  }
 
   async function read<TJson>(
     readOptions: Omit<StreamOptions, 'url'> = {},
@@ -76,65 +179,85 @@ export function createStreamDBRecoveryAdapter(
       ? AbortSignal.any([lifetime.signal, readOptions.signal])
       : lifetime.signal;
     signal.throwIfAborted();
-    state = {
-      status: 'connecting',
-      retries: 0,
-      offset: readOptions.offset ?? '-1',
-      upToDate: false,
-    };
+    signal.addEventListener('abort', () => step?.abort(signal.reason), { once: true });
+    position = { ...START, offset: readOptions.offset ?? START.offset };
+    retries = 0;
+    failure = undefined;
+    status.set('connecting');
 
-    async function retry(error: unknown): Promise<void> {
-      if (signal.aborted) {
-        state.status = 'stopped';
-        signal.throwIfAborted();
-      }
-      if (!isRecoverableReadError(error) || state.retries >= maxRetries) {
-        state.status = 'failed';
-        throw error;
-      }
-      state.status = 'retrying';
-      const delayMs = Math.min(maxDelayMs, initialDelayMs * 2 ** state.retries++);
-      try {
-        await wait(delayMs, signal);
-      } catch (error) {
-        state.status = signal.aborted ? 'stopped' : 'failed';
-        throw error;
-      }
+    function begin(): AbortController {
+      signal.throwIfAborted();
+      step = new AbortController();
+      return step;
     }
 
-    async function connect(): Promise<{ session: StreamResponse<TJson>; release(): void }> {
-      while (true) {
+    /** End the consumer: neither a retry nor a restart can continue it correctly. */
+    function endWith(error: unknown): never {
+      failure = { error, final: true };
+      status.set('failed');
+      throw error;
+    }
+
+    /** Keep the consumer in `failed` until `restart()` or `stop()`. */
+    async function pause(error: unknown): Promise<void> {
+      const { signal: resumed } = begin();
+      const observers = [...waiting];
+      failure = { error, final: false };
+      status.set('failed');
+      if (observers.length === 0) console.error('StreamDB stopped reading its stream', error);
+      for (const reject of observers) reject(error);
+      await aborted(resumed);
+      signal.throwIfAborted();
+    }
+
+    /** Return when the next read may start. */
+    async function recover(error: unknown, controller: AbortController): Promise<void> {
+      const restarted = controller.signal.reason === RESTART;
+      controller.abort();
+      signal.throwIfAborted();
+      if (restarted) return;
+      if (error instanceof FetchError && error.status === 410 && position.consumed) endWith(error);
+      if (!isRecoverableReadError(error) || retries >= maxRetries) return await pause(error);
+
+      const backoff = begin();
+      const delayMs = Math.min(maxDelayMs, initialDelayMs * 2 ** retries++);
+      // A long poll of a quiet stream answers late. Read without waiting first, so
+      // that `live` follows the outage and not the next event.
+      position = { ...position, upToDate: false };
+      status.set('retrying');
+      try {
+        await wait(delayMs, backoff.signal);
+      } catch (error) {
         signal.throwIfAborted();
-        const attempt = new AbortController();
-        const abort = () => attempt.abort(signal.reason);
-        signal.addEventListener('abort', abort, { once: true });
-        const release = () => {
-          signal.removeEventListener('abort', abort);
-          attempt.abort();
-        };
+        if (backoff.signal.reason !== RESTART) endWith(error);
+      }
+      signal.throwIfAborted();
+    }
+
+    async function connect(): Promise<Attempt<TJson>> {
+      while (true) {
+        const controller = begin();
+        const { offset, cursor, upToDate: longPoll } = position;
         try {
           const session = await native.stream<TJson>({
             ...readOptions,
-            signal: attempt.signal,
-            offset: state.offset,
+            signal: controller.signal,
+            offset,
             live: false,
             params: {
               ...readOptions.params,
-              ...(state.upToDate ? { live: 'long-poll' } : {}),
-              ...(state.cursor ? { cursor: state.cursor } : {}),
+              ...(longPoll ? { live: 'long-poll' } : {}),
+              ...(cursor ? { cursor } : {}),
             },
           });
           // Native closed may settle before consumption. Observe its rejection
           // without using it to decide whether a batch was parsed or committed.
           void session.closed.catch(() => {});
-          if (signal.aborted) {
-            session.cancel();
-            signal.throwIfAborted();
-          }
-          return { session, release };
+          if (controller.signal.aborted) session.cancel();
+          controller.signal.throwIfAborted();
+          return { session, controller, longPoll };
         } catch (error) {
-          release();
-          await retry(error);
+          await recover(error, controller);
         }
       }
     }
@@ -146,76 +269,81 @@ export function createStreamDBRecoveryAdapter(
       resolveClosed = resolve;
       rejectClosed = reject;
     });
+    void closed.catch(() => {});
     let subscribed = false;
 
     function subscribeJson<T = TJson>(subscriber: (batch: JsonBatch<T>) => void | Promise<void>) {
       if (subscribed) throw new TypeError('StreamDB read already has a subscriber.');
       subscribed = true;
-      let current = first;
-      let session = current.session;
-      async function consume(): Promise<void> {
-        while (!signal.aborted) {
-          let subscriberFailed = false;
-          try {
-            // Native json() spreads the parsed array into push, exceeding V8's
-            // argument limit on large catch-up batches. text() keeps the same
-            // finite response boundary without accumulating via spread.
-            const parsed = JSON.parse((await session.text()).trim() || '[]');
-            const items: T[] = Array.isArray(parsed) ? parsed : [parsed];
-            const batch: JsonBatch<T> = {
-              items,
-              offset: session.offset,
-              cursor: session.cursor,
-              upToDate: session.upToDate,
-              streamClosed: session.streamClosed,
-            };
-            try {
-              await subscriber(batch);
-            } catch (error) {
-              subscriberFailed = true;
-              throw error;
-            }
-            signal.throwIfAborted();
-            state.offset = batch.offset;
-            state.cursor = batch.cursor;
-            state.upToDate = batch.upToDate;
-            state.retries = 0;
-            state.status = 'live';
-            if (batch.streamClosed) break;
-          } catch (error) {
-            if (signal.aborted) {
-              state.status = lifetime.signal.aborted ? 'stopped' : 'failed';
-              if (state.status === 'failed') throw error;
-              return;
-            }
-            if (subscriberFailed) {
-              state.status = 'failed';
-              throw error;
-            }
-            await retry(error);
-          } finally {
-            session.cancel();
-            current.release();
-          }
-          current = await connect();
-          session = current.session;
+
+      /** Hand one batch over and commit its offset; true when the stream is closed. */
+      async function consumeBatch({ session, controller, longPoll }: Attempt<TJson>) {
+        // Native json() spreads the parsed array into push, exceeding V8's
+        // argument limit on large catch-up batches. text() keeps the same
+        // finite response boundary without accumulating via spread.
+        const text = await session.text();
+        // A canceled body may end early. Only a complete one may move the offset.
+        controller.signal.throwIfAborted();
+        const parsed = JSON.parse(text.trim() || '[]');
+        const items: T[] = Array.isArray(parsed) ? parsed : [parsed];
+        const batch: JsonBatch<T> = {
+          items,
+          offset: session.offset,
+          cursor: session.cursor,
+          upToDate: session.upToDate,
+          streamClosed: session.streamClosed,
+        };
+        // Offsets of one stream sort lexicographically. An earlier one belongs to a
+        // stream that was deleted and created again.
+        if (position.consumed && batch.offset < position.offset) {
+          endWith(new StreamPositionLostError(position.offset, batch.offset));
         }
-        state.status = 'stopped';
+        try {
+          await subscriber(batch);
+          signal.throwIfAborted();
+        } catch (error) {
+          lifetime.signal.throwIfAborted();
+          // The collections refused the batch and may hold a part of it.
+          endWith(error);
+        }
+        position = {
+          offset: batch.offset,
+          cursor: batch.cursor,
+          consumed: true,
+          upToDate: batch.upToDate,
+        };
+        // An empty catch-up read does not show that long polls work again.
+        if (longPoll || items.length > 0) retries = 0;
+        status.set('live');
+        return batch.streamClosed;
+      }
+
+      async function consume(): Promise<void> {
+        let current = first;
+        while (true) {
+          let streamClosed = false;
+          try {
+            streamClosed = await consumeBatch(current);
+            release(current);
+          } catch (error) {
+            release(current);
+            if (failure?.final) throw error;
+            await recover(error, current.controller);
+          }
+          if (streamClosed) break;
+          current = await connect();
+        }
+        status.set('stopped');
       }
       void consume().then(resolveClosed, rejectClosed);
-      return () => {
-        lifetime.abort();
-        state.status = 'stopped';
-        session.cancel();
-        current.release();
-      };
+      return stop;
     }
 
     return new Proxy(first.session, {
       get(target, key) {
         if (key === 'closed') return closed;
         if (key === 'subscribeJson') return subscribeJson;
-        if (key === 'offset') return state.offset;
+        if (key === 'offset') return position.offset;
         const value = Reflect.get(target, key, target);
         return typeof value === 'function' ? value.bind(target) : value;
       },
@@ -232,11 +360,11 @@ export function createStreamDBRecoveryAdapter(
   return {
     stream,
     get status() {
-      return state.status;
+      return status.current;
     },
-    stop() {
-      state.status = 'stopped';
-      lifetime.abort();
-    },
+    onStatusChange: status.subscribe,
+    restart,
+    orFailure,
+    stop,
   };
 }

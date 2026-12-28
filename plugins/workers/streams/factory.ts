@@ -13,6 +13,7 @@ import type { HeadersRecord, MaybePromise } from '@durable-streams/client';
 export type { HeadersRecord, MaybePromise };
 import {
   buildStreamUrl,
+  createStreamReadFetch,
   getStreamsAuth,
   type StreamCollection,
 } from '@netscript/plugin-streams-core';
@@ -61,6 +62,8 @@ export function createWorkersStreamDB(
     baseUrl?: string;
     /** Explicit reader headers replace ambient auth; native callbacks resolve per request. */
     headers?: HeadersRecord;
+    /** Sends every read of the stream. Defaults to `globalThis.fetch`. */
+    fetch?: typeof globalThis.fetch;
   } = {},
 ): WorkersStreamDB {
   return createStreamDB({
@@ -68,6 +71,7 @@ export function createWorkersStreamDB(
       url: buildStreamUrl('/workers/executions', options.baseUrl),
       contentType: 'application/json',
       headers: options.headers === undefined ? getStreamsAuth() : options.headers,
+      fetch: createStreamReadFetch(options.fetch),
     },
     state: workersStreamSchema,
   });

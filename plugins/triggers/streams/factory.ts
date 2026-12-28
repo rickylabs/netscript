@@ -11,6 +11,7 @@ import { createStreamDB } from '@durable-streams/state/db';
 import { createStateSchema } from '@durable-streams/state';
 import {
   buildStreamUrl,
+  createStreamReadFetch,
   getStreamsAuth,
   type StreamCollection,
 } from '@netscript/plugin-streams-core';
@@ -36,6 +37,8 @@ export type TriggersStreamDB = Readonly<{
 /** Options for creating a triggers StreamDB client. */
 export type TriggersStreamDBOptions = Readonly<{
   baseUrl?: string;
+  /** Sends every read of the stream. Defaults to `globalThis.fetch`. */
+  fetch?: typeof globalThis.fetch;
 }>;
 
 /**
@@ -75,6 +78,7 @@ export function createTriggersStreamDB(
       url: buildStreamUrl('/triggers/events', options.baseUrl),
       contentType: 'application/json',
       headers: getStreamsAuth(),
+      fetch: createStreamReadFetch(options.fetch),
     },
     state,
   });

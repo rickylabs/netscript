@@ -351,3 +351,11 @@ reconnect policy resumes the last consumed batch and retains the same reactive c
 Authentication, malformed data, subscriber errors and invalid retained offsets fail without silently
 replaying the log. Stop or dispose cancels reads and backoff and is idempotent. Alternate factory
 adapters may omit these optional lifecycle hooks.
+
+The `fetch` option sends every read, for example with `credentials: 'include'`, and keeps this
+recovery. Reads do not follow redirects. `db.onStatusChange?.(listener)` reports each status change
+and returns a function that ends the subscription. `db.restart?.()` resets the retry budget and
+continues from the last consumed batch, for example when a page is visible or online again. It
+returns `false` when the handle has no read to continue.
+[Follow the status and restart after an outage](https://rickylabs.github.io/netscript/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
+lists the result for each status.

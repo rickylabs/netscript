@@ -11,6 +11,7 @@ import { createStreamDB } from '@durable-streams/state/db';
 import { createStateSchema } from '@durable-streams/state';
 import {
   buildStreamUrl,
+  createStreamReadFetch,
   getStreamsAuth,
   type StreamCollection,
 } from '@netscript/plugin-streams-core';
@@ -67,12 +68,19 @@ const state = createStateSchema({
  * void useSagasRows;
  * ```
  */
-export function createSagasStreamDB(options: { baseUrl?: string } = {}): SagasStreamDB {
+export function createSagasStreamDB(
+  options: {
+    baseUrl?: string;
+    /** Sends every read of the stream. Defaults to `globalThis.fetch`. */
+    fetch?: typeof globalThis.fetch;
+  } = {},
+): SagasStreamDB {
   return createStreamDB({
     streamOptions: {
       url: buildStreamUrl('/sagas/instances', options.baseUrl),
       contentType: 'application/json',
       headers: getStreamsAuth(),
+      fetch: createStreamReadFetch(options.fetch),
     },
     state,
   });
