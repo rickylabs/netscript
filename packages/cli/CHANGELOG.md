@@ -13,10 +13,12 @@
 - `db adopt` stops before the first change when a column would lose values, a row does not fit a rule
   of the plugin, a view or a foreign key uses a column that gets another type, a default needs a
   sequence or a function that the Prisma schema does not have, or the journal has another version of
-  a migration. The plan names the event triggers that run for its statements.
+  a migration. The plan names the event triggers that run for its statements, and the tables that
+  stay locked while PostgreSQL writes them again, builds an index or checks their rows.
 - `db adopt` lists the converted `.prisma` files with their hashes in `prisma-cleanup.json` until all
   of them are removed. The next run after an interruption removes the rest. A file that changed since
-  its conversion stays, and the command exits with code `4`.
+  its conversion stays, and the command exits with code `4`. A listed file that is a link now or is
+  outside the project stops the command.
 - `db check --live` names each difference. In a space with `adoptPublic`, it ignores
   `_prisma_migrations` and the tables in `unmanagedTables`.
 - The database commands read the ID, `dependsOn` and `unmanagedTables` from the call of
