@@ -114,6 +114,14 @@ const REFUSED: readonly (readonly [name: string, sql: readonly string[], reason:
     'The plugin needs the name of the index "command_outbox_delivery_due"',
   ],
   [
+    'a view with the name of a later index',
+    [
+      'CREATE SCHEMA "ns_sagas"',
+      'CREATE VIEW "ns_sagas"."command_outbox_delivery_due" AS SELECT 1 AS "id"',
+    ],
+    'The plugin needs the name of the view "command_outbox_delivery_due"',
+  ],
+  [
     'an index whose build did not finish',
     [
       `CREATE INDEX "command_outbox_delivery_due" ON "netscript_command_outbox" ("id")`,
@@ -226,6 +234,18 @@ Deno.test({
             await assertEqualsNewInstallation(database, { spaces: ['ns_sagas'] });
           }, original));
       }
+      await t.step(
+        'a foreign key to a column that only has the name of a later one',
+        () =>
+          withAdoptDatabase(ADMIN_URL, async (database) => {
+            await database.run([
+              'CREATE TABLE "policies" ("failure_count" text PRIMARY KEY)',
+              change('ADD CONSTRAINT "known" FOREIGN KEY ("id") REFERENCES "policies"'),
+            ]);
+            const adopted = await adoptTables(database, { catalog: SAGAS });
+            assertEquals([readProblems(adopted), adopted.exitCode], ['', 0]);
+          }, original),
+      );
     });
   },
 });

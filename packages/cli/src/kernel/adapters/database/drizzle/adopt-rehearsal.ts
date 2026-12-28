@@ -72,7 +72,8 @@ function selectParts(
     part: string,
     { definition, references }: { readonly definition: string; readonly references?: string },
   ): string | undefined => {
-    const names = readNames(definition);
+    // A foreign key only has its own columns before the other table.
+    const names = readNames(definition.replace(/^(FOREIGN KEY .*?\)) REFERENCES .*$/, '$1'));
     const isLater = (hasPart(after, part) && !hasPart(before, part)) ||
       laterColumns.some((column) => names.has(column));
     if (!isLater) {

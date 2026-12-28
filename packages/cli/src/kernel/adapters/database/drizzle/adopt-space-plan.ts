@@ -274,9 +274,9 @@ function describeDifferences(
   return differences;
 }
 
-/** Report an index whose name the plugin needs for another table, because a schema has it once. */
+/** Report what has the name of an index of the plugin, because a schema has each name once. */
 function checkIndexNames(
-  tables: SchemaCatalog['tables'],
+  { tables, objects }: Pick<SchemaCatalog, 'tables' | 'objects'>,
   final: SchemaCatalog,
   block: (message: string, table?: string) => void,
 ): void {
@@ -287,16 +287,22 @@ function checkIndexNames(
   const owners = new Map(
     [...final.tables].flatMap(([table, parts]) => namesOf(parts).map((name) => [name, table])),
   );
+  const check = (kind: string, name: string, table?: string): void => {
+    const owner = owners.get(name) ?? table;
+    if (owner === table) return;
+    block(
+      `The plugin needs the name of the ${kind} "${name}" for an index of the table "${owner}". ` +
+        `Rename the ${kind}, and run this command again.`,
+      table,
+    );
+  };
   for (const [table, parts] of tables) {
-    for (const name of namesOf(parts)) {
-      const owner = owners.get(name) ?? table;
-      if (owner === table) continue;
-      block(
-        `The plugin needs the name of the index "${name}" for the table "${owner}". ` +
-          'Rename the index, and run this command again.',
-        table,
-      );
-    }
+    check('table', table);
+    for (const name of namesOf(parts)) check('index', name, table);
+  }
+  for (const object of objects) {
+    const [, kind, name] = /^(.*view|sequence|foreign table) "(.*)"$/.exec(object) ?? [];
+    if (kind !== undefined && name !== undefined) check(kind, name);
   }
 }
 
@@ -422,7 +428,7 @@ export async function planSpace(
   }
   const live: SchemaCatalog = { ...inSpace, tables };
   const pending = migrations.slice(applied);
-  checkIndexNames(new Map([...inSpace.tables, ...tables]), final, block);
+  checkIndexNames({ ...inSpace, tables: new Map([...inSpace.tables, ...tables]) }, final, block);
   if (!starts) checkParts(live, wanted, block);
   if (!checkColumns(spec, live, wanted, final, starts, findings)) return idle(begun);
 
