@@ -237,6 +237,39 @@ records and open executions are preserved. This endpoint also removes legacy exe
 written without TTL; normal new-record expiry is performed by the KV backend and needs no app
 session. Job/task definitions remain configuration rather than expiring execution history.
 
+## Watch executions
+
+`KvExecutionState.watchExecutions()` reports each stored execution that is created, changed or
+removed, whichever process writes it. The promise resolves once the watch is active, so records that
+you read after it leave no gap to the changes:
+
+```ts
+import { getKv } from '@netscript/kv';
+import { KvExecutionState } from '@netscript/plugin-workers-core/state';
+
+const state = new KvExecutionState({ kv: await getKv() });
+const changes = await state.watchExecutions();
+
+for (const execution of await state.listAll({ limit: 20 })) {
+  console.log(execution.jobId, execution.status);
+}
+for await (const change of changes) {
+  if (change.type === 'updated') console.log(change.execution.jobId, change.execution.status);
+  else console.log('removed', change.executionId);
+}
+```
+
+| Type | Fields |
+| --- | --- |
+| `ExecutionChange` | `type: 'updated'` with `executionId` and the `execution` as it is stored at the delivery, or `type: 'deleted'` with `executionId`. |
+| `WatchExecutionsOptions` | `signal` ends the watch. `pollInterval` sets the time between two scans of a store that polls (default 500 ms). |
+
+A change never holds an older state than the change before. States that follow each other quickly can
+arrive as one change. Redis and Garnet push each write, and Deno KV is scanned at the poll interval.
+
+A custom `RegistryKvStore` needs `watchPrefix`. If its stream has no `ready` promise, a write during
+the start of the watch can be missed.
+
 ## Discovery metadata
 
 The `@netscript/plugin-workers-core/discovery` entrypoint (`./src/builders/discovery.ts`) exports

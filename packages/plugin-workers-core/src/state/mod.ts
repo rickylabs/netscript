@@ -15,3 +15,4 @@ export type {
   ExecutionTriggerType,
   ListExecutionOptions,
 } from './execution-state.ts';
+export type { ExecutionChange, WatchExecutionsOptions } from './execution-watch.ts';

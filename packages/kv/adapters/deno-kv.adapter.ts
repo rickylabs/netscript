@@ -21,6 +21,7 @@ import type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../types/common.ts';
 
@@ -351,15 +352,24 @@ export class DenoKvAdapter implements WatchableKv {
    * @param options - Prefix watch options
    * @returns Async iterable of individual events
    */
-  async *watchPrefix<T = unknown>(
+  watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
+  ): WatchPrefixStream<T> {
+    return createWatchHandle((ready) => this.watchPrefixEvents<T>(prefix, options, ready));
+  }
+
+  /** Read the prefix changes and call `ready` once the watch misses no later write. */
+  private async *watchPrefixEvents<T>(
+    prefix: KvKey,
+    options: WatchPrefixOptions | undefined,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     const kv = await this.ensureOpen();
     const pollInterval = options?.pollInterval ?? 1000;
 
     if (options?.skipInitial) {
-      yield* this.watchPrefixLightweight<T>(kv, prefix, pollInterval, options);
+      yield* this.watchPrefixLightweight<T>(kv, prefix, pollInterval, options, ready);
       return;
     }
 
@@ -376,6 +386,7 @@ export class DenoKvAdapter implements WatchableKv {
         versionstamp: entry.versionstamp,
       });
     }
+    ready();
 
     for (const { key, value, versionstamp } of knownKeys.values()) {
       yield {
@@ -401,7 +412,9 @@ export class DenoKvAdapter implements WatchableKv {
             type: 'events' as const,
             events: eventArrays.flat(),
           })),
-          delay(Math.min(pollInterval, 500)).then(() => ({ type: 'timeout' as const })),
+          pause(Math.min(pollInterval, 500), options?.signal).then(() => ({
+            type: 'timeout' as const,
+          })),
         ]);
 
         if (result.type === 'events') {
@@ -410,7 +423,7 @@ export class DenoKvAdapter implements WatchableKv {
           }
         }
       } else {
-        await delay(pollInterval);
+        await pause(pollInterval, options?.signal);
       }
 
       if (Date.now() - lastPollTime < pollInterval) {
@@ -514,24 +527,27 @@ export class DenoKvAdapter implements WatchableKv {
    * @param prefix - Prefix being observed
    * @param pollInterval - Poll cadence in milliseconds
    * @param options - Prefix watch options
+   * @param ready - Called once the baseline is recorded
    * @returns Async iterable of discovered changes
    */
   private async *watchPrefixLightweight<T>(
     kv: Deno.Kv,
     prefix: KvKey,
     pollInterval: number,
-    options?: WatchPrefixOptions,
+    options: WatchPrefixOptions,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     const knownVersions = new Map<string, string | null>();
 
     for await (const entry of kv.list<T>({ prefix })) {
       knownVersions.set(keyToString(entry.key as KvKey), entry.versionstamp);
     }
+    ready();
 
-    while (!options?.signal?.aborted) {
-      await delay(pollInterval);
+    while (!options.signal?.aborted) {
+      await pause(pollInterval, options.signal);
 
-      if (options?.signal?.aborted) {
+      if (options.signal?.aborted) {
         break;
       }
 
@@ -642,5 +658,14 @@ export class DenoKvAdapter implements WatchableKv {
       controller.abort();
       reader.releaseLock();
     }
+  }
+}
+
+/** Wait `ms`, or until the watch is aborted. */
+async function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  try {
+    await delay(ms, { signal });
+  } catch (error) {
+    if (!signal?.aborted) throw error;
   }
 }

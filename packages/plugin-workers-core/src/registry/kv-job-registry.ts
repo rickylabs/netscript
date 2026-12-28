@@ -1,4 +1,5 @@
 import { jobRetryRegistration } from '../domain/job-retry-policy.ts';
+import { executionKey } from '../state/execution-keys.ts';
 import { executionRetentionRemaining } from '../state/execution-retention.ts';
 import { DEFAULT_TOPIC, JobDefinitionSchema } from '../domain/mod.ts';
 import type {
@@ -12,7 +13,6 @@ import type { RegistryKvStore, RegistryOptions } from './registry-options.ts';
 import { Registry } from './registry.ts';
 
 const JOB_PREFIX = ['workers', 'jobs'] as const;
-const EXECUTION_PREFIX = ['workers', 'executions'] as const;
 
 /** Filters accepted when listing worker jobs. */
 export type JobFilterOptions = Readonly<{
@@ -188,14 +188,14 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
   /** Save a job execution record. */
   async saveExecution(record: ExecutionRecord): Promise<void> {
     const expireIn = await executionRetentionRemaining(record, this.#kv, new Date());
-    const key = [...EXECUTION_PREFIX, record.id];
+    const key = executionKey(record.id);
     if (expireIn !== undefined && expireIn <= 0) await this.#kv.delete(key);
     else await this.#kv.set(key, record, expireIn === undefined ? undefined : { expireIn });
   }
 
   /** Find a job execution record by id. */
   async findExecution(executionId: string): Promise<ExecutionRecord | undefined> {
-    const entry = await this.#kv.get<ExecutionRecord>([...EXECUTION_PREFIX, executionId]);
+    const entry = await this.#kv.get<ExecutionRecord>(executionKey(executionId));
     return entry?.value ?? undefined;
   }
 

@@ -2,12 +2,15 @@ import {
   type AtomicCheck,
   type AtomicMutation,
   type AtomicResult,
+  createLazyKv,
   getKv,
   type KvEntry,
   type KvKey,
   type KvListOptions,
   type KvSetOptions,
   type WatchableKv,
+  type WatchPrefixOptions,
+  type WatchPrefixStream,
 } from '@netscript/kv';
 import {
   KvJobRegistry,
@@ -63,6 +66,13 @@ class LazyWorkersKvStore implements RegistryKvStore, WorkerIdempotencyKvStore {
       ...selector,
       prefix: toKvKey(selector.prefix),
     });
+  }
+
+  watchPrefix<TValue = unknown>(
+    prefix: readonly unknown[],
+    options?: WatchPrefixOptions,
+  ): WatchPrefixStream<TValue> {
+    return createLazyKv().watchPrefix<TValue>(toKvKey(prefix), options);
   }
 }
 
