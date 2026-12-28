@@ -55,6 +55,32 @@ test('the theme choice shows the Tactile face even beside a custom button form',
   await expectCode(page, 'ns2_tactile');
 });
 
+test('the preset samples show focus on the chosen button and center their controls', async ({ page }) => {
+  await openBuilder(page, '?preset=ns2_tactile.buttons-lip');
+  const theme = choices(page).locator('.tb-grid input[value=""] + .tb-cell');
+  await openRow(page, 'focus');
+  const sample = theme.locator('.tb-focus .ns-btn');
+  await expect(sample).toHaveCSS('outline-style', 'solid');
+  await expect(sample).toHaveCSS('outline-width', '2px');
+  const shadow = await primary(page).evaluate((button) => getComputedStyle(button).boxShadow);
+  expect(shadow).not.toBe('none');
+  await expect(sample).toHaveCSS('box-shadow', shadow);
+  for (const [setting, selector] of [['tabs', '.ns-toggle-group'], ['paging', '.ns-pagination']]) {
+    await page.keyboard.press('Escape');
+    await openRow(page, setting);
+    const control = theme.locator(selector);
+    await expect(control).toBeVisible();
+    await expect.poll(() =>
+      control.evaluate((node) => {
+        const part = node.getBoundingClientRect();
+        const cell = node.parentElement!.getBoundingClientRect();
+        return Math.abs(part.left + part.right - cell.left - cell.right);
+      })
+    ).toBeLessThan(2);
+  }
+  await expectCode(page, 'ns2_tactile.buttons-lip');
+});
+
 const orders = async (page: Page) => {
   await openBuilder(page, '?preset=ns2_tactile');
   await openScreen(page, 'Orders');
