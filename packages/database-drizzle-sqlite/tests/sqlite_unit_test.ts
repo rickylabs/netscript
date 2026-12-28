@@ -73,6 +73,36 @@ Deno.test('mapSqliteError classifies constraints, data errors, busy/lock, storag
     ],
     [new Error('FOREIGN KEY constraint failed'), 'db.constraint.foreign_key', 400, false],
     [new Error('CHECK constraint failed: positive_amount'), 'db.constraint.check', 400, false],
+    [
+      Object.assign(new Error('CHECK constraint failed: "UNIQUE constraint failed"'), {
+        errcode: 19,
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('CHECK constraint failed: "FOREIGN KEY constraint failed"'), {
+        errcode: 19,
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('CHECK constraint failed: "UNIQUE constraint failed"'), {
+        code: 'SQLITE_CONSTRAINT',
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
+    [
+      new Error('CHECK constraint failed: "UNIQUE constraint failed"'),
+      'db.constraint.check',
+      400,
+      false,
+    ],
     [Object.assign(new Error(sentinel), { errcode: 19 }), 'db.constraint.check', 400, false],
     // Bad input data -> 400 non-retryable
     [

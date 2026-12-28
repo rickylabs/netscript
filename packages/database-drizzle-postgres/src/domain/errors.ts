@@ -44,14 +44,6 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function findRoutine(chain: readonly unknown[]): string | undefined {
-  for (const entry of chain) {
-    const routine = readProp(entry, 'routine');
-    if (typeof routine === 'string' && routine.length > 0) return routine;
-  }
-  return undefined;
-}
-
 function isStructuredTimeout(entry: unknown): boolean {
   const name = readProp(entry, 'name');
   if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') return true;
@@ -97,22 +89,19 @@ function matchesConnectionLostText(entry: unknown): boolean {
       .test(message);
 }
 
-function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
-  for (const entry of chain) {
-    const routine = readProp(entry, 'routine');
-    if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
-      return true;
-    }
-    const message = readProp(entry, 'message');
-    if (typeof message === 'string' && /row-level security policy/i.test(message)) {
-      return true;
-    }
+function hasRlsPolicyEvidence(entry: unknown): boolean {
+  const routine = readProp(entry, 'routine');
+  if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
+    return true;
   }
-  return false;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && /row-level security policy/i.test(message);
 }
 
 interface ExtractedDiagnostics {
   readonly sqlState?: string;
+  readonly sqlStateRoutine?: string;
+  readonly sqlStateEntry?: unknown;
   readonly constraint?: string;
   readonly hasAnyCode: boolean;
   readonly sawStructuredConnectionLost: boolean;
@@ -121,6 +110,8 @@ interface ExtractedDiagnostics {
 
 function extractDiagnostics(chain: readonly unknown[]): ExtractedDiagnostics {
   let sqlState: string | undefined;
+  let sqlStateRoutine: string | undefined;
+  let sqlStateEntry: unknown;
   let constraint: string | undefined;
   let hasAnyCode = false;
   let sawStructuredConnectionLost = false;
@@ -137,6 +128,9 @@ function extractDiagnostics(chain: readonly unknown[]): ExtractedDiagnostics {
         classifySqlstate(code) !== undefined
       ) {
         sqlState = code;
+        sqlStateEntry = entry;
+        const routine = readProp(entry, 'routine');
+        sqlStateRoutine = typeof routine === 'string' && routine.length > 0 ? routine : undefined;
       }
     }
     if (constraint === undefined && !isDrizzleQueryWrapper(entry)) {
@@ -151,6 +145,8 @@ function extractDiagnostics(chain: readonly unknown[]): ExtractedDiagnostics {
 
   return {
     sqlState,
+    sqlStateRoutine,
+    sqlStateEntry,
     constraint,
     hasAnyCode,
     sawStructuredConnectionLost,
@@ -215,12 +211,12 @@ function classifyFromChain(
   context: ErrorContext,
   details: ReturnType<typeof buildDetails>,
 ): DbError | undefined {
-  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine), never by message text.
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine from the same entry), never by message text.
   if (diag.sqlState !== undefined) {
-    if (diag.sqlState === '42501' && context.rlsContext && hasRlsPolicyEvidence(chain)) {
+    if (diag.sqlState === '42501' && context.rlsContext && hasRlsPolicyEvidence(diag.sqlStateEntry)) {
       return new DbError('db.rls.denied', details);
     }
-    const mapped = classifySqlstate(diag.sqlState, { routine: findRoutine(chain) })!;
+    const mapped = classifySqlstate(diag.sqlState, { routine: diag.sqlStateRoutine })!;
     if (
       context.commitPhase &&
       (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')

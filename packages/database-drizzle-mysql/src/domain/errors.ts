@@ -50,16 +50,6 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function isReadOnlyOption1290(entry: unknown): boolean {
-  const rawOption = readProp(entry, 'option');
-  if (typeof rawOption === 'string' && rawOption.length > 0) {
-    const normalized = rawOption.replace(/^-+/, '').replaceAll('-', '_').toLowerCase();
-    return normalized === 'read_only' || normalized === 'super_read_only';
-  }
-  // mysql2 exposes no structured option field for 1290; treat it as unavailable so failovers retry.
-  return true;
-}
-
 /** Mark a raw error thrown directly by a `mysql2` driver or pool call. */
 export function markMysqlDriverError(error: unknown): void {
   if (typeof error === 'object' && error !== null) {
@@ -83,7 +73,6 @@ export function resolveMysqlCallbackError(
   }
   return error;
 }
-
 /**
  * Map a `mysql2` or Drizzle failure into a sanitized `DbError`.
  * Raw SQL, parameter values, credentials and server addresses are never copied.
@@ -224,13 +213,6 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     }
 
     // 8. Connection loss, failover read-only (1290/1836), offline mode (3032), inactivity (4031), stale prepare (1615).
-    if (
-      (code === 'ER_OPTION_PREVENTS_STATEMENT' || errno === 1290) &&
-      isReadOnlyOption1290(entry)
-    ) {
-      sawConnectionLost = true;
-      continue;
-    }
     if (
       CONNECTION_CODES.has(code) ||
       (errno !== undefined && CONNECTION_ERRNOS.has(errno)) ||

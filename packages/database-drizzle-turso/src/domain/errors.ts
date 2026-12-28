@@ -1,28 +1,32 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  ANCHORED_CHECK_TEXT,
+  ANCHORED_FK_TEXT,
+  ANCHORED_INPUT_TEXT,
+  ANCHORED_LOCKED_TEXT,
+  ANCHORED_UNIQUE_TEXT,
   CHECK_ERRCODES,
-  CHECK_MESSAGE_RE,
-  CORRUPT_MESSAGE_RE,
   CORRUPT_PRIMARY_CODES,
   DENIED_CODES,
-  DENIED_HTTP_MESSAGE_RE,
   DENIED_PRIMARY_CODES,
-  DENIED_SQLITE_MESSAGE_RE,
   DENO_CONNECTION_ERROR_NAMES,
-  FOREIGN_KEY_MESSAGE_RE,
-  INVALID_INPUT_MESSAGE_RE,
   INVALID_INPUT_PRIMARY_CODES,
+  LOCAL_ENGINE_PREFIX,
+  LOCAL_STEP_PREFIX,
   matchesSqliteFamily,
+  REMOTE_CHECK_TEXT,
+  REMOTE_CORRUPT_TEXT,
+  REMOTE_DENIED_TEXT,
+  REMOTE_FK_TEXT,
+  REMOTE_INPUT_TEXT,
+  REMOTE_TIMEOUT_TEXT,
+  REMOTE_UNAVAILABLE_TEXT,
+  REMOTE_UNIQUE_TEXT,
   TIMEOUT_CODES,
-  TIMEOUT_HTTP_MESSAGE_RE,
   TIMEOUT_PRIMARY_CODES,
-  TIMEOUT_SQLITE_MESSAGE_RE,
   UNAVAILABLE_CODES,
-  UNAVAILABLE_HTTP_MESSAGE_RE,
   UNAVAILABLE_PRIMARY_CODES,
-  UNAVAILABLE_SQLITE_MESSAGE_RE,
   UNIQUE_ERRCODES,
-  UNIQUE_MESSAGE_RE,
 } from './error-codes.ts';
 
 const driverErrors = new WeakSet<object>();
@@ -90,6 +94,7 @@ export function mapTursoError(
     readonly space?: string;
     readonly entity?: string;
     readonly commitPhase?: boolean;
+    readonly mode?: 'Local' | 'Sync' | 'External';
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   return knownTursoError(error, context) ??
@@ -173,10 +178,10 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     }
     if (errcode === 19 || code === 'SQLITE_CONSTRAINT') {
       const msg = String(readProp(entry, 'message') ?? '');
-      if (/UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg)) {
+      if (/^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.unique', names);
       }
-      if (/FOREIGN KEY constraint failed/i.test(msg)) {
+      if (/^FOREIGN KEY constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.foreign_key', names);
       }
       return new DbError('db.constraint.check', names);
@@ -246,40 +251,36 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     for (const entry of chain) {
       if (isDrizzleQueryWrapper(entry)) continue;
       const message = String(readProp(entry, 'message') ?? '');
-      // Turso Local prefixes VM step errors (including RAISE(ABORT, ...) triggers) with `step failed:`.
-      // Never apply generic network/HTTP timeout or auth text heuristics to a local VM step message.
-      const isLocalStepFailure = message.startsWith('step failed:');
+      const localEngineError = context.mode === 'Local' || LOCAL_ENGINE_PREFIX.test(message);
+      const body = localEngineError ? message.replace(LOCAL_STEP_PREFIX, '') : message;
 
-      if (UNIQUE_MESSAGE_RE.test(message)) return new DbError('db.constraint.unique', names);
-      if (FOREIGN_KEY_MESSAGE_RE.test(message)) {
-        return new DbError('db.constraint.foreign_key', names);
-      }
-      if (INVALID_INPUT_MESSAGE_RE.test(message)) {
-        return new DbError('db.query.invalid_input', names);
-      }
-      if (CHECK_MESSAGE_RE.test(message)) return new DbError('db.constraint.check', names);
-      if (
-        DENIED_SQLITE_MESSAGE_RE.test(message) ||
-        (!isLocalStepFailure && DENIED_HTTP_MESSAGE_RE.test(message))
-      ) {
-        sawDenied = true;
-        continue;
-      }
-      if (CORRUPT_MESSAGE_RE.test(message)) {
-        sawCorrupt = true;
-        continue;
-      }
-      if (
-        TIMEOUT_SQLITE_MESSAGE_RE.test(message) ||
-        (!isLocalStepFailure && TIMEOUT_HTTP_MESSAGE_RE.test(message))
-      ) {
+      if (ANCHORED_UNIQUE_TEXT.test(body)) return new DbError('db.constraint.unique', names);
+      if (ANCHORED_FK_TEXT.test(body)) return new DbError('db.constraint.foreign_key', names);
+      if (ANCHORED_INPUT_TEXT.test(body)) return new DbError('db.query.invalid_input', names);
+      if (ANCHORED_CHECK_TEXT.test(body)) return new DbError('db.constraint.check', names);
+      if (ANCHORED_LOCKED_TEXT.test(body)) {
         sawTimeout = true;
         continue;
       }
-      if (
-        UNAVAILABLE_SQLITE_MESSAGE_RE.test(message) ||
-        (!isLocalStepFailure && UNAVAILABLE_HTTP_MESSAGE_RE.test(message))
-      ) {
+      if (localEngineError) continue;
+
+      if (REMOTE_UNIQUE_TEXT.test(message)) return new DbError('db.constraint.unique', names);
+      if (REMOTE_FK_TEXT.test(message)) return new DbError('db.constraint.foreign_key', names);
+      if (REMOTE_INPUT_TEXT.test(message)) return new DbError('db.query.invalid_input', names);
+      if (REMOTE_CHECK_TEXT.test(message)) return new DbError('db.constraint.check', names);
+      if (REMOTE_DENIED_TEXT.test(message)) {
+        sawDenied = true;
+        continue;
+      }
+      if (REMOTE_CORRUPT_TEXT.test(message)) {
+        sawCorrupt = true;
+        continue;
+      }
+      if (REMOTE_TIMEOUT_TEXT.test(message)) {
+        sawTimeout = true;
+        continue;
+      }
+      if (REMOTE_UNAVAILABLE_TEXT.test(message)) {
         sawUnavailable = true;
       }
     }

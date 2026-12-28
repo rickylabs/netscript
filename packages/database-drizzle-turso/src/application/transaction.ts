@@ -195,7 +195,11 @@ export async function runTursoTransaction<T>(
         try {
           await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
         } catch (error) {
-          throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+          throw mapTursoError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            mode: parentActive.exclusive.mode,
+          });
         }
         let result: T;
         try {
@@ -207,7 +211,11 @@ export async function runTursoTransaction<T>(
           } catch {
             // Preserve originating failure.
           }
-          throw resolveTursoCallbackError(error, { target: rt.target, space: spaceIds[0] });
+          throw resolveTursoCallbackError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            mode: parentActive.exclusive.mode,
+          });
         }
         try {
           await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
@@ -219,7 +227,11 @@ export async function runTursoTransaction<T>(
           } catch {
             // Preserve originating failure.
           }
-          throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+          throw mapTursoError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            mode: parentActive.exclusive.mode,
+          });
         }
       },
       options.signal,
@@ -246,7 +258,11 @@ export async function runTursoTransaction<T>(
           try {
             await exclusive.exec(beginSql, tx.signal);
           } catch (error) {
-            throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+            throw mapTursoError(error, {
+              target: rt.target,
+              space: spaceIds[0],
+              mode: exclusive.mode,
+            });
           }
           exclusive.inTransaction = true;
           let outcome: T;
@@ -263,7 +279,11 @@ export async function runTursoTransaction<T>(
                 exclusive.inTransaction = false;
               }
             }
-            throw resolveTursoCallbackError(error, { target: rt.target, space: spaceIds[0] });
+            throw resolveTursoCallbackError(error, {
+              target: rt.target,
+              space: spaceIds[0],
+              mode: exclusive.mode,
+            });
           }
 
           if (exclusive.closed) {
@@ -298,6 +318,7 @@ export async function runTursoTransaction<T>(
               target: rt.target,
               space: spaceIds[0],
               commitPhase: true,
+              mode: exclusive.mode,
             });
           }
           return outcome;

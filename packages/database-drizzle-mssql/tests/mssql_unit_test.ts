@@ -126,7 +126,7 @@ Deno.test('mapMssqlError classifies constraints, data errors, outages, Azure SQL
     [{ number: 41302 }, 'db.tx.serialization_failure', 503, true],
     [{ number: 41305 }, 'db.tx.serialization_failure', 503, true],
     [{ number: 41325 }, 'db.tx.serialization_failure', 503, true],
-    // Auth & policy (including unwrapped ELOGIN 18456 sign-in fault)
+    // Auth & policy (only when a structured server error number is present)
     [{ number: 229 }, 'db.policy.denied', 403, false],
     [{ code: 'ELOGIN', number: 18456 }, 'db.policy.denied', 403, false],
     [
@@ -135,11 +135,12 @@ Deno.test('mapMssqlError classifies constraints, data errors, outages, Azure SQL
       403,
       false,
     ],
+    // Bare ELOGIN without a server number stays db.connection.unavailable (never guessed from message)
     [
       { code: 'ELOGIN', message: `Login failed for user 'sa'. ${sentinel}` },
-      'db.policy.denied',
-      403,
-      false,
+      'db.connection.unavailable',
+      503,
+      true,
     ],
     // Timeouts
     [{ code: 'ETIMEOUT' }, 'db.connection.timeout', 504, true],
@@ -572,7 +573,7 @@ Deno.test('MSSQL maps rethrown driver errors while preserving application errors
   failQuery = false;
 });
 
-Deno.test('createMssqlPool unwraps tedious Login7 errorMessage number 18456 -> 403 and 40613 -> 503 on bare ELOGIN', async () => {
+Deno.test('createMssqlPool does not install a beforeConnect hook and maps bare ELOGIN without a server number to 503 unavailable', async () => {
   const pool = createMssqlPool({
     target: 'main',
     settings: {
@@ -585,40 +586,35 @@ Deno.test('createMssqlPool unwraps tedious Login7 errorMessage number 18456 -> 4
     },
   });
   const rawPool = pool.rawPool as unknown as {
-    config: { beforeConnect?: (conn: unknown) => void };
+    config: { beforeConnect?: unknown };
     connect: () => Promise<unknown>;
   };
-  assertEquals(typeof rawPool.config.beforeConnect, 'function');
+  assertEquals(rawPool.config.beforeConnect, undefined);
 
-  for (
-    const [serverNum, expectedCode, expectedStatus, expectedRetryable] of [
-      [18456, 'db.policy.denied', 403, false],
-      [40613, 'db.connection.unavailable', 503, true],
-    ] as const
-  ) {
-    rawPool.connect = () => {
-      const listeners: Array<(token: unknown) => void> = [];
-      const fakeTediousConn = {
-        on(event: string, listener: (token: unknown) => void) {
-          if (event === 'errorMessage') listeners.push(listener);
-        },
-        loginError: undefined as unknown,
-      };
-      rawPool.config.beforeConnect!(fakeTediousConn);
-      for (const listener of listeners) listener({ number: serverNum, message: 'opaque' });
-      const tediousErr = Object.assign(new Error('opaque'), { code: 'ELOGIN' });
-      fakeTediousConn.loginError = tediousErr;
-      const mssqlErr = Object.assign(new Error('opaque'), {
+  rawPool.connect = () =>
+    Promise.reject(
+      Object.assign(new Error('Login failed for user sa'), {
         name: 'ConnectionError',
         code: 'ELOGIN',
-        originalError: tediousErr,
-      });
-      return Promise.reject(mssqlErr);
-    };
-    const err = await assertRejects(() => pool.ensureConnected(), DbError);
-    assertEquals(err.code, expectedCode, `serverNum=${serverNum}`);
-    assertEquals(err.status, expectedStatus, `serverNum=${serverNum}`);
-    assertEquals(err.retryable, expectedRetryable, `serverNum=${serverNum}`);
-  }
+      }),
+    );
+  const bareLogin = await assertRejects(() => pool.ensureConnected(), DbError);
+  assertEquals(bareLogin.code, 'db.connection.unavailable');
+  assertEquals(bareLogin.status, 503);
+  assertEquals(bareLogin.retryable, true);
+
+  rawPool.connect = () =>
+    Promise.reject(
+      Object.assign(new Error('Login failed'), {
+        name: 'ConnectionError',
+        code: 'ELOGIN',
+        originalError: Object.assign(new Error('Login failed'), { number: 18456 }),
+      }),
+    );
+  const numberedLogin = await assertRejects(() => pool.ensureConnected(), DbError);
+  assertEquals(numberedLogin.code, 'db.policy.denied');
+  assertEquals(numberedLogin.status, 403);
+  assertEquals(numberedLogin.retryable, false);
+
   await pool.close();
 });

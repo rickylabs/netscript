@@ -129,8 +129,10 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     ['22003', 'db.query.invalid_input'],
     ['22007', 'db.query.invalid_input'],
     ['22008', 'db.query.invalid_input'],
+    ['22009', 'db.query.invalid_input'],
     ['22021', 'db.query.invalid_input'],
     ['22026', 'db.query.invalid_input'],
+    ['22030', 'db.query.invalid_input'],
     ['22032', 'db.query.invalid_input'],
     ['22P02', 'db.query.invalid_input'],
     ['22P03', 'db.query.invalid_input'],
@@ -192,6 +194,44 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     // Unknown SQLSTATE -> db.query.failed (500 non-retryable, never 503)
     ['99999', 'db.query.failed'],
   ];
+
+  // Non-SQLSTATE 5-char codes (EINTR/ESRCH/ERROR) must not shadow a cause error,
+  // and `routine` must come from the same chain entry as the SQLSTATE.
+  for (
+    const [err, expectedCode] of [
+      [
+        Object.assign(new Error('interrupted'), {
+          code: 'EINTR',
+          cause: Object.assign(new Error('conn lost'), { code: '08006' }),
+        }),
+        'db.connection.unavailable',
+      ],
+      [
+        Object.assign(new Error('no such process'), {
+          code: 'ESRCH',
+          cause: Object.assign(new Error('conn lost'), { code: '08006' }),
+        }),
+        'db.connection.unavailable',
+      ],
+      [
+        Object.assign(new Error('generic wrapper'), {
+          code: 'ERROR',
+          cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }),
+        }),
+        'db.connection.unavailable',
+      ],
+      [
+        Object.assign(new Error('feature unsupported'), {
+          code: '0A000',
+          cause: Object.assign(new Error('unrelated inner'), { routine: 'RevalidateCachedQuery' }),
+        }),
+        'db.query.failed',
+      ],
+    ] as const
+  ) {
+    const mapped = mapPostgresError(err, { target: 'main', space: 'orders' });
+    assertEquals(mapped.code, expectedCode);
+  }
 
   // DrizzleQueryError wrapper whose SQL names `cancellations` or `aborted` must not override SQLSTATE
   const drizzleWrappedP0001 = Object.assign(
