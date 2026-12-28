@@ -6,13 +6,13 @@ import {
   ANCHORED_LOCKED_TEXT,
   ANCHORED_UNIQUE_TEXT,
   CHECK_ERRCODES,
+  CLOSED_HANDLE_TEXT,
   CORRUPT_PRIMARY_CODES,
   DENIED_CODES,
   DENIED_PRIMARY_CODES,
   DENO_CONNECTION_ERROR_NAMES,
   INVALID_INPUT_PRIMARY_CODES,
   LOCAL_ENGINE_PREFIX,
-  LOCAL_STEP_PREFIX,
   REMOTE_CHECK_TEXT,
   REMOTE_CORRUPT_TEXT,
   REMOTE_DENIED_TEXT,
@@ -239,7 +239,7 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       if (isDrizzleQueryWrapper(entry)) continue;
       const message = String(readProp(entry, 'message') ?? '');
       const localEngineError = context.mode === 'Local' || LOCAL_ENGINE_PREFIX.test(message);
-      const body = localEngineError ? message.replace(LOCAL_STEP_PREFIX, '') : message;
+      const body = localEngineError ? message.replace(LOCAL_ENGINE_PREFIX, '') : message;
 
       if (ANCHORED_UNIQUE_TEXT.test(body)) return new DbError('db.constraint.unique', names);
       if (ANCHORED_FK_TEXT.test(body)) return new DbError('db.constraint.foreign_key', names);
@@ -247,6 +247,10 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       if (ANCHORED_CHECK_TEXT.test(body)) return new DbError('db.constraint.check', names);
       if (ANCHORED_LOCKED_TEXT.test(body)) {
         sawTimeout = true;
+        continue;
+      }
+      if (CLOSED_HANDLE_TEXT.test(message)) {
+        sawUnavailable = true;
         continue;
       }
       if (localEngineError) continue;

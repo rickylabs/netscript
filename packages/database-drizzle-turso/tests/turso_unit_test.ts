@@ -298,6 +298,20 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
   }
 });
 
+Deno.test('mapTursoError reads a closed handle and a failed prepare in every mode', () => {
+  for (const mode of ['Local', 'External', 'Sync'] as const) {
+    const closed = mapTursoError(new TypeError('The database connection is not open'), { mode });
+    assertEquals(closed.code, 'db.connection.unavailable', mode);
+    const locked = mapTursoError(new Error('prepare failed: database is locked'), { mode });
+    assertEquals(locked.code, 'db.connection.timeout', mode);
+    const missing = mapTursoError(
+      new Error('prepare failed: no such table: database is locked'),
+      { mode },
+    );
+    assertEquals(missing.code, 'db.query.failed', mode);
+  }
+});
+
 Deno.test('defineDatabase refuses non-turso spaces and PG-only policies', () => {
   const sqliteSpace = coreDefineDbSpace('orders', { dialect: 'sqlite', schema: {} });
   const err = assertThrows(
@@ -660,6 +674,7 @@ Deno.test('openTursoConnection (Local) matches only anchored engine messages and
       'bad note: UNIQUE constraint failed: fake',
       'SQLITE_READONLY',
       'database is closed',
+      'The database connection is not open',
       'integer overflow',
     ] as const;
     for (let i = 0; i < triggerNotes.length; i++) {

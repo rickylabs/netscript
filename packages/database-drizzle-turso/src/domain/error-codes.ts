@@ -79,8 +79,9 @@ export const DENO_CONNECTION_ERROR_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export const LOCAL_ENGINE_PREFIX: RegExp =
-  /^(?:step failed|prepare failed|failed to consume stmt):/;
-export const LOCAL_STEP_PREFIX: RegExp = /^(?:step failed|failed to consume stmt):\s*/;
+  /^(?:step failed|prepare failed|failed to consume stmt):\s*/;
+/** Written by the drivers themselves when a handle is used after it was closed. */
+export const CLOSED_HANDLE_TEXT: RegExp = /^The database connection is not open$/;
 export const ANCHORED_UNIQUE_TEXT: RegExp = /^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i;
 export const ANCHORED_FK_TEXT: RegExp = /^FOREIGN KEY constraint failed(?::|$)/i;
 export const ANCHORED_CHECK_TEXT: RegExp = /^(?:CHECK|NOT NULL) constraint failed(?::|$)/i;

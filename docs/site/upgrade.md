@@ -359,7 +359,8 @@ authentication and privilege denials to `db.policy.denied`:
 - **`db.policy.denied` (HTTP 403 `FORBIDDEN`, `retryable: false`):** returned for refused sign-ins,
   missing database privileges, and read-only storage errors (PostgreSQL `42501` and class `28`,
   MySQL `1044` and `1045`, SQL Server `18456` and `229`, SQLite and Turso `SQLITE_READONLY` and
-  `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`).
+  `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`). A SQL Server `ELOGIN` error without a
+  server error number maps to `db.connection.unavailable`.
 
 Update any code that consumes `DbError`:
 
