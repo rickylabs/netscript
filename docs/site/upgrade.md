@@ -472,10 +472,17 @@ authentication and privilege denials to `db.policy.denied`:
   `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`). A SQL Server `ELOGIN` error without a
   server error number maps to `db.connection.unavailable`.
 
+A third new code, **`db.rls.snapshot_filtered`** (HTTP 403 `FORBIDDEN`, `retryable: false`), belongs to
+[CDC and embedded realtime](/data-persistence/realtime-and-caching/) on PostgreSQL. Both fail with it
+at the start when row-level security applies to the database role. Connect with a role that has
+`BYPASSRLS`. A CDC projection that needs no initial snapshot can set `initialSnapshot: false`
+instead.
+
 Update any code that consumes `DbError`:
 
-- **Exhaustive switches and lookup tables:** add `db.query.invalid_input` and `db.query.failed` to
-  every exhaustive `switch` over `DbErrorCode` and every `Record<DbErrorCode, ...>` map.
+- **Exhaustive switches and lookup tables:** add `db.query.invalid_input`, `db.query.failed` and
+  `db.rls.snapshot_filtered` to every exhaustive `switch` over `DbErrorCode` and every
+  `Record<DbErrorCode, ...>` map.
 - **Custom retry rules:** only HTTP 503 and 504 codes (`db.connection.unavailable`,
   `db.connection.timeout`, `db.tx.serialization_failure`, `db.tx.deadlock_detected`) set
   `retryable: true`. Built-in bounded retry consumers (sagas, triggers, and workers) continue to
