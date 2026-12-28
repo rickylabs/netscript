@@ -101,7 +101,11 @@ export async function runTransactionOnClient<T>(
   client: PostgresClientPort,
   spaceIds: readonly string[],
   work: (tx: DbTransactionHandle) => Promise<T>,
-  options: { readonly signal?: AbortSignal; readonly operationName?: string } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly operationName?: string;
+    readonly onRetire?: () => void;
+  } = {},
 ): Promise<{ readonly value: T; readonly retire: boolean }> {
   assertNoActiveProbe(EFFECT_TX_PROBE_NAME, rt.target);
 
@@ -121,6 +125,10 @@ export async function runTransactionOnClient<T>(
   }
 
   let retire = false;
+  const markRetire = () => {
+    retire = true;
+    options.onRetire?.();
+  };
   let committed = false;
   let rolledBack = false;
 
@@ -167,7 +175,7 @@ export async function runTransactionOnClient<T>(
             );
           }
         } catch (error) {
-          retire = true;
+          markRetire();
           throw resolvePostgresError(error, {
             target: rt.target,
             space: spaceIds[0],
@@ -182,7 +190,7 @@ export async function runTransactionOnClient<T>(
           value = await work(tx);
         } catch (error) {
           if (tx.signal.aborted || options.signal?.aborted || client.closed) {
-            retire = true;
+            markRetire();
           } else {
             try {
               await client.query('ROLLBACK', [], {
@@ -193,7 +201,7 @@ export async function runTransactionOnClient<T>(
               });
               rolledBack = true;
             } catch {
-              retire = true;
+              markRetire();
             }
           }
           throw resolvePostgresCallbackError(error, {
@@ -206,7 +214,7 @@ export async function runTransactionOnClient<T>(
 
         // Distinguish pre-COMMIT failures (nothing was sent to the server) from unknown commit outcome.
         if (client.closed) {
-          retire = true;
+          markRetire();
           throw resolvePostgresError(new Error('Connection closed before commit'), {
             target: rt.target,
             space: spaceIds[0],
@@ -219,7 +227,7 @@ export async function runTransactionOnClient<T>(
         }
 
         if (tx.signal.aborted || options.signal?.aborted) {
-          retire = true;
+          markRetire();
           throw resolvePostgresError(
             new DOMException('Transaction aborted before commit', 'AbortError'),
             {
@@ -244,7 +252,7 @@ export async function runTransactionOnClient<T>(
           });
           committed = true;
         } catch (error) {
-          retire = true;
+          markRetire();
           throw resolvePostgresError(error, {
             target: rt.target,
             space: spaceIds[0],
@@ -275,7 +283,7 @@ export async function runTransactionOnClient<T>(
         });
         rolledBack = true;
       } catch {
-        retire = true;
+        markRetire();
       }
     }
     if (rolledBack && rt.hooks) {
@@ -438,8 +446,13 @@ export async function runTargetTransaction<T>(
   const client = await rt.pool.acquire(options.signal);
   let retire = false;
   try {
-    const outcome = await runTransactionOnClient(rt, client, spaceIds, work, options);
-    retire = outcome.retire;
+    const outcome = await runTransactionOnClient(rt, client, spaceIds, work, {
+      ...options,
+      onRetire: () => {
+        retire = true;
+      },
+    });
+    retire = retire || outcome.retire;
     return outcome.value;
   } catch (error) {
     if (options.signal?.aborted || client.closed || client.inTransaction) {

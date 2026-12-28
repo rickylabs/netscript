@@ -82,7 +82,12 @@ export function buildPostgresSpaceHandle<
           if (rt.scope.current()) {
             return runTargetTransaction(rt, [descriptor.id], () => nested(), { signal });
           }
-          return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), { signal })
+          return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), {
+            signal,
+            onRetire: () => {
+              retire = true;
+            },
+          })
             .then(
               (res) => {
                 if (res.retire) retire = true;

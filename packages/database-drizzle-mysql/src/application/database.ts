@@ -362,7 +362,10 @@ export function buildMysqlDatabaseDefinition<
                               operationName: execOpts?.operationName,
                             }),
                           ),
-                        { signal, operationName: execOpts?.operationName },
+                        {
+                          signal,
+                          operationName: execOpts?.operationName,
+                        },
                       );
                     }
                     return runMysqlTransactionOnClient(
@@ -375,7 +378,13 @@ export function buildMysqlDatabaseDefinition<
                             operationName: execOpts?.operationName,
                           }),
                         ),
-                      { signal, operationName: execOpts?.operationName },
+                      {
+                        signal,
+                        operationName: execOpts?.operationName,
+                        onRetire: () => {
+                          retire = true;
+                        },
+                      },
                     ).then(
                       (res) => {
                         if (res.retire) retire = true;

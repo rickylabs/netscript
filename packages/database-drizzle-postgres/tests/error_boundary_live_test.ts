@@ -33,7 +33,9 @@ import {
 } from '../mod.ts';
 import { createTestDatabase } from '../src/testing/mod.ts';
 
-const adminUrl = Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')?.trim() ?? '';
+const adminUrl = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ||
+  Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')?.trim() ||
+  '';
 const enabled = adminUrl.length > 0;
 
 async function adminExec(url: string, statements: readonly string[]): Promise<void> {
@@ -315,21 +317,21 @@ Deno.test({
         database: testDb.databaseName,
         operations: [
           {
-            name: 'orders/INSERT/orders',
+            name: 'orders.insert.orders',
             operation: 'INSERT',
             space: 'orders',
             namespace: 'orders',
             collection: 'orders',
           },
           {
-            name: 'orders/SELECT/orders',
+            name: 'orders.select.orders',
             operation: 'SELECT',
             space: 'orders',
             namespace: 'orders',
             collection: 'orders',
           },
           {
-            name: 'orders/OTHER/orders',
+            name: 'orders.other.orders',
             operation: 'OTHER',
             space: 'orders',
             namespace: 'orders',
@@ -357,8 +359,8 @@ Deno.test({
       }),
       operation: (sp: string, op: string, col: string) =>
         op === 'INSERT' || op === 'SELECT'
-          ? `${sp}/${op}/${col === 'orders' ? 'orders' : sp}`
-          : `${sp}/OTHER/${sp}`,
+          ? `${sp}.${op.toLowerCase()}.${col === 'orders' ? 'orders' : sp}`
+          : `${sp}.other.${sp}`,
     };
 
     const seenPhases: string[] = [];

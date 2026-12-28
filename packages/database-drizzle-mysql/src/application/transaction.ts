@@ -95,7 +95,11 @@ export async function runMysqlTransactionOnClient<T>(
   client: MysqlClientPort,
   spaceIds: readonly string[],
   work: (tx: DbTransactionHandle) => Promise<T>,
-  options: { readonly signal?: AbortSignal; readonly operationName?: string } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly operationName?: string;
+    readonly onRetire?: () => void;
+  } = {},
 ): Promise<{ readonly value: T; readonly retire: boolean }> {
   if (!spaceIds.length) {
     throw new DbError('db.tx.context_mismatch', { target: rt.target });
@@ -107,6 +111,10 @@ export async function runMysqlTransactionOnClient<T>(
   }
 
   let retire = false;
+  const markRetire = () => {
+    retire = true;
+    options.onRetire?.();
+  };
   let committed = false;
   let rolledBack = false;
 
@@ -126,7 +134,7 @@ export async function runMysqlTransactionOnClient<T>(
         try {
           await client.query('START TRANSACTION', [], tx.signal);
         } catch (error) {
-          retire = true;
+          markRetire();
           throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
         }
         client.inTransaction = true;
@@ -136,13 +144,13 @@ export async function runMysqlTransactionOnClient<T>(
           value = await work(tx);
         } catch (error) {
           if (tx.signal.aborted || options.signal?.aborted || client.closed) {
-            retire = true;
+            markRetire();
           } else if (client.inTransaction) {
             try {
               await client.query('ROLLBACK');
               rolledBack = true;
             } catch {
-              retire = true;
+              markRetire();
             } finally {
               client.inTransaction = false;
             }
@@ -151,12 +159,12 @@ export async function runMysqlTransactionOnClient<T>(
         }
 
         if (client.closed) {
-          retire = true;
+          markRetire();
           throw new DbError('db.connection.unavailable', { target: rt.target, space: spaceIds[0] });
         }
 
         if (tx.signal.aborted || options.signal?.aborted) {
-          retire = true;
+          markRetire();
           throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
         }
 
@@ -165,7 +173,7 @@ export async function runMysqlTransactionOnClient<T>(
           client.inTransaction = false;
           committed = true;
         } catch (error) {
-          retire = true;
+          markRetire();
           client.inTransaction = false;
           throw mapMysqlError(error, { target: rt.target, space: spaceIds[0], commitPhase: true });
         }
@@ -185,7 +193,7 @@ export async function runMysqlTransactionOnClient<T>(
         await client.query('ROLLBACK');
         rolledBack = true;
       } catch {
-        retire = true;
+        markRetire();
       } finally {
         client.inTransaction = false;
       }
@@ -269,8 +277,13 @@ export async function runMysqlTransaction<T>(
   }
   let retire = false;
   try {
-    const outcome = await runMysqlTransactionOnClient(rt, client, spaceIds, work, options);
-    retire = outcome.retire;
+    const outcome = await runMysqlTransactionOnClient(rt, client, spaceIds, work, {
+      ...options,
+      onRetire: () => {
+        retire = true;
+      },
+    });
+    retire = retire || outcome.retire;
     return outcome.value;
   } catch (error) {
     if (options.signal?.aborted || client.closed || client.inTransaction) {

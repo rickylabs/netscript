@@ -340,13 +340,13 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
       target: 'main',
       database: 'app',
       operations: [{
-        name: 'orders/SELECT/items',
+        name: 'orders.select.items',
         operation: 'SELECT',
         space: 'orders',
         namespace: 'orders',
         collection: 'items',
       }, {
-        name: 'orders/OTHER/orders',
+        name: 'orders.other.orders',
         operation: 'OTHER',
         space: 'orders',
         namespace: 'orders',
@@ -372,7 +372,7 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
       log: (rec) => logRecords.push(rec),
     }),
     operation: (sp: string, op: string, col: string) =>
-      col === 'items' ? `${sp}/${op}/items` : `${sp}/OTHER/${sp}`,
+      col === 'items' ? `${sp}.${op.toLowerCase()}.items` : `${sp}.other.${sp}`,
   };
   // Sanity-check databaseTelemetry import stays tree-shakeable and callable
   assertEquals(databaseTelemetry({ target: 'main', spaces: [space], enabled: false }), undefined);
@@ -547,6 +547,7 @@ Deno.test('PostgreSQL preserves callback errors (=== & instanceof), retires on r
   hookCalls.length = 0;
   await assertRejects(() => db.transaction(() => Promise.resolve('ok')), CancellationImmutableError);
   assertEquals(hookCalls, [{ phase: 'commit', sqlState: 'P0001', defaultCode: 'db.query.failed' }]);
+  clientClosed = false;
 
   hookBehavior = 'none';
   const refusedCommit = await assertRejects(

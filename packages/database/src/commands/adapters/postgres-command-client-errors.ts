@@ -53,6 +53,7 @@ const DIRECT_SQLSTATE_MAP: ReadonlyMap<string, DbErrorCode> = new Map([
   ['57014', 'db.connection.timeout'],
   ['55P03', 'db.connection.timeout'],
   ['25P03', 'db.connection.timeout'],
+  ['25P04', 'db.connection.timeout'],
   ['42501', 'db.policy.denied'],
   ['57P01', 'db.connection.unavailable'],
   ['57P02', 'db.connection.unavailable'],
@@ -61,6 +62,21 @@ const DIRECT_SQLSTATE_MAP: ReadonlyMap<string, DbErrorCode> = new Map([
   ['57P05', 'db.connection.unavailable'],
   ['3D000', 'db.connection.unavailable'],
   ['40003', 'db.connection.unavailable'],
+  ['25006', 'db.connection.unavailable'],
+  ['26000', 'db.connection.unavailable'],
+]);
+
+const INVALID_INPUT_SQLSTATES: ReadonlySet<string> = new Set([
+  '22001',
+  '22003',
+  '22007',
+  '22008',
+  '22021',
+  '22026',
+  '22032',
+  '22P02',
+  '22P03',
+  '22P05',
 ]);
 
 function readProp(value: unknown, key: string): unknown {
@@ -108,9 +124,12 @@ function defaultCommandDbError(raw: unknown, phase: DbErrorPhase): DbError {
   if (sqlState !== undefined) {
     mapped = DIRECT_SQLSTATE_MAP.get(sqlState);
     if (mapped === undefined) {
-      if (sqlState.startsWith('22')) mapped = 'db.query.invalid_input';
+      if (INVALID_INPUT_SQLSTATES.has(sqlState)) mapped = 'db.query.invalid_input';
       else if (sqlState.startsWith('23')) mapped = 'db.constraint.check';
       else if (sqlState.startsWith('28')) mapped = 'db.policy.denied';
+      else if (sqlState === '0A000' && readProp(raw, 'routine') === 'RevalidateCachedQuery') {
+        mapped = 'db.connection.unavailable';
+      } else if (sqlState === '58P01') mapped = 'db.query.failed';
       else if (
         sqlState.startsWith('08') || sqlState.startsWith('53') || sqlState.startsWith('58')
       ) {
