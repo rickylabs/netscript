@@ -154,8 +154,8 @@ the consumed one means that the stream was deleted and created again, and the st
 `0009` sorts before `0010`, but `9` sorts after `10`.
 
 A handle whose retries are used up now pauses in `failed` and keeps its collections. `preload()` still
-rejects while it is `failed`. Call `restart()` to continue from the last consumed batch, and `stop()`
-when you no longer need the handle. After a failed long poll the status stays `retrying` until events
+rejects when the first load fails. Call `restart()` to continue from the last consumed batch, and
+`stop()` when you no longer need the handle. After a failed long poll the status stays `retrying` until events
 arrive or a long poll completes.
 [Follow the status and restart after an outage](/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
 shows a listener that offers the right action for each failure.
