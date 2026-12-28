@@ -1,4 +1,5 @@
 import type { JobTriggerOutput, TaskTriggerOutput } from '../../contracts/v1/mod.ts';
+import { workerCommandFailure } from './worker-command-failure.ts';
 import type { WorkerCommandClientPort } from './worker-command-sink.ts';
 import { type CommandJson, CommandRelayError } from '@netscript/service/commands/relay';
 
@@ -39,7 +40,14 @@ export interface WorkerTriggerClient {
  * Connect a typed service client of the workers contract to {@link createWorkerCommandOutboxSink}.
  *
  * The dedupe key of the command becomes the idempotency key of the trigger, so a command that the
- * relay sends twice gives one run. The acceptance time arrives as a `Date`.
+ * relay sends twice gives one run. Only an answer with `triggered: true` and a valid acceptance time
+ * counts as accepted; the time arrives as a `Date`.
+ *
+ * An error becomes one of the failure classes of the relay. HTTP 400 and 422 are `rejected`, 401 and
+ * 403 are `misconfigured`, and 404, 429 and the declared `SERVICE_UNAVAILABLE` of the workers API
+ * are `unavailable`. After any other error, such as a timeout or a lost connection, nobody knows
+ * whether the API took the command: the relay keeps it and sends it again under the same key. The
+ * text of an error never reaches the relay.
  *
  * @example
  * ```ts
@@ -62,28 +70,37 @@ export interface WorkerTriggerClient {
 export function createWorkerCommandClient(client: WorkerTriggerClient): WorkerCommandClientPort {
   return Object.freeze<WorkerCommandClientPort>({
     async triggerJob({ jobId, payload, ...metadata }, signal) {
-      const receipt = await client.triggerJob(
-        { id: jobId, ...triggerPayload(payload), ...metadata },
-        { context: { signal } },
-      );
-      return {
-        jobId: receipt.jobId,
-        runId: receipt.runId,
-        acceptedAt: new Date(receipt.acceptedAt),
-      };
+      const input = { id: jobId, ...triggerPayload(payload), ...metadata };
+      const answer = await call(() => client.triggerJob(input, { context: { signal } }));
+      return { jobId: answer.jobId, ...acceptance(answer) };
     },
     async triggerTask({ taskId, payload, ...metadata }, signal) {
-      const receipt = await client.triggerTask(
-        { id: taskId, ...triggerPayload(payload), ...metadata },
-        { context: { signal } },
-      );
-      return {
-        taskId: receipt.taskId,
-        runId: receipt.runId,
-        acceptedAt: new Date(receipt.acceptedAt),
-      };
+      const input = { id: taskId, ...triggerPayload(payload), ...metadata };
+      const answer = await call(() => client.triggerTask(input, { context: { signal } }));
+      return { taskId: answer.taskId, ...acceptance(answer) };
     },
   });
+}
+
+async function call<T>(send: () => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    throw workerCommandFailure(error);
+  }
+}
+
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/** Read the acceptance of an answer. Anything but a full receipt leaves the command unsettled. */
+function acceptance(
+  answer: Pick<JobTriggerOutput, 'triggered' | 'runId' | 'acceptedAt'>,
+): Readonly<{ runId: string; acceptedAt: Date }> {
+  const { triggered, runId, acceptedAt } = answer;
+  if (triggered !== true || typeof acceptedAt !== 'string' || !ISO_DATE_TIME.test(acceptedAt)) {
+    throw new CommandRelayError('invalid_response');
+  }
+  return { runId, acceptedAt: new Date(acceptedAt) };
 }
 
 /** Worker payloads are objects. `null` is how a command without payload is stored. */

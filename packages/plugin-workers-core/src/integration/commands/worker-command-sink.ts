@@ -128,11 +128,13 @@ export function createWorkerCommandOutboxSink(
           other = target.kind === 'job' ? 'taskId' : 'jobId';
         const targetId: unknown = Reflect.get(receipt, field),
           kind: unknown = Reflect.get(receipt, 'kind'),
+          triggered: unknown = Reflect.get(receipt, 'triggered'),
           run: unknown = Reflect.get(receipt, 'runId'),
           at: unknown = Reflect.get(receipt, 'acceptedAt');
         if (
           targetId !== target.id || Reflect.has(receipt, other) ||
-          (kind !== undefined && kind !== target.kind) || !boundedIdentity(run) ||
+          (kind !== undefined && kind !== target.kind) ||
+          (triggered !== undefined && triggered !== true) || !boundedIdentity(run) ||
           !(at instanceof Date) || !Number.isFinite(at.getTime())
         ) throw new CommandRelayError('invalid_response');
         return Object.freeze({ identity: run, acceptedAt: new Date(at.getTime()) });
