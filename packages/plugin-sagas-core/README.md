@@ -448,8 +448,9 @@ async function printSagaEvents(
 }
 ```
 
-Without `afterId`, subscriptions start live after their ready barrier. With a retained id, they
-replay later events then continue live. Ready items carry no event id. Each reader has its own
+Without `afterId`, subscriptions start live after their ready barrier, and the ready item carries the
+id at which they start, unless the journal is empty. With a retained id, they replay later events
+then continue live, and the ready item carries no id. Each reader has its own
 cursor; reading never removes another reader's history. Falling behind the global 256-event window
 raises `SagaEventFeedError` with reason `history-lost`; malformed or future ids raise
 `invalid-cursor`. Obtain a fresh application snapshot before subscribing without the old cursor.

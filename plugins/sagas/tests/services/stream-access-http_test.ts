@@ -1,5 +1,6 @@
 /** Who may read the live event stream, and what leaves the service through it. */
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { fromFileUrl } from '@std/path';
 import { stub } from '@std/testing/mock';
 import { KvSagaEventFeed } from '@netscript/plugin-sagas-core/adapters';
 import { getKv } from '@netscript/kv';
@@ -7,7 +8,11 @@ import {
   createStaticCredentialAuthenticator,
   type ServiceAuthPolicy,
 } from '@netscript/service/auth';
-import { type SagaStreamAuthorizerPort, startSagasService } from '../../services/mod.ts';
+import {
+  type SagaStreamAuthorizerPort,
+  type SagaStreamAuthzRequest,
+  startSagasService,
+} from '../../services/mod.ts';
 import {
   bounded,
   Connection,
@@ -20,6 +25,7 @@ import {
 const SUBSCRIBE = '/api/v1/sagas/subscribe';
 const accepting = { publish: () => Promise.resolve() };
 const TRACEPARENT = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+const INTERNAL_NOTE = 'internal-note';
 
 /** Tokens of two tenants, as the service's own authentication policy. */
 const tenants: ServiceAuthPolicy = {
@@ -43,13 +49,13 @@ function payloadOf(event: { readonly data?: Readonly<Record<string, unknown>> })
     : {};
 }
 
-/** Only events of the caller's tenant, without the card number and the headers. */
+/** Only events of the caller's tenant, without the internal note and the headers. */
 const tenantAuthorizer: SagaStreamAuthorizerPort = {
   authorize({ principal, event }) {
     const tenant = principal?.claims.tenant;
     if (typeof tenant !== 'string') return { allow: false, reason: 'no-tenant' };
     if (event === undefined) return { allow: true };
-    const { card: _card, ...payload } = payloadOf(event);
+    const { note: _note, ...payload } = payloadOf(event);
     if (payload.tenant !== tenant) return { allow: false, reason: 'other-tenant' };
     return {
       allow: true,
@@ -61,7 +67,7 @@ const tenantAuthorizer: SagaStreamAuthorizerPort = {
 async function publishPayment(api: SagaApi, tenant: string, token?: string): Promise<void> {
   const { status } = await postPublish(api, {
     type: 'payment.requested',
-    payload: { tenant, card: '4242424242424242' },
+    payload: { tenant, note: INTERNAL_NOTE },
     correlationId: `payment-${tenant}`,
   }, { traceparent: TRACEPARENT, ...(token === undefined ? {} : as(token)) });
   assertEquals(status, 200);
@@ -93,11 +99,11 @@ for (
             type: 'saga:completed',
             timestamp: new Date().toISOString(),
             sagaName: 'payments',
-            data: { iban: 'CH00 0000' },
+            data: { summary: INTERNAL_NOTE },
           });
           const foreign = await bounded(connection.message());
           assertEquals(foreign.event.sagaName, 'payments');
-          assertEquals(JSON.stringify(foreign.event).includes('CH00'), false);
+          assertEquals(JSON.stringify(foreign.event).includes(INTERNAL_NOTE), false);
         } finally {
           await connection.close();
         }
@@ -233,14 +239,92 @@ Deno.test('a hook that throws opens no stream and ends an open one without sendi
         assertEquals(frame.id, undefined);
         const text = JSON.stringify(frame.data);
         assertStringIncludes(text, 'SERVICE_UNAVAILABLE');
-        assertEquals(text.includes('4242') || text.includes('policy store'), false);
+        assertEquals(text.includes(INTERNAL_NOTE) || text.includes('policy store'), false);
       } finally {
         await connection.close();
       }
     });
     assertEquals(lines.filter((line) => line.includes('policy store is down')).length, 2);
-    assertEquals(lines.some((line) => line.includes('4242')), false);
+    assertEquals(lines.some((line) => line.includes(INTERNAL_NOTE)), false);
   }));
+
+Deno.test('an answer that is no decision counts as a hook that throws', () =>
+  withMemoryKv(async () => {
+    const lines: string[] = [];
+    using _errors = stub(console, 'error', (...line) => {
+      lines.push(line.map(String).join(' '));
+    });
+    const answers: readonly unknown[] = [
+      undefined,
+      null,
+      true,
+      {},
+      { allow: 'yes' },
+      { allow: false },
+      { allow: true, event: INTERNAL_NOTE },
+      { allow: true, event: { type: 'unknown', timestamp: 'now', data: { INTERNAL_NOTE } } },
+    ];
+    let opens = false;
+    let answer: unknown;
+    const streamAuthorizer = {
+      authorize: ({ event }: SagaStreamAuthzRequest) =>
+        opens && event === undefined ? { allow: true } : answer,
+    } as SagaStreamAuthorizerPort;
+    await withSagaApi({ sagaRuntime: accepting, streamAuthorizer }, async (api) => {
+      for (answer of answers) {
+        opens = false;
+        const refused = await api.request(SUBSCRIBE);
+        if (refused.status === 200) await refused.body?.cancel();
+        assertEquals(refused.status, 503, Deno.inspect(answer));
+        assertEquals((await refused.json()).data, { reason: 'unavailable' });
+
+        opens = true;
+        const connection = await Connection.open(api);
+        try {
+          await bounded(connection.next());
+          await publishPayment(api, 'a');
+          const frame = await bounded(connection.raw());
+          assertEquals(frame.eventName, 'error', Deno.inspect(answer));
+          const text = JSON.stringify(frame.data);
+          assertStringIncludes(text, 'SERVICE_UNAVAILABLE', Deno.inspect(answer));
+          assertEquals(text.includes(INTERNAL_NOTE), false);
+        } finally {
+          await connection.close();
+        }
+      }
+    });
+    assertEquals(
+      lines.filter((line) => line.includes('returned no valid decision')).length,
+      answers.length * 2,
+    );
+    assertEquals(lines.some((line) => line.includes(INTERNAL_NOTE)), false);
+  }));
+
+Deno.test('startSagasService rejects a malformed hook before it loads the runtime', async () => {
+  // The runtime reads the environment while it loads, and this process may not.
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ['run', '--no-check', '--cached-only', '--no-prompt', '--allow-read', '-'],
+    cwd: fromFileUrl(new URL('../../', import.meta.url)),
+    stdin: 'piped',
+    stdout: 'piped',
+    stderr: 'null',
+  }).spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(`
+    const { startSagasService } = await import(${
+    JSON.stringify(import.meta.resolve('../../services/mod.ts'))
+  });
+    const auth = { public: true, reason: 'Isolated sagas API fixture' };
+    const failure = await startSagasService({}, { auth, streamAuthorizer: {} }).catch((e) => e);
+    console.log(String(failure));
+  `));
+  await writer.close();
+  const { stdout } = await child.output();
+  assertEquals(
+    new TextDecoder().decode(stdout).trim(),
+    'TypeError: streamAuthorizer requires an authorize(request) method.',
+  );
+});
 
 Deno.test('startSagasService passes the hook to its listener and rejects a malformed one', () =>
   withMemoryKv(async () => {
@@ -288,7 +372,7 @@ Deno.test('startSagasService passes the hook to its listener and rejects a malfo
             timestamp: new Date().toISOString(),
             data: {
               messageType: 'payment.requested',
-              payload: { tenant: 'a', card: '4242424242424242' },
+              payload: { tenant: 'a', note: INTERNAL_NOTE },
               headers: { traceparent: TRACEPARENT },
             },
           });

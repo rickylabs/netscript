@@ -5,7 +5,10 @@
 import { assertServiceAuthPolicy, type ServiceAuthPolicy } from '@netscript/service/auth';
 import type { CorsOptions, RunningService, ServeOptions } from '@netscript/service';
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
-import type { SagaStreamAuthorizerPort } from './src/routers/stream-access.ts';
+import {
+  assertSagaStreamAuthorizer,
+  type SagaStreamAuthorizerPort,
+} from './src/routers/stream-access.ts';
 
 /** Host policy for the Sagas API. */
 export interface SagasServiceOptions {
@@ -19,12 +22,13 @@ export interface SagasServiceOptions {
   readonly serve?: ServeOptions;
 }
 
-/** Start the listener after validating the host policy, before loading runtime dependencies. */
+/** Validate the host policy and the hook, then load the runtime and start the listener. */
 export async function startSagasService(
   ctx: PluginServiceContext,
   options: SagasServiceOptions,
 ): Promise<RunningService> {
   assertServiceAuthPolicy(options?.auth);
+  assertSagaStreamAuthorizer(options.streamAuthorizer);
   const runtime = await import('./src/main.ts');
   return await runtime.startSagasService(ctx, options);
 }

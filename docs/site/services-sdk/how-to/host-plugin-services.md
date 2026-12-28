@@ -111,7 +111,12 @@ if (import.meta.main) {
 
 This host answers 403 to a principal without the scope `sagas:read`. The other subscribers receive
 the payload of each event and no headers. Return `{ allow: false, reason }` for an event to withhold
-it from one subscriber. See
+it from one subscriber.
+
+`principal` is the one from the start of the connection. An app that takes rights away during a
+connection checks that inside `authorize()`. The stream ends with 401 at the first event after
+`principal.claims.exp`. Each call has 5 seconds, then the stream ends with 503. A hook that asks a
+policy store passes the `signal` of its request to that call. See
 [Access to the event stream](/durable-workflows/sagas/#access-to-the-event-stream) for every
 decision and its answer.
 

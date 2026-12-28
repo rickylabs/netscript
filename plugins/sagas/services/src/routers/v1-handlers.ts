@@ -6,6 +6,7 @@ import { getKv } from '@netscript/kv';
 import { notFound } from '@netscript/contracts';
 import { getTraceContext } from '@netscript/telemetry/context';
 import { getActiveSpan } from '@netscript/telemetry/tracer';
+import { validatePrincipalExpiry } from '@netscript/service/auth';
 import { getSagaMetadata, listSagaMetadata } from '../saga-registry.ts';
 import {
   SagaEventFeedError,
@@ -36,6 +37,12 @@ import type {
 } from './v1-types.ts';
 
 const DEFAULT_SAGA_PUBLISH_TIMEOUT_MS = 5_000;
+
+/**
+ * Withheld events after which a heartbeat moves the cursor of the subscriber. The journal retains
+ * 256 events. A heartbeat per event would show the subscriber the traffic of others.
+ */
+const WITHHELD_EVENTS_PER_CURSOR = 64;
 
 /**
  * Capabilities document advertised by the running sagas service.
@@ -178,14 +185,21 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
 
   /**
    * Subscribe to live saga events over SSE. The hook of the service decides before the stream
-   * opens and again for each event.
+   * opens and again for each event. The stream ends when the principal expires.
    */
   subscribe: router.subscribe.handler(async ({ input, context, signal, lastEventId, errors }) => {
     const { principal, streamAuthorizer } = context;
     const sagaName = input?.sagaName;
+    const requireUnexpiredPrincipal = (): void => {
+      const expiry = principal && validatePrincipalExpiry(principal, Date.now());
+      if (expiry?.ok === false) throw errors.UNAUTHORIZED({ data: { reason: expiry.reason } });
+    };
     const decide = async (event?: SagaSSEEvent): Promise<SagaStreamDecision> => {
       try {
-        return await decideSagaStream(streamAuthorizer, { principal, sagaName, event }, signal);
+        return await decideSagaStream(streamAuthorizer, { principal, sagaName, event }, {
+          signal,
+          timeoutMs: context.streamDecisionTimeoutMs,
+        });
       } catch (error) {
         signal?.throwIfAborted();
         console.error('[Sagas API] The stream authorizer failed:', describeError(error));
@@ -193,6 +207,14 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
       }
     };
 
+    const heartbeat = (id: string | undefined, data?: SagaSSEEvent['data']): SagaSSEEvent =>
+      withEventMeta({
+        type: 'heartbeat',
+        timestamp: new Date().toISOString(),
+        ...(data === undefined ? {} : { data }),
+      }, { ...(id === undefined ? {} : { id }), retry: 5000 });
+
+    requireUnexpiredPrincipal();
     const opening = await decide();
     if (!opening.allow) {
       const refusal = { data: { reason: opening.reason } };
@@ -200,20 +222,23 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
     }
 
     return (async function* () {
+      let withheld = 0;
       try {
         const feed = new KvSagaEventFeed(await getKv());
         for await (const item of feed.subscribe({ afterId: lastEventId, signal })) {
           if (item.type === 'ready') {
-            yield withEventMeta({
-              type: 'heartbeat' as const,
-              timestamp: new Date().toISOString(),
-              data: { connected: true },
-            }, { retry: 5000 });
+            yield heartbeat(item.id, { connected: true });
             continue;
           }
-          if (sagaName && item.event.sagaName !== sagaName) continue;
-          const decision = await decide(item.event);
-          if (!decision.allow) continue;
+          requireUnexpiredPrincipal();
+          const matches = !sagaName || item.event.sagaName === sagaName;
+          const decision = matches ? await decide(item.event) : undefined;
+          if (!decision?.allow) {
+            withheld++;
+            if (withheld % WITHHELD_EVENTS_PER_CURSOR === 0) yield heartbeat(item.id);
+            continue;
+          }
+          withheld = 0;
           yield withEventMeta(streamedSagaEvent(item.event, decision), {
             id: item.id,
             retry: 5000,

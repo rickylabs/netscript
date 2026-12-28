@@ -27,6 +27,8 @@
 - `SagaEngine` passes the `concurrencyKey` of a cascaded `send` to the next saga, as `SagaBusBridge`
   does.
 - The `subscribe` contract declares `UNAUTHORIZED` (401) and `FORBIDDEN` (403) for a subscription
-  that the service refuses.
+  that the service refuses. `UNAUTHORIZED` also ends a stream whose principal expired.
+- The `ready` item of `KvSagaEventFeed.subscribe()` carries the `id` at which a live subscription
+  starts.
 - Add the span event `event.write_failed` for an accepted publication whose stream event was not
   written.

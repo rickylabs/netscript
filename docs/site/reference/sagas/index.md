@@ -133,8 +133,9 @@ Version 1 of the sagas plugin API contract, its Zod schemas, and the router type
 
 `publish` accepts `correlationKey`, `correlationId`, `concurrencyKey` and `idempotencyKey`. See
 [Keys of a published message](/durable-workflows/sagas/#keys-of-a-published-message). `subscribe`
-declares `UNAUTHORIZED` (401) and `FORBIDDEN` (403) for a refused subscription, and `BAD_REQUEST`,
-`CONFLICT` and `SERVICE_UNAVAILABLE` for the [event feed](/durable-workflows/sagas/#resuming-the-api-event-feed).
+declares `UNAUTHORIZED` (401) and `FORBIDDEN` (403) for a refused subscription, `UNAUTHORIZED` for a
+stream whose principal expired, and `BAD_REQUEST`, `CONFLICT` and `SERVICE_UNAVAILABLE` for the
+[event feed](/durable-workflows/sagas/#resuming-the-api-event-feed).
 
 ## Service host (`@netscript/plugin-sagas/service`)
 
@@ -146,7 +147,7 @@ Starts the API with the policies of your host. See
 | `startSagasService` | function | `startSagasService(ctx, options): Promise<RunningService>`. Starts the API and returns the running service. |
 | `SagasServiceOptions` | interface | `auth` is required. `streamAuthorizer`, `cors` and `serve` are optional. |
 | `SagaStreamAuthorizerPort` | interface | `authorize(request)` decides about a subscription and about each of its events. |
-| `SagaStreamAuthzRequest` | interface | `principal`, the requested `sagaName`, and the `event` with payload and headers. `event` is absent while the subscription opens. |
+| `SagaStreamAuthzRequest` | interface | `principal` from the start of the connection, the requested `sagaName`, the `event` with payload and headers, and the `signal` of this decision. `event` is absent while the subscription opens. |
 | `SagaStreamDecision` | type alias | `{ allow: true }`, `{ allow: true, event }` or `{ allow: false, reason }`. |
 
 ## Streams (`@netscript/plugin-sagas/streams`)

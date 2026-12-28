@@ -11,6 +11,8 @@ export type SagaServiceContext = Readonly<{
   principal?: Principal;
   /** Decides who reads the live event stream; without it only event metadata is sent. */
   streamAuthorizer?: SagaStreamAuthorizerPort;
+  /** Maximum time the stream authorizer may take for one decision. */
+  streamDecisionTimeoutMs?: number;
   /** Started saga runtime used by publish endpoints. */
   sagaRuntime?: SagaServiceRuntime;
   /** Maximum time an HTTP request may wait for durable acceptance and its stream event. */

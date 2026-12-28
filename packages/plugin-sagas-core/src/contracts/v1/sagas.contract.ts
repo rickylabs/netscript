@@ -576,7 +576,8 @@ const feedFailure: z.ZodType<{
   oldestId: z.string().optional(),
   latestId: z.string().optional(),
 });
-// A refused subscription is answered before the stream opens, with the HTTP status of the error.
+// A refused subscription is answered with this HTTP status before the stream opens. An open stream
+// ends with UNAUTHORIZED when its principal expires.
 const feedRefusal: z.ZodType<{ reason: string }> = z.object({ reason: z.string() });
 type FeedErrorMap =
   & Record<'BAD_REQUEST' | 'CONFLICT' | 'SERVICE_UNAVAILABLE', {

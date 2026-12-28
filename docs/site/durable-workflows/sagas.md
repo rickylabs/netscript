@@ -474,18 +474,25 @@ Pass a `streamAuthorizer` to
 [`startSagasService`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
 to choose who subscribes, which events each subscriber receives and what they contain.
 
-The service calls `authorize({ principal, sagaName, event })` once before the stream opens, without
-an `event`, and again for each event, including replayed ones. `principal` is the caller that the
-authentication policy of the service verified.
+The service calls `authorize({ principal, sagaName, event, signal })` once before the stream opens,
+without an `event`, and again for each event, including replayed ones. The hook has 5 seconds for
+each decision. `signal` ends when that time is over or the subscriber disconnects; pass it to the
+I/O of the hook.
 
 | Decision | Before the stream opens | For an event |
 | --- | --- | --- |
 | `{ allow: true }` | The stream opens. | The event is sent without payload and headers. |
 | `{ allow: true, event }` | The stream opens. | The returned event is sent as it is. |
 | `{ allow: false, reason }` | 401 without a principal, 403 with one. `data.reason` carries the reason. | The event is withheld and the stream continues. |
-| `authorize` throws | 503 with `data.reason` set to `unavailable`. | The stream ends with `SERVICE_UNAVAILABLE`. The event is not sent. |
+| `authorize` throws, exceeds 5 seconds or returns another value | 503 with `data.reason` set to `unavailable`. | The stream ends with `SERVICE_UNAVAILABLE`. The event is not sent. |
 
-A withheld event still counts toward the 256 events that the journal retains.
+`principal` is the caller that the authentication policy verified when the connection started. An app
+that takes rights away during a connection checks that inside `authorize()`. With or without a hook,
+the stream ends with `UNAUTHORIZED` at the first event after `principal.claims.exp`.
+
+A withheld event counts toward the 256 events that the journal retains. After every 64 events that
+the hook withholds or `sagaName` filters out, the service sends a heartbeat with the current id and no
+data, so the subscriber can resume from there.
 
 ## Resuming the API event feed
 
@@ -493,11 +500,12 @@ The subscribe endpoint delivers the API's publish notifications. Its default wri
 `saga:message_received`; the feed does not introduce additional runtime lifecycle publishers.
 Each client has its own cursor, so a slow client does not consume another client's history.
 Successful journal commits define publish order across API instances. Each data event has a stable
-`epoch:sequence` id; treat it as an opaque cursor. The initial connected heartbeat has no id.
+`epoch:sequence` id; treat it as an opaque cursor.
 
-Without `Last-Event-ID`, the subscription starts live after its readiness barrier. Reconnect with
-the last data event's id in that header to replay every later retained matching event, then follow
-new events. The backend retains the latest **256 events** in a fixed ring plus one head key, for
+Without `Last-Event-ID`, the subscription starts live after its readiness barrier. The first heartbeat
+of a live subscription carries the id at which it starts, unless the journal is empty. Reconnect with
+the last received id in that header, from an event or a heartbeat, to replay every later retained
+matching event, then follow new events. The first heartbeat of a replay has no id. The backend retains the latest **256 events** in a fixed ring plus one head key, for
 **at most 257 journal keys**. There is no time-based expiry or background pruning; per-event size
 limits and durability follow the configured KV. Idle readers watch the fixed head and never scan
 the keyspace. The `sagaName` filter advances over the same global history, rather than reserving a
@@ -511,12 +519,13 @@ Handle the native oRPC terminal SSE error frame:
 | Code | Status in the error frame | Meaning and recovery |
 | --- | --- | --- |
 | `BAD_REQUEST` | 400 | Malformed cursor or a position ahead of the journal. Correct or clear the cursor. |
+| `UNAUTHORIZED` | 401 | The principal expired. `data.reason` is `expired-token`. Sign in again and reconnect from the last received id. |
 | `CONFLICT` | 409 | `data.reason` is `history-lost`; known bounds are `oldestId` and `latestId`. Refresh application state, clear the old cursor and reconnect live. |
-| `SERVICE_UNAVAILABLE` | 503 | Backend/watch failure, corrupt history or exhausted write contention. Recover the backend and retry from the last received data id. |
+| `SERVICE_UNAVAILABLE` | 503 | Backend/watch failure, corrupt history or exhausted write contention. Recover the backend and retry from the last received id. |
 
 The streaming HTTP response may already be 200 when an error frame arrives. An SSE or oRPC client
 must handle that frame and close the failed iterator, in addition to handling network errors.
-Heartbeats do not replace the last data cursor. A client that has never received a data id has no
+A heartbeat without an id does not replace the cursor. A client that has never received an id has no
 replay position and reconnects live. Cancellation closes only that subscription; the application
 continues to own KV.
 

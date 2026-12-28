@@ -7,11 +7,18 @@
 
 import { abortable } from '@std/async';
 import type { AuthzDecision, Principal } from '@netscript/service/auth';
+import { SagaSSEEventSchema } from '@netscript/plugin-sagas-core/contracts/v1';
 import type { SagaSSEEvent } from '@netscript/plugin-sagas-core/domain';
+
+/** Time the hook has for one decision when the service sets no other limit. */
+const STREAM_DECISION_TIMEOUT_MS = 5_000;
 
 /** One decision asked of a {@link SagaStreamAuthorizerPort}. */
 export interface SagaStreamAuthzRequest {
-  /** Principal the service authenticated; absent when the service is public. */
+  /**
+   * Principal the service authenticated when the connection started; absent when the service is
+   * public.
+   */
   readonly principal?: Principal;
   /** Saga name the subscriber filters on; absent when it asks for every saga. */
   readonly sagaName?: string;
@@ -20,6 +27,11 @@ export interface SagaStreamAuthzRequest {
    * opens.
    */
   readonly event?: SagaSSEEvent;
+  /**
+   * Ends when the subscriber disconnects or the five seconds for this decision are over. Pass it
+   * to the I/O of the hook.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -37,8 +49,13 @@ export type SagaStreamDecision =
  *
  * The service asks once before a subscription opens and once for each event of that subscription,
  * including replayed events. A refused subscription answers 401 without a principal and 403 with
- * one. A refused event is withheld and the subscription continues. When the hook throws, the
- * subscription ends and the event is not sent.
+ * one. A refused event is withheld and the subscription continues. When the hook throws, takes
+ * longer than five seconds or returns anything other than a {@link SagaStreamDecision}, the
+ * subscription ends with 503 and the event is not sent.
+ *
+ * The stream ends with 401 at the first event after `principal.claims.exp`. The principal is the
+ * one from the start of the connection, so an app that takes rights away during a connection
+ * checks that inside `authorize()`.
  *
  * @example
  * ```ts
@@ -67,15 +84,51 @@ export function assertSagaStreamAuthorizer(value: SagaStreamAuthorizerPort | und
   }
 }
 
-/** Ask the hook about one subscription or event; without a hook every metadata event is allowed. */
+/**
+ * Ask the hook about one subscription or event; without a hook every metadata event is allowed.
+ *
+ * Rejects when the hook throws, exceeds `timeoutMs`, or answers with anything but a decision.
+ */
 export async function decideSagaStream(
   authorizer: SagaStreamAuthorizerPort | undefined,
-  request: SagaStreamAuthzRequest,
-  signal?: AbortSignal,
+  request: Omit<SagaStreamAuthzRequest, 'signal'>,
+  { signal, timeoutMs = STREAM_DECISION_TIMEOUT_MS }: Readonly<{
+    /** Ends with the connection of the subscriber. */
+    signal?: AbortSignal;
+    /** Time limit of this decision. */
+    timeoutMs?: number;
+  }> = {},
 ): Promise<SagaStreamDecision> {
   if (authorizer === undefined) return { allow: true };
-  const decision = Promise.resolve(authorizer.authorize(request));
-  return await (signal ? abortable(decision, signal) : decision);
+  signal?.throwIfAborted();
+  // A stream asks once per event, so each decision releases its timer and its listener.
+  const lifetime = new AbortController();
+  const disconnect = () => lifetime.abort(signal?.reason);
+  signal?.addEventListener('abort', disconnect, { once: true });
+  const timer = setTimeout(
+    () => lifetime.abort(new DOMException(`No decision within ${timeoutMs}ms.`, 'TimeoutError')),
+    timeoutMs,
+  );
+  try {
+    const decision = authorizer.authorize({ ...request, signal: lifetime.signal });
+    return checkedDecision(await abortable(Promise.resolve(decision), lifetime.signal));
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', disconnect);
+  }
+}
+
+/** Reject an answer that allows or refuses nothing, or an event outside the contract. */
+function checkedDecision(decision: SagaStreamDecision): SagaStreamDecision {
+  const answer: unknown = decision;
+  const field = (name: string): unknown =>
+    typeof answer === 'object' && answer !== null ? Reflect.get(answer, name) : undefined;
+  const event = field('event');
+  const valid = field('allow') === true
+    ? event === undefined || SagaSSEEventSchema.safeParse(event).success
+    : field('allow') === false && typeof field('reason') === 'string';
+  if (!valid) throw new TypeError('authorize(request) returned no valid decision.');
+  return decision;
 }
 
 /** Event that leaves the service for an allowed decision. */

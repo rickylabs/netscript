@@ -356,20 +356,30 @@ lists every change with its migration.
 
 ## Sagas API {#sagas-api}
 
-- **Live events:** `GET /api/v1/sagas/subscribe` sends the metadata of an event. `data` contains
-  `messageType`, `correlationId` and `correlationKey`. If a subscriber reads `event.data.payload` or
-  `event.data.headers`, start the API with `startSagasService` from `@netscript/plugin-sagas/service`
-  and pass a [`streamAuthorizer`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
-  that returns the event. A subscriber that reads only metadata needs no change.
-- **Correlation:** `POST /api/v1/sagas/publish` uses `correlationKey` to select the saga instance and
-  returns it in the answer. Before, it used `correlationId` and ignored `correlationKey`. Review
-  clients that send a `correlationKey` other than their `correlationId`: their messages now reach
-  the instance of the key. A client that sends only `correlationId` needs no change.
-- **Concurrency:** `concurrencyKey` now reaches the engine. If a saga declares `.concurrency(...)`, a
-  message with that field uses the slot of the field instead of the one that `key(message)` returns.
-- **Acceptance:** `publish` answers 200 as soon as the runtime accepted the message. A failed write of
-  the stream event no longer changes the answer. Alert on the log line `was accepted, but its stream
-  event was not written` or on the span event `event.write_failed`.
+- **Live events:** `subscribe` sends `messageType`, `correlationId` and `correlationKey` in
+  `event.data`, over REST and RPC. Every other field of `data` stays in the service, including
+  `payload`, `headers` and fields that your own code appended. If a subscriber reads one of them, start
+  the API with `startSagasService` from `@netscript/plugin-sagas/service` and pass a
+  [`streamAuthorizer`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
+  that returns `{ allow: true, event }` with these fields. The stream ends with 401 when the principal
+  of the subscriber expires: sign in again and reconnect with `Last-Event-ID`. Save the id of a
+  heartbeat like the id of an event.
+- **Correlation:** `publish` uses `correlationKey` to select the saga instance and returns it in the
+  answer. Before, it ignored the field. This affects clients that send a `correlationKey` other than
+  their `correlationId`, clients that send only a `correlationKey`, and
+  `sagas publish --correlation-key`. To keep the previous instance, remove `correlationKey` from the
+  request. No change is needed for clients that send only `correlationId`, or for sagas whose
+  `.correlate(...)` returns a key.
+- **Concurrency:** `concurrencyKey` of a request selects the slot of a saga that declares
+  `.concurrency({ limit, key })`. Before, `key(message)` always selected it. To keep `key(message)`,
+  remove `concurrencyKey` from the request. If your host uses `SagaEngine` without the saga runtime,
+  the same applies to `send(target, payload, { concurrencyKey })`.
+- **Acceptance:** `publish` answers 200 when the runtime accepted the message and the write of the
+  stream event has ended, within 5 seconds in total. A failed write no longer changes the answer.
+  Remove code that publishes again because an event is missing from the stream. Retry only a request
+  that ended without a 2xx answer, with the same `idempotencyKey`. To notice lost events, alert on the
+  log line `was accepted, but its stream event was not written` or on the span event
+  `event.write_failed`.
 
 See [Keys of a published message](/durable-workflows/sagas/#keys-of-a-published-message).
 
