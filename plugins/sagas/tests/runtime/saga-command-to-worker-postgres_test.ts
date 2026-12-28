@@ -78,6 +78,60 @@ async function commitSagaCommand(url: string): Promise<void> {
   }
 }
 
+/** Adopt a database whose outbox Prisma created and that still holds one open command. */
+async function adoptPrismaOutbox(url: string): Promise<void> {
+  const root = await Deno.makeTempDir({ prefix: 'saga-adopt-' });
+  try {
+    await using client = createPostgresCommandClient({ connectionString: url });
+    const queries = [
+      `CREATE TABLE "public"."netscript_command_outbox" (
+        "id" text PRIMARY KEY, "execution_id" text NOT NULL, "command_name" text NOT NULL,
+        "command_version" integer NOT NULL, "destination" text NOT NULL, "topic" text NOT NULL,
+        "payload_json" text NOT NULL, "dedupe_key" text NOT NULL, "correlation_id" text NOT NULL,
+        "traceparent" text, "tracestate" text, "available_at" timestamptz(3) NOT NULL,
+        "attempt_count" integer DEFAULT 0 NOT NULL, "claim_token" text,
+        "claim_until" timestamptz(3), "published_at" timestamptz(3),
+        "terminal_at" timestamptz(3), "last_failure" text,
+        "acceptance_identity" varchar(256), "accepted_at" timestamptz(3)
+      )`,
+      `INSERT INTO "public"."netscript_command_outbox" (id, execution_id, command_name,
+        command_version, destination, topic, payload_json, dedupe_key, correlation_id, available_at)
+       VALUES ('message-1', 'billing:invoice-1', 'billing', 1, 'workers', 'send',
+        '{"invoice":1}', 'billing:invoice-1:1', '${correlationKey}', now() - interval '1 day')`,
+    ];
+    for (const query of queries) await client.root.$queryRawUnsafe(query);
+
+    const schemaDir = `${root}/database/postgres/schema`;
+    await Deno.mkdir(schemaDir, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/appsettings.json`,
+      JSON.stringify({
+        NetScript: {
+          Name: 'billing',
+          Version: '1.0.0',
+          PrimaryDatabase: 'main',
+          Databases: { main: { Engine: 'Postgres', Mode: 'Container', DatabaseName: 'billing' } },
+        },
+      }),
+    );
+    await Deno.writeTextFile(
+      `${schemaDir}/app.prisma`,
+      'model Customer {\n  id String @id\n  @@map("customers")\n}\n',
+    );
+    await client.root.$queryRawUnsafe('CREATE TABLE "public"."customers" ("id" text PRIMARY KEY)');
+
+    const cli = new URL('../../../../packages/cli/bin/netscript.ts', import.meta.url).href;
+    const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: ['run', '-A', '--unstable-kv', cli, 'db', 'adopt', '--project-root', root]
+        .concat(['--url', url, '--yes', '--json']),
+    }).output();
+    const decoder = new TextDecoder();
+    assertEquals(code, 0, decoder.decode(stdout) + decoder.decode(stderr));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+}
+
 async function until<T>(read: () => Promise<T | undefined>): Promise<T> {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
@@ -99,153 +153,162 @@ function setEnv(values: Readonly<Record<string, string>>): () => void {
   };
 }
 
-Deno.test({
-  name: 'a saga command from ns_sagas runs one job, also when the relay sends it twice',
-  ignore: adminUrl === undefined,
-  // The workers service keeps its queue and stream clients open for the life of its process.
-  sanitizeOps: false,
-  sanitizeResources: false,
-  async fn() {
-    await using testDb = await createTestDatabase({ adminUrl: adminUrl!, prefix: 'saga_worker' });
-    await commitSagaCommand(testDb.url);
+const sources = [
+  ['a saga command from ns_sagas', commitSagaCommand],
+  ['a command from an adopted Prisma outbox', adoptPrismaOutbox],
+] as const;
 
-    // The service and the worker share each queue object, so that memory is enough.
-    const restoreKv = setEnv({ services__kv__sqlite__0: ':memory:' });
-    let restoreDiscovery = () => {};
-    let service: RunningService | undefined;
-    let worker: Worker | undefined;
-    let working: Promise<void> | undefined;
-    const relayHost = new AbortController();
-    let relaying: Promise<void> | undefined;
-    try {
-      const native = await getRawKv();
-      const kv = new DenoKvAdapter(native);
-      const jobs = new KvJobRegistry({ kv });
-      await jobs.registerJob({ id: job.id, name: 'Send invoice', entrypoint: './send.ts' });
+for (const [name, prepare] of sources) {
+  Deno.test({
+    name: `${name} runs one job, also when the relay sends it twice`,
+    ignore: adminUrl === undefined,
+    // The workers service keeps its queue and stream clients open for the life of its process.
+    sanitizeOps: false,
+    sanitizeResources: false,
+    async fn() {
+      await using testDb = await createTestDatabase({ adminUrl: adminUrl!, prefix: 'saga_worker' });
+      await prepare(testDb.url);
 
-      service = await startWorkersService(
-        {
-          db: { getClient: () => Promise.reject(new Error('unexpected database access')) },
-          contracts: {},
-          kv: {},
-          logger: {},
-          env: {},
-        },
-        {
-          auth: { public: true, reason: 'Loopback fixture' },
-          serve: { hostname: '127.0.0.1', port: 0, handleSignals: false },
-        },
-      );
-      restoreDiscovery = setEnv({
-        services__workers__http__0: `http://127.0.0.1:${service.addr.port}`,
-      });
-      const workers = createServiceClient({
-        contract: createWorkersContract<{ 'send-invoice': { invoice: number } }>(),
-        serviceName: 'workers',
-        routerName: 'workers',
-      });
+      // The service and the worker share each queue object, so that memory is enough.
+      const restoreKv = setEnv({ services__kv__sqlite__0: ':memory:' });
+      let restoreDiscovery = () => {};
+      let service: RunningService | undefined;
+      let worker: Worker | undefined;
+      let working: Promise<void> | undefined;
+      const relayHost = new AbortController();
+      let relaying: Promise<void> | undefined;
+      try {
+        const native = await getRawKv();
+        const kv = new DenoKvAdapter(native);
+        const jobs = new KvJobRegistry({ kv });
+        await jobs.registerJob({ id: job.id, name: 'Send invoice', entrypoint: './send.ts' });
 
-      const payloads: unknown[] = [];
-      worker = new Worker({
-        workerId: 'saga-worker',
-        queue: getJobQueue(),
-        taskQueue: getTaskQueue(),
-        registry: {
-          get: async (id) => {
-            const registered = await jobs.get(id);
-            return registered && {
-              ...registered,
-              handler: ({ payload }) => {
-                payloads.push(payload);
-                return { success: true };
-              },
-            };
+        service = await startWorkersService(
+          {
+            db: { getClient: () => Promise.reject(new Error('unexpected database access')) },
+            contracts: {},
+            kv: {},
+            logger: {},
+            env: {},
           },
-        },
-        taskRegistry: new KvTaskRegistry({ kv }),
-        taskExecutor: { execute: () => Promise.reject(new Error('unexpected task')) },
-        executionState: new KvExecutionState({ kv, workerId: 'saga-worker' }),
-        idempotency: new KvWorkerIdempotencyStore({ kv }),
-        deadLetters: new KvDeadLetterStore({ queueName: 'job-failures', denoKv: native }),
-      });
-      working = worker.start();
+          {
+            auth: { public: true, reason: 'Loopback fixture' },
+            serve: { hostname: '127.0.0.1', port: 0, handleSignals: false },
+          },
+        );
+        restoreDiscovery = setEnv({
+          services__workers__http__0: `http://127.0.0.1:${service.addr.port}`,
+        });
+        const workers = createServiceClient({
+          contract: createWorkersContract<{ 'send-invoice': { invoice: number } }>(),
+          serviceName: 'workers',
+          routerName: 'workers',
+        });
 
-      // The connection has no search_path: the store names the schema of the saga tables.
-      await using commands = createPostgresCommandClient({ connectionString: testDb.url });
-      const sink = createWorkerCommandOutboxSink({
-        id: 'workers',
-        targets: new Map([['send', { kind: 'job' as const, id: job.id }]]),
-        workers: createWorkerCommandClient(workers),
-      });
-      const receipts: CommandOutboxAcceptance[] = [];
-      relaying = runCommandRelay({
-        store: createPostgresCommandOutboxRelayStore(commands.transactions, {
-          transactionTimeoutMs: 5_000,
-          schema: nsSagasSpace.namespace,
-          recovery: true,
-          root: commands.root,
-        }),
-        sinks: new Map([['workers', {
+        const payloads: unknown[] = [];
+        worker = new Worker({
+          workerId: 'saga-worker',
+          queue: getJobQueue(),
+          taskQueue: getTaskQueue(),
+          registry: {
+            get: async (id) => {
+              const registered = await jobs.get(id);
+              return registered && {
+                ...registered,
+                handler: ({ payload }) => {
+                  payloads.push(payload);
+                  return { success: true };
+                },
+              };
+            },
+          },
+          taskRegistry: new KvTaskRegistry({ kv }),
+          taskExecutor: { execute: () => Promise.reject(new Error('unexpected task')) },
+          executionState: new KvExecutionState({ kv, workerId: 'saga-worker' }),
+          idempotency: new KvWorkerIdempotencyStore({ kv }),
+          deadLetters: new KvDeadLetterStore({ queueName: 'job-failures', denoKv: native }),
+        });
+        working = worker.start();
+
+        // The connection has no search_path: the store names the schema of the saga tables.
+        await using commands = createPostgresCommandClient({ connectionString: testDb.url });
+        const sink = createWorkerCommandOutboxSink({
           id: 'workers',
-          async publish(event, signal) {
-            const receipt = await sink.publish(event, signal);
-            if (receipt) receipts.push(receipt);
-            // The workers service has accepted the command, but the relay does not learn it.
-            if (receipts.length === 1) throw new CommandRelayError('unavailable');
-            return receipt;
-          },
-        }]]),
-        signal: relayHost.signal,
-        retryDelayMs: () => 1,
-        retentionConfigured: true,
-      });
+          targets: new Map([['send', { kind: 'job' as const, id: job.id }]]),
+          workers: createWorkerCommandClient(workers),
+        });
+        const receipts: CommandOutboxAcceptance[] = [];
+        relaying = runCommandRelay({
+          store: createPostgresCommandOutboxRelayStore(commands.transactions, {
+            transactionTimeoutMs: 5_000,
+            schema: nsSagasSpace.namespace,
+            recovery: true,
+            root: commands.root,
+          }),
+          sinks: new Map([['workers', {
+            id: 'workers',
+            async publish(event, signal) {
+              const receipt = await sink.publish(event, signal);
+              if (receipt) receipts.push(receipt);
+              // The workers service has accepted the command, but the relay does not learn it.
+              if (receipts.length === 1) throw new CommandRelayError('unavailable');
+              return receipt;
+            },
+          }]]),
+          signal: relayHost.signal,
+          retryDelayMs: () => 1,
+          retentionConfigured: true,
+        });
 
-      const settled = await until(async () => {
-        const [row] = await commands.root.$queryRawUnsafe<
-          { identity: string; accepted_at: Date; attempts: number }[]
-        >(
-          `SELECT acceptance_identity AS identity, accepted_at, attempt_count AS attempts
+        const settled = await until(async () => {
+          const [row] = await commands.root.$queryRawUnsafe<
+            { identity: string; accepted_at: Date; attempts: number }[]
+          >(
+            `SELECT acceptance_identity AS identity, accepted_at, attempt_count AS attempts
            FROM "${nsSagasSpace.namespace}".netscript_command_outbox
            WHERE published_at IS NOT NULL`,
-        );
-        return row;
-      });
-      assertEquals(receipts.length, 2);
-      assertEquals(receipts[1], receipts[0]);
-      assertEquals(settled, {
-        identity: receipts[0].identity,
-        accepted_at: receipts[0].acceptedAt,
-        attempts: 2,
-      });
+          );
+          return row;
+        });
+        assertEquals(receipts.length, 2);
+        assertEquals(receipts[1], receipts[0]);
+        assertEquals(settled, {
+          identity: receipts[0].identity,
+          accepted_at: receipts[0].acceptedAt,
+          attempts: 2,
+        });
 
-      const execution = await until(async () => {
-        const found = await jobs.findExecution(settled.identity);
-        return found?.completedAt ? found : undefined;
-      });
-      assertEquals([execution.correlationId, execution.payload], [correlationKey, { invoice: 1 }]);
-      const overHttp = await workers.getExecution({
-        jobId: job.id,
-        executionId: settled.identity,
-      });
-      assertEquals([overHttp.executionId, overHttp.status], [settled.identity, 'completed']);
+        const execution = await until(async () => {
+          const found = await jobs.findExecution(settled.identity);
+          return found?.completedAt ? found : undefined;
+        });
+        assertEquals([execution.correlationId, execution.payload], [correlationKey, {
+          invoice: 1,
+        }]);
+        const overHttp = await workers.getExecution({
+          jobId: job.id,
+          executionId: settled.identity,
+        });
+        assertEquals([overHttp.executionId, overHttp.status], [settled.identity, 'completed']);
 
-      // A later job has to leave the queue behind any second message of the command.
-      const last = await workers.triggerJob({ id: job.id, payload: { invoice: 2 } });
-      await until(async () => (await jobs.findExecution(last.runId))?.completedAt ?? undefined);
-      assertEquals(payloads, [{ invoice: 1 }, { invoice: 2 }]);
-      const listed = await new KvExecutionState({ kv }).listByJob(job.id);
-      assertEquals(listed.map(({ id }) => id).sort(), [settled.identity, last.runId].sort());
-    } finally {
-      relayHost.abort();
-      await relaying;
-      await worker?.stop();
-      await working;
-      await service?.stop();
-      await getJobQueue().stop();
-      await getTaskQueue().stop();
-      await closeKv();
-      restoreDiscovery();
-      restoreKv();
-    }
-  },
-});
+        // A later job has to leave the queue behind any second message of the command.
+        const last = await workers.triggerJob({ id: job.id, payload: { invoice: 2 } });
+        await until(async () => (await jobs.findExecution(last.runId))?.completedAt ?? undefined);
+        assertEquals(payloads, [{ invoice: 1 }, { invoice: 2 }]);
+        const listed = await new KvExecutionState({ kv }).listByJob(job.id);
+        assertEquals(listed.map(({ id }) => id).sort(), [settled.identity, last.runId].sort());
+      } finally {
+        relayHost.abort();
+        await relaying;
+        await worker?.stop();
+        await working;
+        await service?.stop();
+        await getJobQueue().stop();
+        await getTaskQueue().stop();
+        await closeKv();
+        restoreDiscovery();
+        restoreKv();
+      }
+    },
+  });
+}
