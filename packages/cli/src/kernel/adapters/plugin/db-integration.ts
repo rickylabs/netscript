@@ -15,7 +15,7 @@ import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.t
 import type { ScaffolderPort, TemplatePort } from '../../ports/template-port.ts';
 import { DbEngineRegistry } from '../../application/registries/db-engine-registry.ts';
 import { buildSpaceSnapshotJson } from '../database/drizzle/control-plane-adapter.ts';
-import { parseMigrationsModule } from '../database/drizzle/fast-schema-parser.ts';
+import { parseMigrationsModule, parseSpaceFile } from '../database/drizzle/fast-schema-parser.ts';
 import { DatabaseScaffolder } from '../database/scaffolder.ts';
 import { DatabaseWorkspaceMutator } from '../database/workspace-mutator.ts';
 import { DbWorkspaceResolver, findConfiguredDatabase } from '../database/workspace-resolver.ts';
@@ -263,7 +263,7 @@ export async function copyPluginSchemasToRootDb(
     return [];
   }
 
-  const spaceId = extractSpaceId(spaceEntry.content);
+  const spaceId = parseSpaceFile(spaceEntry.content).id;
   if (!spaceId || RESERVED_SPACE_IDS.has(spaceId)) {
     throw new ScaffoldValidationError(
       `Plugin "${pluginName}" space descriptor "${spaceEntry.path}" must declare a valid non-reserved defineDbSpace("<spaceId>", ...) identifier.`,
@@ -411,10 +411,6 @@ async function collectDrizzleSpaceFragments(
     }
   }
   return [];
-}
-
-function extractSpaceId(spaceSource: string): string | undefined {
-  return /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(spaceSource)?.[1];
 }
 
 function prepareSpaceFragmentForEngine(

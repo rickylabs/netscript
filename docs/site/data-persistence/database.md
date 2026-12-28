@@ -169,7 +169,7 @@ CI scripts.
 | `netscript db status` | Reports applied and pending migrations for the target. |
 | `netscript db doctor` | Checks target wiring, driver availability, single-writer SQLite/Turso hazards, and principal configuration. |
 | `netscript db dto-emit` | Regenerates browser-safe `@database/dto` files from Drizzle spaces. |
-| `netscript db adopt` | One-shot migration tool converting a legacy Prisma workspace to Drizzle spaces and preserving history. |
+| `netscript db adopt` | Converts a Prisma PostgreSQL workspace and its database into Drizzle spaces. See [Adopt a Prisma database](/reference/cli/commands/#adopt-a-prisma-database). |
 
 [Migrate the database](/data-persistence/how-to/database-migration/) covers the full command list,
 `AutoMigrate` policies (`on-start`, `watch`, `explicit`, `off`), and `AutoSeed` behavior.

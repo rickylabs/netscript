@@ -1,4 +1,4 @@
-import { pgIdentifier, quoteIdent, quoteLiteral } from './identifiers.ts';
+import { pgIdentifier, quoteIdent, quoteLiteral, quotePhysicalName } from './identifiers.ts';
 
 /** Canonical NOLOGIN role assumed via `SET LOCAL ROLE` for tenant queries. */
 export const TENANT_ROLE_NAME = 'netscript_app_tenant';
@@ -199,7 +199,9 @@ export function buildPrincipalProvisioningSql(
     if (!grant.privileges.length || grant.privileges.some((p) => !ALLOWED_PRIVILEGES.has(p))) {
       throw new TypeError('Invalid table privilege grant.');
     }
-    const qualified = `${quoteIdent(grant.schema, 'schema')}.${quoteIdent(grant.table, 'table')}`;
+    const qualified = `${quoteIdent(grant.schema, 'schema')}.${
+      quotePhysicalName(grant.table, 'table')
+    }`;
     const privs = Array.from(new Set(grant.privileges)).join(', ');
     statements.push(
       `GRANT ${privs} ON TABLE ${qualified} TO ${quoteIdent(runtimeRole, 'role')}, ${
@@ -209,7 +211,9 @@ export function buildPrincipalProvisioningSql(
   }
 
   for (const target of options.rlsTables ?? []) {
-    const qualified = `${quoteIdent(target.schema, 'schema')}.${quoteIdent(target.table, 'table')}`;
+    const qualified = `${quoteIdent(target.schema, 'schema')}.${
+      quotePhysicalName(target.table, 'table')
+    }`;
     statements.push(`ALTER TABLE ${qualified} ENABLE ROW LEVEL SECURITY;`);
     statements.push(`ALTER TABLE ${qualified} FORCE ROW LEVEL SECURITY;`);
   }

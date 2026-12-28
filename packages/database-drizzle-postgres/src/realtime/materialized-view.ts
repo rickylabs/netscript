@@ -3,7 +3,13 @@ import { normalizePostgresConnectionString } from '@netscript/database/connectio
 import { createSingleflight } from '@netscript/kv/singleflight';
 import { createNativePostgresPool } from '../adapters/postgres-pool.ts';
 import { mapPostgresError } from '../domain/errors.ts';
-import { pgIdentifier, quoteIdent, targetIdentifier } from '../domain/identifiers.ts';
+import {
+  pgIdentifier,
+  physicalName,
+  quoteIdent,
+  quotePhysicalName,
+  targetIdentifier,
+} from '../domain/identifiers.ts';
 import { TENANT_ROLE_NAME } from '../domain/principals.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
 import {
@@ -123,9 +129,9 @@ export function createMaterializedViewRefresher(
 ): MaterializedViewRefresher {
   const target = targetIdentifier(options.target);
   const space = pgIdentifier(options.space, 'space');
-  const view = pgIdentifier(options.view, 'view');
+  const view = physicalName(options.view, 'view');
   const uniqueIndex = options.descriptor.materialized?.uniqueIndex
-    ? pgIdentifier(options.descriptor.materialized.uniqueIndex, 'unique index')
+    ? physicalName(options.descriptor.materialized.uniqueIndex, 'unique index')
     : null;
   if (!uniqueIndex) {
     throw new DbError('db.capability.unsupported', { target, space, entity: view });
@@ -140,7 +146,7 @@ export function createMaterializedViewRefresher(
   const singleflight = createSingleflight({ softTtlMs: 0, staleWhileRevalidateMs: 0 });
   const flightKey = `${target}:${space}:${view}`;
   const tableSql = watermarkTableSql(space);
-  const qualifiedView = `${quoteIdent(space, 'space')}.${quoteIdent(view, 'view')}`;
+  const qualifiedView = `${quoteIdent(space, 'space')}.${quotePhysicalName(view, 'view')}`;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
@@ -206,7 +212,7 @@ export function createMaterializedViewRefresher(
         `SELECT EXISTS (
            SELECT 1 FROM pg_catalog.pg_roles r
            WHERE r.rolname IN ($1, 'tenant_runtime')
-             AND pg_catalog.has_table_privilege(r.oid, ($2 || '.' || $3)::regclass, 'SELECT')
+             AND pg_catalog.has_table_privilege(r.oid, pg_catalog.format('%I.%I', $2::text, $3::text)::regclass, 'SELECT')
          ) AS granted`,
         [TENANT_ROLE_NAME, space, view],
       );

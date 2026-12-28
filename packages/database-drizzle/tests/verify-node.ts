@@ -82,7 +82,7 @@ async function setup(cwd: string) {
   for (const [subpath, entry] of Object.entries<string>(manifest.exports)) {
     local[manifest.name + subpath.slice(1)] = './drizzle/' + entry.slice(2);
   }
-  assert.equal(Object.keys(local).length, 7);
+  assert.equal(Object.keys(local).length, 8);
   await Deno.writeTextFile(
     join(cwd, 'deno.json'),
     JSON.stringify({ nodeModulesDir: 'auto', imports: { ...imports, ...local } }),
@@ -139,7 +139,7 @@ try {
     const consumer = join(dir, 'consumer.ts');
     await Deno.copyFile(join(pkg, 'tests/consumer.ts'), consumer);
     const snapshot = JSON.parse(await command(cwd, binary, [...args, consumer]));
-    assert.equal(snapshot.entries, 6);
+    assert.equal(snapshot.entries, 7);
     if (results.length) assert.deepEqual(snapshot, results[0]);
     results.push(snapshot);
   }

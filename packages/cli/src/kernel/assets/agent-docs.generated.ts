@@ -31,7 +31,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/database": [".","./commands","./commands/postgres","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./pg-fast","./ports","./ports/operations","./runtime"],
 
-  "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
+  "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./prisma-source","./telemetry"],
 
   "@netscript/database-drizzle-mssql": [".","./migrations","./testing"],
 

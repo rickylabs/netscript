@@ -1,5 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
-import { pgIdentifier, targetIdentifier } from '../domain/identifiers.ts';
+import { pgIdentifier, physicalName, targetIdentifier } from '../domain/identifiers.ts';
 import { TENANT_ROLE_NAME } from '../domain/principals.ts';
 
 /** Targets, roles and relations audited by `verifyRlsPrincipals`. */
@@ -137,7 +137,7 @@ export async function verifyRlsPrincipals(
   // 2. Verify FORCE ROW LEVEL SECURITY and active policy targeting tenantRole.
   for (const entry of options.rlsTables) {
     const schema = pgIdentifier(entry.schema, 'schema');
-    const table = pgIdentifier(entry.table, 'table');
+    const table = physicalName(entry.table, 'table');
     const res = await querier.query<{
       readonly relrowsecurity: boolean;
       readonly relforcerowsecurity: boolean;
@@ -173,7 +173,7 @@ export async function verifyRlsPrincipals(
   // 3. Verify regular views explicitly set security_invoker=true (reject NULL, absent, or false).
   for (const entry of options.views ?? []) {
     const schema = pgIdentifier(entry.schema, 'schema');
-    const view = pgIdentifier(entry.view, 'view');
+    const view = physicalName(entry.view, 'view');
     const res = await querier.query<{
       readonly has_invoker: boolean;
     }>(
@@ -195,7 +195,7 @@ export async function verifyRlsPrincipals(
   // 4. Verify cross-tenant materialized views grant NO SELECT privilege to runtime or tenant roles.
   for (const entry of options.crossTenantMaterializedViews ?? []) {
     const schema = pgIdentifier(entry.schema, 'schema');
-    const view = pgIdentifier(entry.view, 'view');
+    const view = physicalName(entry.view, 'view');
     const res = await querier.query<{
       readonly runtime_select: boolean;
       readonly tenant_select: boolean;
