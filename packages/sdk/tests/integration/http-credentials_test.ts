@@ -145,6 +145,30 @@ Deno.test('defineServices keeps cookie-bound services out of shared caches', () 
   assertEquals(Object.keys(services.queryUtils), ['omitted']);
 });
 
+Deno.test('defineServices resolves the service URL with the given function', async () => {
+  const calls: unknown[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    calls.push(new URL(url instanceof Request ? url.url : url).origin);
+    return Promise.resolve(Response.json({ json: 'ok' }));
+  };
+  try {
+    const { clients } = defineServices({
+      members: {
+        contract,
+        resolveServiceUrl: (name, protocol) => {
+          calls.push([name, protocol]);
+          return 'https://api.example.test/ignored';
+        },
+      },
+    });
+    await clients.members.read();
+  } finally {
+    globalThis.fetch = original;
+  }
+  assertEquals(calls, [['members', 'http'], 'https://api.example.test']);
+});
+
 Deno.test('defineServices applies the transport policy to its requests', async () => {
   const key = 'services__included__http__0';
   const previous = Deno.env.get(key);

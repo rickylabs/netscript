@@ -171,7 +171,7 @@ Deno.test('RFC 0011 F-5 export counts and server-only subpath boundaries stay bo
     {
       label: './presets',
       url: new URL('../src/presets/mod.ts', import.meta.url),
-      maxSymbols: 98,
+      maxSymbols: 99,
       forbidInProcessSymbols: true,
     },
     {

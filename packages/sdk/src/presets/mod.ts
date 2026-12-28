@@ -122,4 +122,5 @@ export type {
   ServiceClientTransport,
   ServiceRequestOptions,
   ServiceRequestRest,
+  ServiceUrlResolver,
 } from '../ports/service-client.ts';
