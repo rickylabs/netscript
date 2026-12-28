@@ -185,6 +185,7 @@ const ALLOCATED = new Map([
 for (
   const { title, enabled, declared, expected } of [
     { title: 'no app', enabled: [], declared: undefined, expected: '' },
+    { title: 'no app and an empty declaration', enabled: [], declared: ' , ', expected: '' },
     {
       title: 'no app and one declared origin',
       enabled: [],
