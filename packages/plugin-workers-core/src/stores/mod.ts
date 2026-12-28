@@ -13,6 +13,7 @@ export type {
   KvWorkerIdempotencyStoreOptions,
   WorkerIdempotencyKvStore,
 } from './kv-worker-idempotency-store.ts';
+export type { WorkerTriggerReceipt } from './kv-worker-trigger-acceptance.ts';
 export type {
   WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,

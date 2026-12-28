@@ -37,7 +37,17 @@ export type TaskDefinitionResponse = Readonly<Record<string, unknown>>;
 export type SSEEvent = Readonly<Record<string, unknown>>;
 
 /** Output returned by the trigger-job procedure. */
-export type JobTriggerOutput = Readonly<{ jobId: string; triggered: boolean }>;
+export type JobTriggerOutput = Readonly<{
+  jobId: string;
+  triggered: boolean;
+  /**
+   * Id of the run. Read it with `getExecution` once a worker has taken the message from the queue;
+   * until then the execution does not exist.
+   */
+  runId: string;
+  /** ISO 8601 time of the acceptance. A repeated idempotency key gives the first time. */
+  acceptedAt: string;
+}>;
 
 /** Input accepted by the trigger-task procedure. */
 export type TaskTriggerInput = Readonly<{
@@ -47,10 +57,27 @@ export type TaskTriggerInput = Readonly<{
   priority?: number;
   delay?: number;
   correlationId?: string;
+  traceparent?: string;
+  tracestate?: string;
+  /**
+   * Stable key of this trigger, at most 256 characters. The same key and payload give the first
+   * receipt again and one run. Reusing the key with another payload is a validation error.
+   */
+  idempotencyKey?: string;
 }>;
 
 /** Output returned by the trigger-task procedure. */
-export type TaskTriggerOutput = Readonly<{ taskId: string; triggered: boolean }>;
+export type TaskTriggerOutput = Readonly<{
+  taskId: string;
+  triggered: boolean;
+  /**
+   * Id of the run. Read it with `getTaskExecution` once a worker has taken the message from the
+   * queue; until then the execution does not exist.
+   */
+  runId: string;
+  /** ISO 8601 time of the acceptance. A repeated idempotency key gives the first time. */
+  acceptedAt: string;
+}>;
 
 /**
  * Public contract shape for worker service clients.

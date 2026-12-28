@@ -85,6 +85,10 @@ export type ExecutionRecord = Readonly<
 
 /** Options for creating a worker execution record. */
 export type CreateExecutionOptions = Readonly<{
+  /**
+   * Execution id to use. A record that already has this id starts over. Default is a new UUID.
+   */
+  id?: string;
   /** Runtime concept represented by this execution. */
   concept?: ExecutionConcept;
   /** Job or task identifier associated with the execution. */
@@ -175,7 +179,7 @@ export class KvExecutionState {
   async create(options: CreateExecutionOptions): Promise<ExecutionRecord> {
     const now = this.#now().toISOString();
     const record = validateExecution({
-      id: crypto.randomUUID(),
+      id: options.id ?? crypto.randomUUID(),
       concept: options.concept ?? 'job',
       jobId: options.jobId,
       topic: options.topic ?? DEFAULT_TOPIC,

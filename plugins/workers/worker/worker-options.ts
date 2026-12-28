@@ -50,6 +50,8 @@ export interface WorkerExecutionRecord {
 
 /** Options for creating a worker execution record. */
 export type WorkerCreateExecutionOptions = Readonly<{
+  /** Execution id carried by the message; without it the state store creates one. */
+  id?: string;
   /** Execution concept. */
   concept?: 'job' | 'task';
   /** Job or task identifier. */

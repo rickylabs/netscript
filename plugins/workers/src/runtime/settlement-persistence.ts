@@ -377,6 +377,39 @@ export async function recordJobFailureBestEffort(
 }
 
 /**
+ * Leave a failed record for a delivery that ended before its execution started, such as a job that
+ * was disabled meanwhile. The caller who triggered it already holds this id and has to find out.
+ */
+export async function recordRefusedExecutionBestEffort(
+  workerId: string,
+  executionState: WorkerExecutionState,
+  options: WorkerCreateExecutionOptions,
+  error: unknown,
+): Promise<void> {
+  if (options.id === undefined) return;
+  try {
+    await createExecutionWithRetry(executionState, options);
+  } catch (stateError) {
+    console.error(
+      `[Worker ${workerId}] Failed to record refused execution:`,
+      stateError instanceof Error ? stateError.message : String(stateError),
+    );
+    return;
+  }
+  await recordExecutionFailureBestEffort(
+    workerId,
+    'refused execution',
+    executionState,
+    options.id,
+    {
+      status: 'failed',
+      exitCode: 1,
+      error: error instanceof Error ? error.message : String(error),
+    },
+  );
+}
+
+/**
  * Best-effort reporting for post-effect settlement or diagnostic faults.
  *
  * Diagnostic sink failures are swallowed so reporting can never convert a settled

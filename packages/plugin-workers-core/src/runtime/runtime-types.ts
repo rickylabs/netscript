@@ -175,6 +175,8 @@ export type JobMessage = Readonly<
     readonly triggeredAt?: string;
     readonly payload?: Record<string, unknown>;
     readonly idempotencyKey?: string;
+    /** Id the execution record gets, when the producer already gave it to its caller. */
+    readonly executionId?: string;
     readonly priority?: number;
     readonly correlationId?: string;
     readonly traceparent?: string;
@@ -191,6 +193,8 @@ export type TaskMessage = Readonly<
     readonly triggeredAt?: string;
     readonly payload?: Record<string, unknown>;
     readonly idempotencyKey?: string;
+    /** Id the execution record gets, when the producer already gave it to its caller. */
+    readonly executionId?: string;
     readonly priority?: number;
     readonly correlationId?: string;
     readonly traceparent?: string;

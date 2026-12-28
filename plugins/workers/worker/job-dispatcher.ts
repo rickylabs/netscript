@@ -21,6 +21,7 @@ import {
   logPostEffectSettlementFailure,
   recordExecutionFailureBestEffort,
   recordJobFailureBestEffort,
+  recordRefusedExecutionBestEffort,
   releaseClaimWithRetry,
   settleExecutionCompletion,
   startExecutionWithVerification,
@@ -142,6 +143,7 @@ export async function processWorkerJob(
     const execution = await createExecutionWithRetry(
       context.executionState,
       {
+        id: message.executionId,
         jobId,
         maxAttempts: 1 + resolveJobRetryPolicy(jobDef, jobDef.handler).maxRetries,
         topic,
@@ -298,6 +300,16 @@ export async function processWorkerJob(
         await requeueOrThrow(queueContext, lease, error, attemptFailed);
         return;
       }
+      if (!executionId) {
+        await recordRefusedExecutionBestEffort(context.workerId, context.executionState, {
+          id: message.executionId,
+          jobId,
+          topic: message.topic ?? DEFAULT_TOPIC,
+          triggeredBy,
+          payload,
+          correlationId,
+        }, error);
+      }
       if (!(error instanceof Error && error.name === 'AbortError')) {
         await deadLetter(
           error instanceof Error ? error.message : String(error),
@@ -390,6 +402,7 @@ export async function processWorkerTask(
     const execution = await createExecutionWithRetry(
       context.executionState,
       {
+        id: message.executionId,
         concept: 'task',
         jobId: taskId,
         topic,
@@ -481,6 +494,16 @@ export async function processWorkerTask(
       (currentClaim && !currentClaim.claimed && !currentClaim.alreadyApplied)
     ) {
       await requeueOrThrow(queueContext, lease, error, false);
+    } else if (!executionId) {
+      await recordRefusedExecutionBestEffort(context.workerId, context.executionState, {
+        id: message.executionId,
+        concept: 'task',
+        jobId: taskId,
+        topic,
+        triggeredBy,
+        payload,
+        correlationId,
+      }, error);
     }
   } finally {
     await lease.stop();

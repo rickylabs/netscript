@@ -5,6 +5,12 @@
  * @module
  */
 export { createWorkerCommandOutboxSink } from './src/integration/commands/worker-command-sink.ts';
+export { createWorkerCommandClient } from './src/integration/commands/worker-command-client.ts';
+export type {
+  WorkerTriggerClient,
+  WorkerTriggerRequest,
+} from './src/integration/commands/worker-command-client.ts';
+export type { JobTriggerOutput, TaskTriggerOutput } from './src/contracts/v1/mod.ts';
 export type {
   WorkerCommandClientPort,
   WorkerCommandMetadata,

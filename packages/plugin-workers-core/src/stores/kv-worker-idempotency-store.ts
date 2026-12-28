@@ -28,6 +28,11 @@ import {
   toReceiptSettledClaim,
 } from './kv-worker-idempotency-markers.ts';
 import { type QuarantineKeys, writeQuarantine } from './kv-worker-idempotency-quarantine.ts';
+import {
+  acceptKeyedTrigger,
+  createTriggerReceipt,
+  type WorkerTriggerReceipt,
+} from './kv-worker-trigger-acceptance.ts';
 
 export type {
   AtomicCheck,
@@ -84,6 +89,7 @@ export type KvWorkerIdempotencyStoreOptions = Readonly<{
    * effect was settled while that message was not in hand. Defaults to seven days and never drops
    * below the applied or active TTL. Zero selects the default; a negative or non-finite value
    * throws, as for the environment variable. Fractional values round up to whole milliseconds.
+   * Receipts of keyed triggers are kept for the same time, counted from the end of their delay.
    */
   receiptTtlMs?: number;
   /** Clock used for marker metadata. */
@@ -128,6 +134,44 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       this.#activeTtlMs,
     );
     this.#now = options.now ?? (() => new Date());
+  }
+
+  /**
+   * Accept a trigger, put its message in the queue and return the receipt.
+   *
+   * Without `idempotencyKey` every call is a new run. With it, the same target and payload get the
+   * first receipt again, and `enqueue` runs only while it is unknown whether the message reached the
+   * queue. Returns `null`, without calling `enqueue`, when the key already belongs to another
+   * payload. A rejected `enqueue` rejects this call; the next call with the key tries again with the
+   * same receipt.
+   */
+  async acceptTrigger(
+    input: WorkerIdempotencyInput,
+    enqueue: (receipt: WorkerTriggerReceipt) => Promise<void>,
+    options: Readonly<{ delayMs?: number }> = {},
+  ): Promise<WorkerTriggerReceipt | null> {
+    if (!input.idempotencyKey) {
+      const receipt = createTriggerReceipt(this.#now);
+      await enqueue(receipt);
+      return receipt;
+    }
+    const resolved = await resolveWorkerIdempotencyKey(input);
+    return await acceptKeyedTrigger(
+      {
+        kv: this.#kv,
+        key: [...this.#prefix, 'accepted', resolved.key],
+        expireIn: Math.min(this.#receiptTtlMs + (options.delayMs ?? 0), MAX_EXPIRY_MS),
+        now: this.#now,
+        findKnownExecution: async () => {
+          const settled = await this.#readSettledState(resolved, undefined);
+          return settled?.pendingCompletionOnly
+            ? undefined
+            : settled?.appliedExecutionId ?? settled?.quarantine?.executionId;
+        },
+      },
+      input,
+      enqueue,
+    );
   }
 
   /** Claim the resolved applied key for a single delivery. */

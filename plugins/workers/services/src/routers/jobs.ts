@@ -5,7 +5,13 @@ import {
   validateJobPayload,
 } from '@netscript/plugin-workers-core/runtime';
 import { notFound, validationFailed } from '@netscript/contracts';
-import { getJobQueue, getWorkersRuntime, router, type WorkersHandlers } from './router-context.ts';
+import {
+  getJobQueue,
+  getWorkersRuntime,
+  rejectReusedKey,
+  router,
+  type WorkersHandlers,
+} from './router-context.ts';
 
 export const jobHandlers: WorkersHandlers<
   'listJobs' | 'getJob' | 'createJob' | 'updateJob' | 'deleteJob' | 'triggerJob'
@@ -103,7 +109,7 @@ export const jobHandlers: WorkersHandlers<
       });
     }
 
-    const { jobRegistry: registry } = getWorkersRuntime(context);
+    const { jobRegistry: registry, idempotency } = getWorkersRuntime(context);
     const job = await registry.get(jobId);
 
     if (!job) {
@@ -135,30 +141,47 @@ export const jobHandlers: WorkersHandlers<
     const traceHeaders =
       (context as { traceHeaders?: { traceparent?: string; tracestate?: string } })?.traceHeaders;
 
-    const jobMessage: JobMessage = {
+    const receipt = await idempotency.acceptTrigger(
+      {
+        concept: 'job',
+        targetId: jobId,
+        idempotencyKey: input.idempotencyKey,
+        payload: input.payload,
+      },
+      async ({ executionId, acceptedAt }) => {
+        const jobMessage: JobMessage = {
+          jobId,
+          topic: job.topic ?? DEFAULT_TOPIC,
+          triggeredBy: 'api',
+          triggeredAt: acceptedAt,
+          payload: input.payload,
+          idempotencyKey: input.idempotencyKey,
+          executionId,
+          priority: input.priority ?? 50,
+          correlationId: input.correlationId,
+          traceparent: input.traceparent ?? traceHeaders?.traceparent,
+          tracestate: input.tracestate ?? traceHeaders?.tracestate,
+        };
+        await getJobQueue().enqueue(jobMessage, {
+          delay: input.delay,
+          priority: input.priority,
+          headers: traceHeaders
+            ? {
+              ...(traceHeaders.traceparent ? { traceparent: traceHeaders.traceparent } : {}),
+              ...(traceHeaders.tracestate ? { tracestate: traceHeaders.tracestate } : {}),
+            }
+            : undefined,
+        });
+      },
+      { delayMs: input.delay },
+    );
+    if (!receipt) rejectReusedKey(errors);
+
+    return {
       jobId,
-      topic: job.topic ?? DEFAULT_TOPIC,
-      triggeredBy: 'api',
-      triggeredAt: new Date().toISOString(),
-      payload: input.payload,
-      priority: input.priority ?? 50,
-      correlationId: input.correlationId,
-      traceparent: input.traceparent ?? traceHeaders?.traceparent,
-      tracestate: input.tracestate ?? traceHeaders?.tracestate,
+      triggered: true,
+      runId: receipt.executionId,
+      acceptedAt: receipt.acceptedAt,
     };
-
-    const queue = getJobQueue();
-    await queue.enqueue(jobMessage, {
-      delay: input.delay,
-      priority: input.priority,
-      headers: traceHeaders
-        ? {
-          ...(traceHeaders.traceparent ? { traceparent: traceHeaders.traceparent } : {}),
-          ...(traceHeaders.tracestate ? { tracestate: traceHeaders.tracestate } : {}),
-        }
-        : undefined,
-    });
-
-    return { jobId, triggered: true };
   }),
 };

@@ -3,6 +3,7 @@ import type { JobMessage, TaskMessage } from '@netscript/plugin-workers-core/run
 import type { KvJobRegistry, KvTaskRegistry } from '@netscript/plugin-workers-core/registry';
 import type { KvExecutionState } from '@netscript/plugin-workers-core/state';
 import type { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
+import { validationFailed } from '@netscript/contracts';
 import { createQueue } from '@netscript/queue';
 
 /**
@@ -66,6 +67,12 @@ export function getWorkersRuntime(context: unknown): WorkersServiceRuntime {
     throw new Error('Workers service runtime missing from request context.');
   }
   return runtime;
+}
+
+/** Refuse an idempotency key that was accepted before with another payload. */
+export function rejectReusedKey(errors: unknown): never {
+  const message = 'This idempotency key was already used with another payload.';
+  validationFailed({ errors, message, fieldErrors: { idempotencyKey: [message] } });
 }
 
 let jobQueue: ReturnType<typeof createQueue<JobMessage>> | null = null;
