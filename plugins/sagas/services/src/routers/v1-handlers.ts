@@ -5,8 +5,15 @@ import type { PluginCapabilities } from '@netscript/plugin/contract-base';
 import { getKv } from '@netscript/kv';
 import { notFound } from '@netscript/contracts';
 import { getTraceContext } from '@netscript/telemetry/context';
+import { getActiveSpan } from '@netscript/telemetry/tracer';
+import { validatePrincipalExpiry } from '@netscript/service/auth';
 import { getSagaMetadata, listSagaMetadata } from '../saga-registry.ts';
-import { SagaEventFeedError, SagasError } from '@netscript/plugin-sagas-core/domain';
+import {
+  SagaEventFeedError,
+  SagasError,
+  type SagaSSEEvent,
+} from '@netscript/plugin-sagas-core/domain';
+import { SagaAttributes, SagaSpanEvents } from '@netscript/plugin-sagas-core/telemetry';
 import { router, type SagasHandlers } from './router-context.ts';
 import {
   buildSagaInstanceWhere,
@@ -18,9 +25,11 @@ import {
   mapSagaToResponse,
 } from './v1-helpers.ts';
 import type { SagaInstanceKv } from './v1-helpers.ts';
+import { decideSagaStream, type SagaStreamDecision, streamedSagaEvent } from './stream-access.ts';
 import type {
   PublishSagaMessageOptions,
   SagaPublishEvent,
+  SagaPublishEventWriter,
   SagaPublishMessageInput,
   SagaPublishMessageOutput,
   SagaRuntimeMessage,
@@ -28,6 +37,12 @@ import type {
 } from './v1-types.ts';
 
 const DEFAULT_SAGA_PUBLISH_TIMEOUT_MS = 5_000;
+
+/**
+ * Withheld events after which a heartbeat moves the cursor of the subscriber. The journal retains
+ * 256 events. A heartbeat per event would show the subscriber the traffic of others.
+ */
+const WITHHELD_EVENTS_PER_CURSOR = 64;
 
 /**
  * Capabilities document advertised by the running sagas service.
@@ -168,35 +183,85 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
     });
   }),
 
-  /** Subscribe to real-time saga state updates over SSE. */
-  subscribe: router.subscribe.handler(async function* ({ input, signal, lastEventId, errors }) {
-    try {
-      const kv = await getKv();
-      const feed = new KvSagaEventFeed(kv);
-      for await (const item of feed.subscribe({ afterId: lastEventId, signal })) {
-        if (item.type === 'ready') {
-          yield withEventMeta({
-            type: 'heartbeat' as const,
-            timestamp: new Date().toISOString(),
-            data: { connected: true },
-          }, { retry: 5000 });
-        } else if (!input?.sagaName || item.event.sagaName === input.sagaName) {
-          yield withEventMeta(item.event, { id: item.id, retry: 5000 });
-        }
+  /**
+   * Subscribe to live saga events over SSE. The hook of the service decides before the stream
+   * opens and again for each event. The stream ends when the principal expires.
+   */
+  subscribe: router.subscribe.handler(async ({ input, context, signal, lastEventId, errors }) => {
+    const { principal, streamAuthorizer } = context;
+    const sagaName = input?.sagaName;
+    const requireUnexpiredPrincipal = (): void => {
+      const expiry = principal && validatePrincipalExpiry(principal, Date.now());
+      if (expiry?.ok === false) throw errors.UNAUTHORIZED({ data: { reason: expiry.reason } });
+    };
+    const decide = async (event?: SagaSSEEvent): Promise<SagaStreamDecision> => {
+      let decision: SagaStreamDecision;
+      try {
+        decision = await decideSagaStream(streamAuthorizer, { principal, sagaName, event }, {
+          signal,
+          timeoutMs: context.streamDecisionTimeoutMs,
+        });
+      } catch (error) {
+        signal?.throwIfAborted();
+        console.error('[Sagas API] The stream authorizer failed:', describeError(error));
+        throw errors.SERVICE_UNAVAILABLE({ data: { reason: 'unavailable' } });
       }
-    } catch (error) {
-      if (!(error instanceof SagaEventFeedError)) throw error;
-      const code = error.reason === 'invalid-cursor'
-        ? 'BAD_REQUEST'
-        : error.reason === 'history-lost'
-        ? 'CONFLICT'
-        : 'SERVICE_UNAVAILABLE';
-      throw errors[code]({
-        message: error.message,
-        cause: error,
-        data: { reason: error.reason, oldestId: error.oldestId, latestId: error.latestId },
-      });
+      // The principal can expire while the hook decides.
+      requireUnexpiredPrincipal();
+      return decision;
+    };
+
+    const heartbeat = (id: string | undefined, data?: SagaSSEEvent['data']): SagaSSEEvent =>
+      withEventMeta({
+        type: 'heartbeat',
+        timestamp: new Date().toISOString(),
+        ...(data === undefined ? {} : { data }),
+      }, { ...(id === undefined ? {} : { id }), retry: 5000 });
+
+    requireUnexpiredPrincipal();
+    const opening = await decide();
+    if (!opening.allow) {
+      const refusal = { data: { reason: opening.reason } };
+      throw principal ? errors.FORBIDDEN(refusal) : errors.UNAUTHORIZED(refusal);
     }
+
+    return (async function* () {
+      let withheld = 0;
+      try {
+        const feed = new KvSagaEventFeed(await getKv());
+        for await (const item of feed.subscribe({ afterId: lastEventId, signal })) {
+          if (item.type === 'ready') {
+            yield heartbeat(item.id, { connected: true });
+            continue;
+          }
+          requireUnexpiredPrincipal();
+          const matches = !sagaName || item.event.sagaName === sagaName;
+          const decision = matches ? await decide(item.event) : undefined;
+          if (!decision?.allow) {
+            withheld++;
+            if (withheld % WITHHELD_EVENTS_PER_CURSOR === 0) yield heartbeat(item.id);
+            continue;
+          }
+          withheld = 0;
+          yield withEventMeta(streamedSagaEvent(item.event, decision), {
+            id: item.id,
+            retry: 5000,
+          });
+        }
+      } catch (error) {
+        if (!(error instanceof SagaEventFeedError)) throw error;
+        const code = error.reason === 'invalid-cursor'
+          ? 'BAD_REQUEST'
+          : error.reason === 'history-lost'
+          ? 'CONFLICT'
+          : 'SERVICE_UNAVAILABLE';
+        throw errors[code]({
+          message: error.message,
+          cause: error,
+          data: { reason: error.reason, oldestId: error.oldestId, latestId: error.latestId },
+        });
+      }
+    })();
   }),
 
   /** Get execution history for a saga instance. */
@@ -223,50 +288,92 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
   }),
 };
 
-/** Publish a contract message through the real saga runtime before acknowledging it. */
+/**
+ * Publish a contract message and answer with its acceptance.
+ *
+ * The runtime accepts the message first. Its event on the live stream follows: it is an
+ * observation in another store, so losing it is logged and traced but never fails the request.
+ */
 export async function publishSagaMessage(
   input: SagaPublishMessageInput,
   options: PublishSagaMessageOptions,
 ): Promise<SagaPublishMessageOutput> {
-  const { type, payload, correlationId, idempotencyKey } = input;
+  const { type, payload, correlationId, idempotencyKey, concurrencyKey } = input;
+  const correlation = {
+    correlationId,
+    ...(input.correlationKey === undefined ? {} : { correlationKey: input.correlationKey }),
+  };
+  const correlationKey = input.correlationKey ?? correlationId;
   const message: SagaRuntimeMessage = Object.freeze({
     type,
     payload: payload ?? {},
-    correlationKey: correlationId,
+    correlationKey,
+    // The runtime derives the flow from the key, so only a different identifier has to travel.
+    ...(correlationId === correlationKey ? {} : { correlationId }),
     idempotencyKey,
+    concurrencyKey,
     occurredAt: new Date(),
     traceparent: options.traceHeaders?.traceparent,
     tracestate: options.traceHeaders?.tracestate,
   });
+  const timeoutMs = options.timeoutMs ?? DEFAULT_SAGA_PUBLISH_TIMEOUT_MS;
+  const startedAt = performance.now();
 
   options.signal?.throwIfAborted();
   await publishWithinDeadline(
     options.runtime.publish(message, {
       idempotencyKey,
+      concurrencyKey,
       traceparent: message.traceparent,
       tracestate: message.tracestate,
     }),
-    options.timeoutMs ?? DEFAULT_SAGA_PUBLISH_TIMEOUT_MS,
+    timeoutMs,
     options.signal,
   );
 
-  const event: SagaPublishEvent = {
-    type: 'saga:message_received',
-    timestamp: new Date().toISOString(),
-    correlationId,
-    data: { messageType: type, correlationId, payload, headers: options.traceHeaders ?? {} },
-  };
-  options.signal?.throwIfAborted();
-  const write = options.writeEvent
-    ? options.writeEvent(event)
-    : writeSagaPublishEvent(event, options.signal);
-  await (options.signal ? abortable(write, options.signal) : write);
+  await recordPublishEvent(
+    {
+      type: 'saga:message_received',
+      timestamp: new Date().toISOString(),
+      ...correlation,
+      data: { messageType: type, ...correlation, payload, headers: options.traceHeaders ?? {} },
+    },
+    type,
+    options.writeEvent ?? writeSagaPublishEvent,
+    Math.max(0, timeoutMs - (performance.now() - startedAt)),
+  );
 
-  return {
-    published: true,
-    messageType: type,
-    correlationId,
-  };
+  return { published: true, messageType: type, ...correlation };
+}
+
+/** Write the stream event of an accepted message; a failure is reported, never thrown. */
+async function recordPublishEvent(
+  event: SagaPublishEvent,
+  messageType: string,
+  write: SagaPublishEventWriter,
+  timeoutMs: number,
+): Promise<void> {
+  // The client may be gone by now, so only the publish deadline ends the write.
+  const deadline = AbortSignal.timeout(Math.ceil(timeoutMs));
+  try {
+    await abortable(write(event, deadline), deadline);
+  } catch (error) {
+    console.error(
+      `[Sagas API] Message ${messageType} was accepted, but its stream event was not written:`,
+      describeError(error),
+    );
+    getActiveSpan()?.addEvent(SagaSpanEvents.EVENT_WRITE_FAILED, {
+      [SagaAttributes.SAGA_EVENT_TYPE]: messageType,
+      [SagaAttributes.ERROR_CLASS]: error instanceof Error ? error.name : typeof error,
+    });
+  }
+}
+
+/** Name and message of an error and its cause. The objects may carry a stored payload. */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return typeof error;
+  const own = `${error.name}: ${error.message}`;
+  return error.cause instanceof Error ? `${own} (${describeError(error.cause)})` : own;
 }
 
 async function publishWithinDeadline(
@@ -301,7 +408,7 @@ function contextSagaRuntime(context: SagaServiceContext) {
   throw SagasError.validationFailed('Sagas API publish requires a started saga runtime.');
 }
 
-async function writeSagaPublishEvent(event: SagaPublishEvent, signal?: AbortSignal): Promise<void> {
+async function writeSagaPublishEvent(event: SagaPublishEvent, signal: AbortSignal): Promise<void> {
   const kv = await getKv();
   await new KvSagaEventFeed(kv).append(event, { signal });
 }

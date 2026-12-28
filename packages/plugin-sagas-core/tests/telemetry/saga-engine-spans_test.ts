@@ -303,6 +303,37 @@ Deno.test('SagaEngine reads a legacy stuck compensating row without reporting co
   }
 });
 
+Deno.test('a correlation id names the flow while the correlation key selects the instance', async () => {
+  const telemetry = new RecordingTelemetry();
+  const engine = createSagaEngine({ instrumentation: telemetry.instrumentation });
+  await engine.register([
+    defineSaga('bookings').state<SagaState>({}).on('seat.reserved', () => []).build(),
+  ]);
+  await engine.start();
+  try {
+    const [separate] = await engine.handle({
+      type: 'seat.reserved',
+      payload: {},
+      correlationKey: 'booking-1' as SagaCorrelationKey,
+      correlationId: 'request-9',
+    });
+    assertEquals(separate.instanceId, 'bookings:booking-1');
+    assertEquals([separate.correlationId, separate.correlationKey], ['request-9', 'booking-1']);
+    const [span] = telemetry.spans;
+    assertEquals(span.attributes[SagaAttributes.CORRELATION_ID], 'request-9');
+    assertEquals(span.attributes[SagaAttributes.SAGA_CORRELATION_KEY], 'booking-1');
+
+    const [keyOnly] = await engine.handle({
+      type: 'seat.reserved',
+      payload: {},
+      correlationKey: 'booking-2' as SagaCorrelationKey,
+    });
+    assertEquals([keyOnly.correlationId, keyOnly.correlationKey], ['booking-2', 'booking-2']);
+  } finally {
+    await engine.stop('correlation id test complete');
+  }
+});
+
 Deno.test('SagaEngine emits one successful saga.handle span for a handled message', async () => {
   const telemetry = new RecordingTelemetry();
   const engine = createSagaEngine({

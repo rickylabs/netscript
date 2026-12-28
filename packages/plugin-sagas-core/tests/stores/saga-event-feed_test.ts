@@ -42,6 +42,29 @@ for (const backend of backends) {
     }
   });
 
+  Deno.test(`event feed ${backend}: a live subscription is ready at the head of the journal`, async () => {
+    await using kv = await storage(backend);
+    const feed = new KvSagaEventFeed(kv);
+    await feed.append(event(1));
+    const head = await feed.append(event(2));
+    const live = feed.subscribe();
+    const missed = await (async () => {
+      try {
+        assertEquals(await next(live), { type: 'ready', id: head.id });
+        return await feed.append(event(3));
+      } finally {
+        await live.return(undefined);
+      }
+    })();
+    const resumed = feed.subscribe({ afterId: head.id });
+    try {
+      assertEquals(await next(resumed), { type: 'ready' });
+      assertEquals(await next(resumed), { type: 'event', ...missed });
+    } finally {
+      await resumed.return(undefined);
+    }
+  });
+
   Deno.test(`event feed ${backend}: retention is 257 keys and exact replay boundary is valid`, async () => {
     await using kv = await storage(backend);
     const feed = new KvSagaEventFeed(kv);
