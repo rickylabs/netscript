@@ -275,11 +275,13 @@ function describeDifferences(
 }
 
 /** Report what has the name of an index of the plugin, because a schema has each name once. */
-function checkIndexNames(
-  { tables, objects }: Pick<SchemaCatalog, 'tables' | 'objects'>,
+async function checkIndexNames(
+  inspector: CatalogInspector,
+  spaceId: string,
+  tables: SchemaCatalog['tables'],
   final: SchemaCatalog,
   block: (message: string, table?: string) => void,
-): void {
+): Promise<void> {
   const namesOf = ({ constraints, indexes }: CatalogTable): readonly string[] => [
     ...indexes.keys(),
     ...[...constraints].filter(([, { kind }]) => 'pux'.includes(kind)).map(([name]) => name),
@@ -287,23 +289,24 @@ function checkIndexNames(
   const owners = new Map(
     [...final.tables].flatMap(([table, parts]) => namesOf(parts).map((name) => [name, table])),
   );
-  const check = (kind: string, name: string, table?: string): void => {
+  const check = (name: string, table?: string): void => {
     const owner = owners.get(name) ?? table;
     if (owner === table) return;
     block(
-      `The plugin needs the name of the ${kind} "${name}" for an index of the table "${owner}". ` +
-        `Rename the ${kind}, and run this command again.`,
+      `The plugin needs the name "${name}" for an index of the table "${owner}", but ${
+        table === undefined ? 'something else' : `an index of the table "${table}"`
+      } has this name. Rename it, and run this command again.`,
       table,
     );
   };
-  for (const [table, parts] of tables) {
-    check('table', table);
-    for (const name of namesOf(parts)) check('index', name, table);
-  }
-  for (const object of objects) {
-    const [, kind, name] = /^(.*view|sequence|foreign table) "(.*)"$/.exec(object) ?? [];
-    if (kind !== undefined && name !== undefined) check(kind, name);
-  }
+  for (const [table, parts] of tables) namesOf(parts).forEach((name) => check(name, table));
+  // Tables, views, sequences and composite types share their names with the indexes.
+  const others = await inspector.query(`
+    SELECT c.relname AS name
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = '${spaceId}' AND c.relkind NOT IN ('i', 'I')
+     ORDER BY 1`);
+  for (const { name } of others) check(String(name));
 }
 
 /** List the columns that only a later migration adds, with the value that each row gets. */
@@ -428,7 +431,8 @@ export async function planSpace(
   }
   const live: SchemaCatalog = { ...inSpace, tables };
   const pending = migrations.slice(applied);
-  checkIndexNames({ ...inSpace, tables: new Map([...inSpace.tables, ...tables]) }, final, block);
+  const allTables = new Map([...inSpace.tables, ...tables]);
+  await checkIndexNames(inspector, spaceId, allTables, final, block);
   if (!starts) checkParts(live, wanted, block);
   if (!checkColumns(spec, live, wanted, final, starts, findings)) return idle(begun);
 
