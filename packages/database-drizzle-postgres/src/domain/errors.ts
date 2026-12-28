@@ -1,82 +1,11 @@
-import { DbError, type DbErrorCode } from '@netscript/database/contracts';
-
-const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
-const DRIZZLE_CONNECTION_LOST = Symbol.for('@drizzle-team/postgres/connectionLost');
-
-const DIRECT_SQLSTATE_MAP: ReadonlyMap<string, DbErrorCode> = new Map([
-  ['23505', 'db.constraint.unique'],
-  ['23P01', 'db.constraint.unique'],
-  ['23503', 'db.constraint.foreign_key'],
-  ['23001', 'db.constraint.foreign_key'],
-  ['23514', 'db.constraint.check'],
-  ['23502', 'db.constraint.check'],
-  ['23000', 'db.constraint.check'],
-  ['40002', 'db.constraint.check'],
-  ['40001', 'db.tx.serialization_failure'],
-  ['40P01', 'db.tx.deadlock_detected'],
-  ['57014', 'db.connection.timeout'],
-  ['55P03', 'db.connection.timeout'],
-  ['25P03', 'db.connection.timeout'],
-]);
-
-const CONNECTION_UNAVAILABLE_SQLSTATES = new Set([
-  '57P01',
-  '57P02',
-  '57P03',
-  '57P04',
-  '57P05',
-  '3D000',
-  '40003',
-]);
-
-const TIMEOUT_DRIVER_CODES = new Set([
-  'QUERY_TIMEOUT',
-  'CONNECT_TIMEOUT',
-  'ETIMEDOUT',
-]);
-
-const CONNECTION_DRIVER_CODES = new Set([
-  'CONNECTION_ENDED',
-  'CONNECTION_CLOSED',
-  'CONNECTION_DESTROYED',
-  'ECONNCLOSED',
-  'POOL_EXHAUSTED',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ECONNABORTED',
-  'EPIPE',
-  'ENOTFOUND',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'EHOSTDOWN',
-  'EAI_AGAIN',
-  'EAI_NONAME',
-  'EADDRNOTAVAIL',
-  'ESHUTDOWN',
-  'EPROTO',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'CERT_UNTRUSTED',
-  'CERT_REVOKED',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
-
-const DENO_CONNECTION_ERROR_NAMES = new Set([
-  'ConnectionRefused',
-  'ConnectionReset',
-  'ConnectionAborted',
-  'BrokenPipe',
-  'UnexpectedEof',
-  'AddrNotAvailable',
-  'NetworkUnreachable',
-  'HostUnreachable',
-]);
+import { DbError } from '@netscript/database/contracts';
+import { classifySqlstate } from '@netscript/database-drizzle';
+import {
+  CONNECTION_DRIVER_CODES,
+  DENO_CONNECTION_ERROR_NAMES,
+  DRIZZLE_CONNECTION_LOST,
+  TIMEOUT_DRIVER_CODES,
+} from './error-codes.ts';
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -114,26 +43,10 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function classifySqlstate(
-  sqlstate: string,
-  chain: readonly unknown[],
-  rlsContext: boolean | undefined,
-): DbErrorCode | undefined {
-  const direct = DIRECT_SQLSTATE_MAP.get(sqlstate);
-  if (direct) return direct;
-  if (sqlstate === '42501') {
-    return rlsContext && hasRlsPolicyEvidence(chain) ? 'db.rls.denied' : 'db.policy.denied';
-  }
-  if (sqlstate.startsWith('22')) return 'db.query.invalid_input';
-  if (sqlstate.startsWith('23')) return 'db.constraint.check';
-  if (sqlstate.startsWith('28')) return 'db.policy.denied';
-  if (
-    sqlstate.startsWith('08') ||
-    sqlstate.startsWith('53') ||
-    sqlstate.startsWith('58') ||
-    CONNECTION_UNAVAILABLE_SQLSTATES.has(sqlstate)
-  ) {
-    return 'db.connection.unavailable';
+function findRoutine(chain: readonly unknown[]): string | undefined {
+  for (const entry of chain) {
+    const routine = readProp(entry, 'routine');
+    if (typeof routine === 'string' && routine.length > 0) return routine;
   }
   return undefined;
 }
@@ -256,9 +169,9 @@ export function knownPostgresError(
       hasAnyCode = true;
       if (
         sqlstate === undefined &&
-        SQLSTATE_PATTERN.test(code) &&
         !CONNECTION_DRIVER_CODES.has(code) &&
-        !TIMEOUT_DRIVER_CODES.has(code)
+        !TIMEOUT_DRIVER_CODES.has(code) &&
+        classifySqlstate(code) !== undefined
       ) {
         sqlstate = code;
       }
@@ -267,19 +180,19 @@ export function knownPostgresError(
     if (isStructuredTimeout(entry)) sawStructuredTimeout = true;
   }
 
-  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE, never by message text.
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine), never by message text.
   if (sqlstate !== undefined) {
-    const mapped = classifySqlstate(sqlstate, chain, context.rlsContext);
-    if (mapped !== undefined) {
-      if (
-        context.commitPhase &&
-        (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
-      ) {
-        return new DbError('db.tx.unknown_commit_outcome', names);
-      }
-      return new DbError(mapped, names);
+    if (sqlstate === '42501' && context.rlsContext && hasRlsPolicyEvidence(chain)) {
+      return new DbError('db.rls.denied', names);
     }
-    return undefined;
+    const mapped = classifySqlstate(sqlstate, { routine: findRoutine(chain) })!;
+    if (
+      context.commitPhase &&
+      (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
+    ) {
+      return new DbError('db.tx.unknown_commit_outcome', names);
+    }
+    return new DbError(mapped, names);
   }
 
   let sawConnectionLost = sawStructuredConnectionLost;

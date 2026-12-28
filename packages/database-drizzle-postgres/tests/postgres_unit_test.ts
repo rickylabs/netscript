@@ -124,16 +124,22 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     ['23001', 'db.constraint.foreign_key'],
     ['23000', 'db.constraint.check'],
     ['40002', 'db.constraint.check'],
-    // Class 22 data exceptions -> 400 non-retryable
-    ['22000', 'db.query.invalid_input'],
+    // Explicit 400 allowlist (type, range, length, encoding, JSON text) -> 400 non-retryable
     ['22001', 'db.query.invalid_input'],
     ['22003', 'db.query.invalid_input'],
     ['22007', 'db.query.invalid_input'],
     ['22008', 'db.query.invalid_input'],
-    ['22012', 'db.query.invalid_input'],
-    ['22023', 'db.query.invalid_input'],
+    ['22021', 'db.query.invalid_input'],
+    ['22026', 'db.query.invalid_input'],
     ['22032', 'db.query.invalid_input'],
     ['22P02', 'db.query.invalid_input'],
+    ['22P03', 'db.query.invalid_input'],
+    ['22P05', 'db.query.invalid_input'],
+    // Server expression / generic class 22 faults stay 500 (never 400)
+    ['22012', 'db.query.failed'],
+    ['22000', 'db.query.failed'],
+    ['22023', 'db.query.failed'],
+    ['2201W', 'db.query.failed'],
     // Entire class 08 connection exceptions
     ['08004', 'db.connection.unavailable'],
     ['08P01', 'db.connection.unavailable'],
@@ -146,13 +152,19 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     // Operator intervention & session termination
     ['57P04', 'db.connection.unavailable'],
     ['57P05', 'db.connection.unavailable'],
-    // Lock/idle-in-tx timeouts
+    // Lock, idle-in-tx, and PostgreSQL 17/18 transaction timeouts
     ['25P03', 'db.connection.timeout'],
+    ['25P04', 'db.connection.timeout'],
     ['55P03', 'db.connection.timeout'],
-    // Class 58 system/IO errors
+    // Failover read-only (25006), stale prepared statement (26000), and RevalidateCachedQuery (0A000)
+    ['25006', 'db.connection.unavailable'],
+    ['26000', 'db.connection.unavailable'],
+    ['0A000', 'db.connection.unavailable', { routine: 'RevalidateCachedQuery' }],
+    ['0A000', 'db.query.failed'],
+    // Class 58 system/IO errors (58P01 undefined_file stays 500; rest of class 58 unavailable)
     ['58000', 'db.connection.unavailable'],
     ['58030', 'db.connection.unavailable'],
-    ['58P01', 'db.connection.unavailable'],
+    ['58P01', 'db.query.failed'],
     // Unknown database & statement completion unknown
     ['3D000', 'db.connection.unavailable'],
     ['40003', 'db.connection.unavailable'],

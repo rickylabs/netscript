@@ -1,6 +1,7 @@
 import type { DbErrorCode } from '@netscript/database/contracts';
 import { identifier, physicalName } from '../domain/order.ts';
 import type { SpaceDialect } from '../domain/space.ts';
+import { classifySqlstate } from '../domain/sqlstate.ts';
 
 /** Trusted registration for one logical query shape. */
 export interface DbOperation {
@@ -114,19 +115,6 @@ const codes = Object.keys(
 ) as readonly DbErrorCode[];
 const failures = new Map<string, DbErrorCode>([
   ...codes.map((code) => [code, code] as const),
-  ['23505', 'db.constraint.unique'],
-  ['23P01', 'db.constraint.unique'],
-  ['23503', 'db.constraint.foreign_key'],
-  ['23001', 'db.constraint.foreign_key'],
-  ['23514', 'db.constraint.check'],
-  ['23502', 'db.constraint.check'],
-  ['23000', 'db.constraint.check'],
-  ['40002', 'db.constraint.check'],
-  ['40001', 'db.tx.serialization_failure'],
-  ['40P01', 'db.tx.deadlock_detected'],
-  ['42501', 'db.policy.denied'],
-  ...['57P01', '57P02', '57P03', '57P04', '57P05', '3D000', '40003']
-    .map((state) => [state, 'db.connection.unavailable'] as const),
   ...[
     'ECONNRESET',
     'ECONNREFUSED',
@@ -146,36 +134,42 @@ const failures = new Map<string, DbErrorCode>([
     'CONNECTION_DESTROYED',
     'ECONNCLOSED',
   ].map((code) => [code, 'db.connection.unavailable'] as const),
-  ['57014', 'db.connection.timeout'],
-  ['55P03', 'db.connection.timeout'],
-  ['25P03', 'db.connection.timeout'],
   ['QUERY_TIMEOUT', 'db.connection.timeout'],
   ['CONNECT_TIMEOUT', 'db.connection.timeout'],
   ['ETIMEDOUT', 'db.connection.timeout'],
 ]);
 
-const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
-
-function classifySqlstate(code: string): DbErrorCode | undefined {
-  if (!SQLSTATE_PATTERN.test(code)) return undefined;
-  if (code.startsWith('22')) return 'db.query.invalid_input';
-  if (code.startsWith('23')) return 'db.constraint.check';
-  if (code.startsWith('28')) return 'db.policy.denied';
-  if (code.startsWith('08') || code.startsWith('53') || code.startsWith('58')) {
-    return 'db.connection.unavailable';
+function classifyEntry(entry: unknown): string | undefined {
+  if (typeof entry !== 'object' || entry === null) return undefined;
+  try {
+    const code: unknown = Object.getOwnPropertyDescriptor(entry, 'code')?.value;
+    if (typeof code === 'string') {
+      const direct = failures.get(code);
+      if (direct) return direct;
+      const routine: unknown = Object.getOwnPropertyDescriptor(entry, 'routine')?.value;
+      return classifySqlstate(
+        code,
+        typeof routine === 'string' ? { routine } : undefined,
+      );
+    }
+  } catch {
+    // Inaccessible driver metadata carries no usable classification.
   }
   return undefined;
 }
 
 export function classify(error: unknown): string {
-  if (typeof error === 'object' && error !== null) {
+  let current: unknown = error;
+  const seen = new Set<unknown>();
+  for (let depth = 0; depth < 4 && typeof current === 'object' && current !== null; depth++) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    const classified = classifyEntry(current);
+    if (classified !== undefined) return classified;
     try {
-      const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;
-      if (typeof code === 'string') {
-        return failures.get(code) ?? classifySqlstate(code) ?? 'unknown';
-      }
+      current = Object.getOwnPropertyDescriptor(current, 'cause')?.value;
     } catch {
-      // Inaccessible driver metadata carries no usable classification.
+      break;
     }
   }
   return 'unknown';

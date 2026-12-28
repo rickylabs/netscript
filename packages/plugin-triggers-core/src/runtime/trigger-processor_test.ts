@@ -418,7 +418,7 @@ Deno.test('TriggerProcessor does not emit trigger:started for deduplicated event
   }
 });
 
-Deno.test('TriggerProcessor retries transient DbErrors and stops immediately on non-retryable DbErrors', async () => {
+Deno.test('TriggerProcessor bounds data errors at maxAttempts and gives outages and unknown DbErrors all attempts', async () => {
   const processor = new TriggerProcessor({
     idempotency: new MemoryIdempotency(),
     dlq: new MemoryDlq(),
@@ -449,6 +449,24 @@ Deno.test('TriggerProcessor retries transient DbErrors and stops immediately on 
     { id: 'db-outage', path: '/webhooks/outage', verifier: 'memory', retry: retryPolicy },
   );
 
+  let unknownAttempts = 0;
+  const unknownDef = defineWebhook(
+    () => {
+      unknownAttempts += 1;
+      if (unknownAttempts < 3) {
+        return Promise.reject(
+          Object.assign(new Error('db.query.failed'), {
+            name: 'DbError',
+            code: 'db.query.failed',
+            retryable: false,
+          }),
+        );
+      }
+      return Promise.resolve([]);
+    },
+    { id: 'db-unknown', path: '/webhooks/unknown', verifier: 'memory', retry: retryPolicy },
+  );
+
   let dataAttempts = 0;
   const dataDef = defineWebhook(
     () => {
@@ -472,12 +490,19 @@ Deno.test('TriggerProcessor retries transient DbErrors and stops immediately on 
     assertEquals(recovered.status, 'completed');
     assertEquals(outageAttempts, 3);
 
+    const recoveredUnknown = await processor.process(
+      webhookEvent({ idempotencyKey: 'db-unknown-1', triggerId: 'db-unknown' as TriggerId }),
+      unknownDef,
+    );
+    assertEquals(recoveredUnknown.status, 'completed');
+    assertEquals(unknownAttempts, 3);
+
     const terminal = await processor.process(
       webhookEvent({ idempotencyKey: 'db-data-1', triggerId: 'db-data' as TriggerId }),
       dataDef,
     );
     assertEquals(terminal.status, 'dlq');
-    assertEquals(dataAttempts, 1);
+    assertEquals(dataAttempts, 3);
   } finally {
     await processor.stop();
   }

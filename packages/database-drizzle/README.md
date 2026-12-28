@@ -54,6 +54,7 @@ resolve the same package exports when running under Node.
 | To | Import from | Call |
 | --- | --- | --- |
 | Declare tables, views and extensions | `@netscript/database-drizzle` | `defineDbSpace`, `defineView`, `pgExtension` |
+| Classify a SQLSTATE into a `DbErrorCode` | `@netscript/database-drizzle` | `classifySqlstate` |
 | Validate requests and page through PostgreSQL rows | `@netscript/database-drizzle/dto` | `crudSchemas`, `wireCodec`, `cursorPage` |
 | Check a query before it runs | `@netscript/database-drizzle/hooks` | `createDbHooks` |
 | Record a span for each query | `@netscript/database-drizzle/telemetry` | `databaseTelemetry` |
