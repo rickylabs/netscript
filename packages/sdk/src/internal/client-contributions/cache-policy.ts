@@ -13,8 +13,8 @@ export interface ServiceClientContributionRuntime {
 const contributionRuntimeByClient = new WeakMap<object, ServiceClientContributionRuntime>();
 
 /**
- * Associate the cache policy with the client and with each nested part of it, such as
- * `client.rooms`. oRPC returns the same object for every read of one nested part, so a query
+ * Associate the cache policy with the client, each nested part and each procedure of it, such as
+ * `client.rooms` and `client.rooms.list`. oRPC returns the same object for every read, so a query
  * factory that receives the part finds the policy of the whole client.
  */
 export function registerServiceClientContributionRuntime(
@@ -25,7 +25,7 @@ export function registerServiceClientContributionRuntime(
   contributionRuntimeByClient.set(client, runtime);
   if ('~orpc' in contract) return;
   for (const [name, node] of Object.entries(contract)) {
-    if (typeof node !== 'object' || node === null || '~orpc' in node) continue;
+    if (typeof node !== 'object' || node === null) continue;
     const nested: unknown = Reflect.get(client, name);
     if (typeof nested !== 'function') continue;
     registerServiceClientContributionRuntime(

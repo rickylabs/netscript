@@ -275,6 +275,8 @@ Deno.test('a nested part of a client keeps the cache policy of the client', () =
       shared.list.key(input, german),
       shared.list.key(input, { context: { locale: 'fr-CH' } }),
     );
+    const single = createServiceQueryUtils(part.list, { prefix: 'rooms-list' });
+    assertEquals(single.queryKey({ input, ...german }).slice(-2), suffix);
   }
 
   const cookieJar = () => new Request('https://example.test');
@@ -285,6 +287,7 @@ Deno.test('a nested part of a client keeps the cache policy of the client', () =
         const share of [
           () => createQueryFactory('rooms', contract, part),
           () => createServiceQueryUtils(part),
+          () => createServiceQueryUtils(part.list),
         ]
       ) assertThrows(share, TypeError, 'createDirectQueryFactory()');
       createDirectQueryFactory('rooms', contract, part, { scope: 'user-a' });
