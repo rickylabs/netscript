@@ -13,6 +13,9 @@ import {
   verifyDevCommonJs,
   verifyDevPreact,
 } from '../scripts/graph-fixture.ts';
+import { nitroFetchEdgeCaseTests } from '../scripts/nitro-fetch-edge-cases.ts';
+import { verifyDefaultBuildNotices } from '../scripts/nitro-fetch-fixture.ts';
+import { nitroFetchTests, verifyFetchEntryBasics } from '../scripts/nitro-fetch-runtime.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
@@ -241,13 +244,9 @@ for (const preset of ['deno-server', 'node-server', 'bun']) {
       const out = join(dir, '.output');
       const notices = await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root));
       assert(notices.length > 0);
-      for (const path of ['THIRD_PARTY_NOTICES.md', 'public/THIRD_PARTY_NOTICES.txt']) {
-        assertEquals(await Deno.readFile(join(out, path)), notices);
-      }
       const read = (path: string) => Deno.readTextFile(join(out, path));
       const metadata = JSON.parse(await read('nitro.json'));
-      assertEquals(metadata.preset, preset);
-      assertEquals(metadata.serverEntry, 'server/index.mjs');
+      assertEquals([metadata.preset, metadata.serverEntry], [preset, 'server/index.mjs']);
       const raw = await read('public/.vite/manifest.json');
       assertStringIncludes(raw, 'Counter.tsx');
       assert(!raw.includes('../') && !raw.includes(root.pathname));
@@ -264,7 +263,10 @@ for (const preset of ['deno-server', 'node-server', 'bun']) {
       assertStringIncludes(await read('server/_routes/api/demo.mjs'), 'custom-server-dir');
       const workspace = JSON.parse(await Deno.readTextFile(new URL('../../deno.json', root)));
       assertEquals(metadata.framework.version, workspace.catalog.nitro);
-      assert((await read('server/index.mjs')).includes('THIRD_PARTY_NOTICES.txt'));
+      await verifyDefaultBuildNotices(out, notices);
+      const withFetch = await build(dir, preset, { fetchEntry: true });
+      assert(withFetch.success, withFetch.log);
+      await verifyFetchEntryBasics(out, notices, true);
       if (preset === 'deno-server') {
         assertStringIncludes(await read('deno.json'), '--unstable-no-legacy-abort');
       } else if (preset === 'bun') {
@@ -304,8 +306,7 @@ for (const preset of ['deno-server', 'node-server', 'bun']) {
       assertEquals(page.status, 200);
       const html = await page.text();
       assertStringIncludes(html, '<body data-shell="' + (fileShell ? 'file' : 'entry') + '">');
-      assertEquals(html.match(/<html>/g)?.length, 1);
-      assertEquals(html.match(/<main>/g)?.length, 1);
+      assertEquals([html.match(/<html>/g)?.length, html.match(/<main>/g)?.length], [1, 1]);
       for (
         const text of [
           '<title>test</title>',
@@ -380,8 +381,7 @@ for (const format of ['source', 'pack'] as const) {
       assert(!/127\.0\.0\.1|https?:|denoCacheMetadata/.test(manifestText));
       const manifest = JSON.parse(manifestText);
       const entry = await read('public/' + manifest['entry.client.ts'].file);
-      assertStringIncludes(entry, 'globalThis.crypto');
-      assert(!entry.includes('node:crypto'));
+      assert(entry.includes('globalThis.crypto') && !entry.includes('node:crypto'));
       const server = (await import(pathToFileURL(join(out, 'server/_ssr/ssr.mjs')).href)).default;
       const response = await server.fetch(new Request('https://example.org/test'));
       assertEquals(response.status, 200);
@@ -393,10 +393,7 @@ for (const format of ['source', 'pack'] as const) {
         assert((await read('public' + path)).length > 0, path);
       }
       const notices = await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root));
-      for (const path of ['THIRD_PARTY_NOTICES.md', 'public/THIRD_PARTY_NOTICES.txt']) {
-        assertEquals(await Deno.readFile(join(out, path)), notices);
-      }
-      assertStringIncludes(await read('server/index.mjs'), 'THIRD_PARTY_NOTICES.txt');
+      await verifyDefaultBuildNotices(out, notices);
       if (format === 'source') {
         await Deno.writeTextFile(
           client,
@@ -495,3 +492,5 @@ Deno.test('scan rejects ambiguous patterns across route groups and additional ro
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+for (const [name, fn] of [...nitroFetchTests, ...nitroFetchEdgeCaseTests]) Deno.test(name, fn);
