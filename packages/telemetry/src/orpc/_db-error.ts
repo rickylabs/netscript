@@ -22,6 +22,8 @@ export interface SanitizedDbFailure {
 const DB_ERROR_MAP: Readonly<Record<string, readonly [string, number, boolean, string]>> = Object
   .freeze({
     'db.query.not_found': ['NOT_FOUND', 404, false, 'Record not found'],
+    'db.query.invalid_input': ['BAD_REQUEST', 400, false, 'Invalid database input value'],
+    'db.query.failed': ['INTERNAL_SERVER_ERROR', 500, false, 'Database query failed'],
     'db.constraint.unique': ['CONFLICT', 409, false, 'Unique constraint violated'],
     'db.constraint.foreign_key': ['BAD_REQUEST', 400, false, 'Referenced record not found'],
     'db.constraint.check': ['BAD_REQUEST', 400, false, 'Value failed validation constraint'],

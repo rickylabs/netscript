@@ -57,7 +57,7 @@ On `Sync` targets, connected handles expose `sync` and `syncTargets[name]` with 
 | `TursoSpaceHandle` | Per-space execution handle (`execute`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `SqliteRemoteDatabase` for one authorized space inside an active transaction. |
 | `tursoCapabilities` | Static verified `DbCapabilities` record for the Turso adapter (`returning: true`, `embeddedSync: true`). |
-| `mapTursoError` | Map Turso native, sync and serverless HTTP errors into sanitized `DbError` instances. |
+| `mapTursoError` | Map Turso native, sync and serverless HTTP errors (constraints, data errors, outages, auth, timeouts, corruption and schema faults) into sanitized `DbError` instances. |
 
 ## Migrations
 

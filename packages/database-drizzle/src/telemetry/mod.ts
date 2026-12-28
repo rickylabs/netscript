@@ -1,5 +1,5 @@
 /**
- * Install sanitized PostgreSQL client telemetry on reserved connections.
+ * Install sanitized database telemetry on targets and reserved connections.
  *
  * @example
  * ```ts

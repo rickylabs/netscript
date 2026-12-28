@@ -67,31 +67,159 @@ Deno.test('connection normalization, fromAspire, and Sync validation enforce mod
   assertThrows(() => fromAspire('turso_unit')(), DbError);
 });
 
-Deno.test('mapTursoError classifies unique, FK, check, auth, timeout, and commit-phase failures', () => {
-  assertEquals(
-    mapTursoError(new Error('UNIQUE constraint failed: orders__items.sku')).code,
-    'db.constraint.unique',
-  );
-  assertEquals(
-    mapTursoError(new Error('FOREIGN KEY constraint failed')).code,
-    'db.constraint.foreign_key',
-  );
-  assertEquals(
-    mapTursoError(new Error('CHECK constraint failed')).code,
-    'db.constraint.check',
-  );
-  assertEquals(
-    mapTursoError(new Error('HTTP 401 unauthorized token')).code,
-    'db.policy.denied',
-  );
-  assertEquals(
-    mapTursoError(new Error('database is locked')).code,
-    'db.connection.timeout',
-  );
-  assertEquals(
-    mapTursoError(new Error('network reset'), { commitPhase: true }).code,
-    'db.tx.unknown_commit_outcome',
-  );
+Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outages, auth, timeouts, corrupt, and schema faults', () => {
+  const sentinel = 'tok_secret_9911';
+  const cases: readonly [
+    unknown,
+    string,
+    number,
+    boolean,
+    { readonly commitPhase?: boolean }?,
+  ][] = [
+    [
+      new Error(`UNIQUE constraint failed: orders__items.${sentinel}`),
+      'db.constraint.unique',
+      409,
+      false,
+    ],
+    [new Error('FOREIGN KEY constraint failed'), 'db.constraint.foreign_key', 400, false],
+    [new Error('CHECK constraint failed'), 'db.constraint.check', 400, false],
+    // Bad input data -> 400 non-retryable
+    [
+      Object.assign(new Error('SQLITE_MISMATCH: datatype mismatch'), { errcode: 20 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_TOOBIG'), { errcode: 18 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_RANGE'), { errcode: 25 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      new Error('Only finite numbers (not Infinity or NaN) can be passed as arguments'),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      new Error("BigInt value is outside SQLite's signed 64-bit integer range"),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    // Auth & read-only -> 403 non-retryable
+    [new Error(`HTTP 401 unauthorized ${sentinel}`), 'db.policy.denied', 403, false],
+    [new Error('HTTP 403 forbidden'), 'db.policy.denied', 403, false],
+    [Object.assign(new Error('SQLITE_READONLY'), { errcode: 8 }), 'db.policy.denied', 403, false],
+    // Busy / locked / remote timeout -> 504 retryable
+    [new Error('database is locked'), 'db.connection.timeout', 504, true],
+    [Object.assign(new Error('SQLITE_BUSY'), { errcode: 5 }), 'db.connection.timeout', 504, true],
+    [Object.assign(new Error('SQLITE_LOCKED'), { errcode: 6 }), 'db.connection.timeout', 504, true],
+    [
+      Object.assign(new Error('Query timed out'), { name: 'TimeoutError' }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    [new Error('HTTP error! status: 504'), 'db.connection.timeout', 504, true],
+    [
+      Object.assign(new Error('stream expired'), { code: 'STREAM_EXPIRED' }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    // Local storage & remote Turso outages -> 503 retryable
+    [
+      Object.assign(new Error('SQLITE_CANTOPEN'), { errcode: 14 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('SQLITE_IOERR'), { errcode: 10 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('SQLITE_FULL'), { errcode: 13 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [new Error('HTTP error! status: 503'), 'db.connection.unavailable', 503, true],
+    [new Error('HTTP error! status: 502'), 'db.connection.unavailable', 503, true],
+    [new Error('HTTP error! status: 429'), 'db.connection.unavailable', 503, true],
+    [new Error('No response body'), 'db.connection.unavailable', 503, true],
+    [new Error('No cursor response received'), 'db.connection.unavailable', 503, true],
+    [
+      new Error('error sending request for url (https://db.turso.io)'),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('stream closed'), { code: 'HRANA_STREAM_CLOSED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(sentinel), { code: 'ENETUNREACH' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(sentinel), { code: 'EAI_AGAIN' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [new Error('network reset'), 'db.tx.unknown_commit_outcome', 500, false, { commitPhase: true }],
+    // Corrupt DB -> 500 non-retryable (unknown_commit_outcome during commit)
+    [
+      Object.assign(new Error('SQLITE_CORRUPT: database disk image is malformed'), { errcode: 11 }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_CORRUPT'), { errcode: 11 }),
+      'db.tx.unknown_commit_outcome',
+      500,
+      false,
+      { commitPhase: true },
+    ],
+    // Schema/syntax faults -> 500 non-retryable, never 503
+    [new Error(`no such table: ${sentinel}`), 'db.query.failed', 500, false],
+    [new Error(`near "${sentinel}": syntax error`), 'db.query.failed', 500, false],
+    [
+      Object.assign(new Error(`Failed query: UPDATE cancellations SET aborted = 1 ${sentinel}`), {
+        name: 'DrizzleQueryError',
+        cause: Object.assign(new Error(`Cancellation timed out ${sentinel}`), { errcode: 1811 }),
+      }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+  ];
+
+  for (const [input, expectedCode, expectedStatus, expectedRetryable, opts] of cases) {
+    const mapped = mapTursoError(input, { target: 'main', ...opts });
+    assertEquals(mapped.code, expectedCode, String(input));
+    assertEquals(mapped.status, expectedStatus, String(input));
+    assertEquals(mapped.retryable, expectedRetryable, String(input));
+    assertEquals(mapped.message.includes(sentinel), false);
+  }
 });
 
 Deno.test('defineDatabase refuses non-turso spaces and PG-only policies', () => {
@@ -230,4 +358,80 @@ Deno.test('Turso execute(d => d.transaction) commits/rolls back without deadlock
     await telemetry.shutdown();
     await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
   }
+});
+
+Deno.test('Turso adapter binds db.system.name=sqlite on spans and metrics when instrument() omits dialect and reports db.query.failed on missing table', async () => {
+  const space = defineDbSpace('orders', { schema: {} });
+  const spanSystems: unknown[] = [];
+  const errorCodes: unknown[] = [];
+  const metricSystems: Array<[string, unknown]> = [];
+  const telemetry = instrument({
+    target: 'main',
+    database: 'main',
+    operations: [
+      {
+        name: 'orders.op',
+        operation: 'SELECT',
+        space: 'orders',
+        namespace: 'orders__',
+        collection: 'orders__items',
+      },
+    ],
+    meter: {
+      getMeter: () => ({
+        createHistogram: (name: string) => ({
+          record: (_value: number, attrs?: Record<string, unknown>) => {
+            metricSystems.push([name, attrs?.['db.system.name']]);
+          },
+        }),
+        createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+      }),
+      forceFlush: () => {},
+    } as never,
+    tracer: {
+      startSpan: (_name: string, options: { attributes: Record<string, unknown> }) => {
+        spanSystems.push(options.attributes['db.system.name']);
+        return {
+          setAttribute: (_k: string, v: unknown) => errorCodes.push(v),
+          recordException() {},
+          setStatus() {},
+          end() {},
+        };
+      },
+    },
+  });
+
+  await using db = await defineAppDatabase({
+    target: turso({
+      mode: 'Local',
+      connection: ':memory:',
+      telemetry,
+      defaultOperation: 'orders.op',
+    }),
+    space,
+  }).connect();
+
+  await db.spaces.orders.execute((d) => d.all(sql`SELECT 1 AS ok`));
+  const failed = await assertRejects(
+    () => db.spaces.orders.execute((d) => d.all(sql`SELECT * FROM orders__missing_table`)),
+    DbError,
+  );
+  assertEquals(failed.code, 'db.query.failed');
+  assertEquals(failed.status, 500);
+  assertEquals(failed.retryable, false);
+  assertEquals(spanSystems, ['sqlite', 'sqlite']);
+  assertEquals(errorCodes, ['db.query.failed']);
+  assertEquals(
+    metricSystems.every(([, sys]) => sys === 'sqlite'),
+    true,
+  );
+  assertEquals(
+    metricSystems.some(([name]) => name === 'db.client.operation.duration'),
+    true,
+  );
+  assertEquals(
+    metricSystems.some(([name]) => name === 'db.client.connection.use_time'),
+    true,
+  );
+  await telemetry.shutdown();
 });

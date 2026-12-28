@@ -24,7 +24,7 @@ adapters execute them against
 | `@netscript/database-drizzle` | `./mod.ts` | [Declare spaces and dependencies](#spaces). |
 | `@netscript/database-drizzle/dto` | `./src/dto/mod.ts` | [Validate values and page through rows](#requests-and-pages). |
 | `@netscript/database-drizzle/hooks` | `./src/hooks/mod.ts` | [Enforce query policy](#hooks). |
-| `@netscript/database-drizzle/telemetry` | `./src/telemetry/mod.ts` | [Measure PostgreSQL queries](#telemetry). |
+| `@netscript/database-drizzle/telemetry` | `./src/telemetry/mod.ts` | [Measure database queries](#telemetry). |
 | `@netscript/database-drizzle/migrations` | `./src/migrations/mod.ts` | [Review and apply a plan](#migrations). |
 | `@netscript/database-drizzle/control-plane` | `./src/control-plane/mod.ts` | [Generate files and run Kit](#generation-and-kit). |
 
@@ -103,7 +103,7 @@ An observer failure leaves the database outcome unchanged.
 | Symbol | Purpose |
 | --- | --- |
 | `databaseTelemetry`, `DatabaseTelemetryOptions`, `ObservedSpace`, `SpaceDialect` | Record a span and the duration of each query. The tables in `spaces` name the spans. With `enabled: false` it returns `undefined`. |
-| `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations and an optional log callback for a target. |
+| `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations, an optional `dialect` and an optional log callback for a target. |
 | `DbOperation`, `DbQueryScope` | Choose a registered operation and capture the parent context, row security state and transaction depth. |
 | `InstrumentedConnection` | Install one plugin per physical connection. Wrap the awaited query with `run` during an exclusive checkout. |
 | `DbQueryRecord` | Read a completion summary with a bounded error classification. |
@@ -111,6 +111,12 @@ An observer failure leaves the database outcome unchanged.
 Keep raw SQL, parameter values and credentials out of registered operation names.
 Instrumentation omits driver messages. Use `snapshotMetrics` for totals and await
 `shutdown` to drain work and flush the meter once.
+
+Pass `dialect` on `DbTelemetryOptions` to set `db.system.name` on spans and metrics: `postgres`
+maps to `postgresql`, `mysql` maps to `mysql`, `mssql` maps to `microsoft.sql_server`, and
+`sqlite` and `turso` map to `sqlite`. When `dialect` is omitted, `instrument()` defaults to
+`postgresql`, and the MySQL, SQL Server, SQLite and Turso adapters automatically bind their own
+dialect when the instrumentation is attached to a target.
 
 ### Spans and metrics of a query
 
@@ -127,7 +133,7 @@ queries of a target in each environment. A span has the kind `CLIENT` and these 
 | `netscript.db.target`, `netscript.db.space` | The target and the space |
 | `netscript.db.rls_active` | Whether the row security of a tenant is active for the query |
 | `netscript.db.tx_depth` | How many transactions surround the transaction of the query. `0` without one. |
-| `error.type` | The `DbError` code of a failed query, such as `db.constraint.unique`, or `unknown` |
+| `error.type` | The `DbError` code of a failed query, such as `db.constraint.unique`, `db.query.invalid_input` or `db.query.failed`, or `unknown` |
 | `db.query.text` | The statement, in development |
 
 The exception of a failed query has the same code in place of the message of the driver.

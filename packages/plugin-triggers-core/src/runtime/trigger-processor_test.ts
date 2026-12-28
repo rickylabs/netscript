@@ -418,6 +418,71 @@ Deno.test('TriggerProcessor does not emit trigger:started for deduplicated event
   }
 });
 
+Deno.test('TriggerProcessor retries transient DbErrors and stops immediately on non-retryable DbErrors', async () => {
+  const processor = new TriggerProcessor({
+    idempotency: new MemoryIdempotency(),
+    dlq: new MemoryDlq(),
+  });
+  const retryPolicy = {
+    maxAttempts: 3,
+    initialDelayMs: 1,
+    maxDelayMs: 1,
+    backoffMultiplier: 1,
+    jitter: false,
+  };
+
+  let outageAttempts = 0;
+  const outageDef = defineWebhook(
+    () => {
+      outageAttempts += 1;
+      if (outageAttempts < 3) {
+        return Promise.reject(
+          Object.assign(new Error('db.connection.unavailable'), {
+            name: 'DbError',
+            code: 'db.connection.unavailable',
+            retryable: true,
+          }),
+        );
+      }
+      return Promise.resolve([]);
+    },
+    { id: 'db-outage', path: '/webhooks/outage', verifier: 'memory', retry: retryPolicy },
+  );
+
+  let dataAttempts = 0;
+  const dataDef = defineWebhook(
+    () => {
+      dataAttempts += 1;
+      return Promise.reject(
+        Object.assign(new Error('db.query.invalid_input'), {
+          name: 'DbError',
+          code: 'db.query.invalid_input',
+          retryable: false,
+        }),
+      );
+    },
+    { id: 'db-data', path: '/webhooks/data', verifier: 'memory', retry: retryPolicy },
+  );
+
+  try {
+    const recovered = await processor.process(
+      webhookEvent({ idempotencyKey: 'db-outage-1', triggerId: 'db-outage' as TriggerId }),
+      outageDef,
+    );
+    assertEquals(recovered.status, 'completed');
+    assertEquals(outageAttempts, 3);
+
+    const terminal = await processor.process(
+      webhookEvent({ idempotencyKey: 'db-data-1', triggerId: 'db-data' as TriggerId }),
+      dataDef,
+    );
+    assertEquals(terminal.status, 'dlq');
+    assertEquals(dataAttempts, 1);
+  } finally {
+    await processor.stop();
+  }
+});
+
 class MemoryIdempotency implements TriggerIdempotencyPort {
   readonly completed: string[] = [];
   readonly released: string[] = [];

@@ -492,6 +492,11 @@ Deno.test({
             d.execute(sql`select ${SENTINEL}::int from attribution.people`)
           )
         );
+        await assertRejects(() =>
+          db.spaces.attribution.execute((d) =>
+            d.execute(sql`select * from attribution.missing_people`)
+          )
+        );
       } finally {
         await db.close();
       }
@@ -506,7 +511,8 @@ Deno.test({
         ['INSERT people', ['end']],
         ['INSERT people', failed('db.constraint.unique')],
         ['SELECT people', ['end']],
-        ['SELECT people', failed('unknown')],
+        ['SELECT people', failed('db.query.invalid_input')],
+        ['SELECT attribution', failed('db.query.failed')],
       ]);
       assertEquals(spans[1].attributes, {
         'db.system.name': 'postgresql',

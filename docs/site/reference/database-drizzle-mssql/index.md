@@ -58,7 +58,7 @@ Query Builder and joins are supported; relational `db.query` access and PostgreS
 | `MssqlSpaceHandle` | Per-space execution handle (`execute`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `NodeMsSqlDatabase` for one authorized space inside an active transaction. |
 | `mssqlCapabilities` | Static verified `DbCapabilities` record for the SQL Server adapter (`schemas: true`, `skipLocked: true`). |
-| `mapMssqlError` | Map `mssql`/`tedious` error numbers (`2627`, `2601`, `547`, `1205`, `229`), timeouts and lost commits into sanitized `DbError` instances. |
+| `mapMssqlError` | Map `mssql`/`tedious` error numbers and codes (constraints, data errors, outages, Azure SQL transients, timeouts, deadlocks and schema faults) and lost commits into sanitized `DbError` instances. |
 
 ## Migrations
 

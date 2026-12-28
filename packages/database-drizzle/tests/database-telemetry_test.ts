@@ -275,6 +275,12 @@ for (const engine of ['sqlite', 'turso'] as const) {
       assertEquals((error as { code?: string }).code, code);
       assertEquals(spans.at(-1)!.events, [['error.type', code], { name: code, message: code }]);
     }
+    const missing = await assertRejects(() => run('select * from app__does_not_exist'));
+    assertEquals((missing as { code?: string }).code, 'db.query.failed');
+    assertEquals(spans.at(-1)!.events, [
+      ['error.type', 'db.query.failed'],
+      { name: 'db.query.failed', message: 'db.query.failed' },
+    ]);
     assertFalse(JSON.stringify(spans).includes('mk7f3a'));
   });
 }

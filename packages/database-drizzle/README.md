@@ -77,7 +77,10 @@ const payload = price.encode(row);
 
 Pass `databaseTelemetry()` to a target. Each query then has a span with the target, the space, the
 command, the table, the duration and the code of an error, and a metric with its duration. A span
-contains no value of a row or a request. `enabled: false` turns both off.
+contains no value of a row or a request. `enabled: false` turns both off. When registering explicit
+operations with `instrument()`, pass `dialect` to set `db.system.name` (`postgresql`, `mysql`,
+`microsoft.sql_server` or `sqlite`); when `dialect` is omitted, `instrument()` defaults to
+`postgresql` and dialect adapters bind their own dialect automatically.
 
 In development the span also has the statement in `db.query.text`. Placeholders stay, a literal value
 appears as `?`, and comments are removed. `queryText: false` leaves the statement out. A process runs

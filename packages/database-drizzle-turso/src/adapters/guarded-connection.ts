@@ -16,6 +16,17 @@ import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { mapTursoError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindTursoTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'turso') => DbInstrumentation).call(telemetry, 'turso')
+    : telemetry;
+}
+
 const TURSO_SQLITE_CODECS = refineSqliteCodecs({
   integer: { normalize: Number },
   'integer:boolean': { normalize: booleanFromInteger },
@@ -106,6 +117,8 @@ export function createGuardedTursoDatabase(
   connection: TursoConnectionPort,
   guard: TursoDispatchGuard,
 ): SqliteRemoteDatabase {
+  const telemetry = bindTursoTelemetry(guard.telemetry);
+
   async function dispatch<T>(sqlText: string, exec: () => Promise<T>): Promise<T> {
     guard.assertActive();
     const baseCtx: DbQueryContext = {
@@ -119,11 +132,11 @@ export function createGuardedTursoDatabase(
     const start = performance.now();
     const run = () => raceWithAbort(exec(), guard.signal, guard.target, guard.space);
     try {
-      const operationName = guard.telemetry?.operation
-        ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
+      const operationName = telemetry?.operation
+        ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = guard.telemetry && operationName
-        ? await guard.telemetry.observe(
+      const result = telemetry && operationName
+        ? await telemetry.observe(
           operationName,
           {
             rlsActive: false,
@@ -131,7 +144,13 @@ export function createGuardedTursoDatabase(
             statement: sqlText,
             dialect: 'turso',
           },
-          run,
+          async () => {
+            try {
+              return await run();
+            } catch (error) {
+              throw mapTursoError(error, { target: guard.target, space: guard.space });
+            }
+          },
         )
         : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });

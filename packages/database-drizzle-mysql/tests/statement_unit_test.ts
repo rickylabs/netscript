@@ -102,7 +102,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [{ code: 'PROTOCOL_CONNECTION_LOST' }, 'db.connection.unavailable'],
       [{ cause: { code: 'ECONNRESET' } }, 'db.connection.unavailable'],
       [{ message: 'Connection lost: mk7f3a' }, 'db.connection.unavailable'],
-      [{ code: 'ER_PARSE_ERROR', errno: 1064 }, 'unknown'],
+      [{ code: 'ER_WARN_DATA_OUT_OF_RANGE', errno: 1264 }, 'db.query.invalid_input'],
+      [{ code: 'ER_PARSE_ERROR', errno: 1064 }, 'db.query.failed'],
     ] as const
   ) {
     for (const throws of [true, false]) {
@@ -121,7 +122,7 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
         operationName: 'read',
       });
       const caught = await assertRejects(async () => await db.select().from(members), DbError);
-      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
+      assertEquals(caught.code, code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }

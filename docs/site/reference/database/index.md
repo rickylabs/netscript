@@ -49,6 +49,33 @@ committed before retrying.
 | `DbRpcCode` | type alias | `type DbRpcCode` | Closed RPC status code mapping for `DbError`. |
 | `requireRow` | function | `function requireRow<T>(rows: readonly T[]): T` | Return the first row or throw `DbError('db.query.not_found')`. |
 
+### Error codes
+
+Every `DbError` carries one code from the closed `DbErrorCode` union. `retryable` is `true` only
+for HTTP 503 and 504 codes. Unclassified driver errors, schema faults and raised SQL exceptions map
+to `db.query.failed`.
+
+| Code | HTTP | RPC code | Retryable | When returned |
+| --- | --- | --- | --- | --- |
+| `db.query.not_found` | 404 | `NOT_FOUND` | `false` | `requireRow` received an empty array. |
+| `db.query.invalid_input` | 400 | `BAD_REQUEST` | `false` | The database rejected a supplied value or type, such as an out-of-range integer or malformed literal. |
+| `db.query.failed` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The query failed due to a schema fault, syntax error, raised SQL exception, data corruption or an unclassified error. |
+| `db.constraint.unique` | 409 | `CONFLICT` | `false` | A unique index, primary key or exclusion constraint rejected the write. |
+| `db.constraint.foreign_key` | 400 | `BAD_REQUEST` | `false` | A foreign-key or restrict constraint rejected the write. |
+| `db.constraint.check` | 400 | `BAD_REQUEST` | `false` | A check or not-null constraint rejected the write. |
+| `db.tx.serialization_failure` | 503 | `SERVICE_UNAVAILABLE` | `true` | A concurrent transaction conflicted under serializable or snapshot isolation. |
+| `db.tx.deadlock_detected` | 503 | `SERVICE_UNAVAILABLE` | `true` | The database aborted a transaction to break a deadlock. |
+| `db.tx.context_mismatch` | 500 | `INTERNAL_SERVER_ERROR` | `false` | A transaction handle was used outside its callback, on the wrong space or across Promise and Effect pools. |
+| `db.tx.unknown_commit_outcome` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The connection dropped or timed out during `COMMIT`, or a non-transactional DDL step stopped mid-way. |
+| `db.connection.unavailable` | 503 | `SERVICE_UNAVAILABLE` | `true` | The database, pool, socket or storage path was unreachable or overloaded. |
+| `db.connection.timeout` | 504 | `GATEWAY_TIMEOUT` | `true` | Pool acquisition, lock acquisition, statement execution or idle-in-transaction wait exceeded its deadline. |
+| `db.rls.denied` | 403 | `FORBIDDEN` | `false` | Row-level security rejected the query or the required tenant context was missing. |
+| `db.rls.snapshot_filtered` | 403 | `FORBIDDEN` | `false` | Row-level security remained active on a CDC snapshot reader that requires `BYPASSRLS`. |
+| `db.capability.unsupported` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The target dialect or driver does not support the requested operation. |
+| `db.policy.denied` | 403 | `FORBIDDEN` | `false` | Authentication, database privileges, read-only storage or a query interceptor refused the operation. |
+| `db.migration.stale_plan` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The database state changed after the migration plan was computed. |
+| `db.migration.digest_mismatch` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The migration bundle checksum did not match the journal or approved plan. |
+
 ## Ports
 
 Import the smallest interface your operation needs from `@netscript/database/ports`.

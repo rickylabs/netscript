@@ -55,33 +55,146 @@ Deno.test('normalizeSqliteLocation and fromAspire handle paths, file URLs, ADO.N
   assertEquals(missing.code, 'db.connection.unavailable');
 });
 
-Deno.test('mapSqliteError classifies unique, FK, check, busy, and commit-phase errors without leaking SQL', () => {
-  assertEquals(
-    mapSqliteError(new Error('UNIQUE constraint failed: orders__items.secret_email'), {
-      target: 'main',
-    }).code,
-    'db.constraint.unique',
-  );
-  assertEquals(
-    mapSqliteError(new Error('FOREIGN KEY constraint failed'), { target: 'main' }).code,
-    'db.constraint.foreign_key',
-  );
-  assertEquals(
-    mapSqliteError(new Error('CHECK constraint failed: positive_amount'), { target: 'main' }).code,
-    'db.constraint.check',
-  );
-  assertEquals(
-    mapSqliteError(new Error('database is locked'), { target: 'main' }).code,
-    'db.connection.timeout',
-  );
-  assertEquals(
-    mapSqliteError(new Error('I/O failure'), { target: 'main', commitPhase: true }).code,
-    'db.tx.unknown_commit_outcome',
-  );
-  const sanitized = mapSqliteError(new Error('UNIQUE constraint failed: ssn=123-45-6789'), {
-    target: 'main',
-  });
-  assertEquals(sanitized.message.includes('123-45-6789'), false);
+Deno.test('mapSqliteError classifies constraints, data errors, busy/lock, storage outages, corrupt, readonly, and schema faults without leaking SQL', () => {
+  const sentinel = 'ssn=123-45-6789';
+  const cases: readonly [
+    unknown,
+    string,
+    number,
+    boolean,
+    { readonly commitPhase?: boolean }?,
+  ][] = [
+    [
+      new Error(`UNIQUE constraint failed: orders__items.${sentinel}`),
+      'db.constraint.unique',
+      409,
+      false,
+    ],
+    [new Error('FOREIGN KEY constraint failed'), 'db.constraint.foreign_key', 400, false],
+    [new Error('CHECK constraint failed: positive_amount'), 'db.constraint.check', 400, false],
+    [Object.assign(new Error(sentinel), { errcode: 19 }), 'db.constraint.check', 400, false],
+    // Bad input data -> 400 non-retryable
+    [
+      Object.assign(new Error(`datatype mismatch ${sentinel}`), { errcode: 20 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_TOOBIG'), { errcode: 18 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_RANGE'), { errcode: 25 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('cannot store TEXT value in INTEGER column'), { errcode: 3091 }),
+      'db.query.invalid_input',
+      400,
+      false,
+    ],
+    // Read-only / permission -> 403 non-retryable
+    [
+      Object.assign(new Error('attempt to write a readonly database'), { errcode: 8 }),
+      'db.policy.denied',
+      403,
+      false,
+    ],
+    [Object.assign(new Error('SQLITE_AUTH'), { errcode: 23 }), 'db.policy.denied', 403, false],
+    // Busy / locked / timeout -> 504 retryable
+    [new Error('database is locked'), 'db.connection.timeout', 504, true],
+    [
+      Object.assign(new Error('SQLITE_BUSY_SNAPSHOT'), { errcode: 517 }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    [Object.assign(new Error('SQLITE_LOCKED'), { errcode: 6 }), 'db.connection.timeout', 504, true],
+    // Storage/open outages -> 503 retryable
+    [
+      Object.assign(new Error('SQLITE_CANTOPEN: unable to open database'), { errcode: 14 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('SQLITE_IOERR_WRITE: disk I/O error'), { errcode: 778 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('SQLITE_FULL: database or disk is full'), { errcode: 13 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('database is not open'), { code: 'ERR_SQLITE_CLOSED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [new Error('I/O failure'), 'db.tx.unknown_commit_outcome', 500, false, { commitPhase: true }],
+    // Corrupt DB -> 500 non-retryable (unknown_commit_outcome during commit)
+    [
+      Object.assign(new Error('SQLITE_CORRUPT: database disk image is malformed'), { errcode: 11 }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error('SQLITE_CORRUPT'), { errcode: 11 }),
+      'db.tx.unknown_commit_outcome',
+      500,
+      false,
+      { commitPhase: true },
+    ],
+    // Schema/syntax faults & trigger RAISE(ABORT) -> 500 non-retryable, never 503
+    [
+      Object.assign(new Error(`no such table: ${sentinel}`), { errcode: 1 }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error(`near "${sentinel}": syntax error`), { errcode: 1 }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(
+        new Error(`trigger raised: Cancellation timed out; connection lost ${sentinel}`),
+        { errcode: 1811 },
+      ),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error(`Failed query: UPDATE cancellations SET aborted = 1 ${sentinel}`), {
+        name: 'DrizzleQueryError',
+        cause: Object.assign(new Error(`Cancellation aborted ${sentinel}`), { errcode: 1811 }),
+      }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+  ];
+
+  for (const [input, expectedCode, expectedStatus, expectedRetryable, opts] of cases) {
+    const mapped = mapSqliteError(input, { target: 'main', ...opts });
+    assertEquals(mapped.code, expectedCode, String(input));
+    assertEquals(mapped.status, expectedStatus, String(input));
+    assertEquals(mapped.retryable, expectedRetryable, String(input));
+    assertEquals(mapped.message.includes('123-45-6789'), false);
+  }
 });
 
 Deno.test('defineDatabase refuses non-sqlite spaces, RLS, and pipeline/parallel calls', async () => {
@@ -238,4 +351,75 @@ Deno.test('SQLite execute(d => d.transaction) commits/rolls back without deadloc
     await telemetry.shutdown();
     await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
   }
+});
+
+Deno.test('SQLite adapter binds db.system.name=sqlite on spans and metrics when instrument() omits dialect and reports db.query.failed on missing table', async () => {
+  const space = defineDbSpace('orders', { schema: {} });
+  const spanSystems: unknown[] = [];
+  const errorCodes: unknown[] = [];
+  const metricSystems: Array<[string, unknown]> = [];
+  const telemetry = instrument({
+    target: 'main',
+    database: 'main',
+    operations: [
+      {
+        name: 'orders.op',
+        operation: 'SELECT',
+        space: 'orders',
+        namespace: 'orders__',
+        collection: 'orders__items',
+      },
+    ],
+    meter: {
+      getMeter: () => ({
+        createHistogram: (name: string) => ({
+          record: (_value: number, attrs?: Record<string, unknown>) => {
+            metricSystems.push([name, attrs?.['db.system.name']]);
+          },
+        }),
+        createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+      }),
+      forceFlush: () => {},
+    } as never,
+    tracer: {
+      startSpan: (_name: string, options: { attributes: Record<string, unknown> }) => {
+        spanSystems.push(options.attributes['db.system.name']);
+        return {
+          setAttribute: (_k: string, v: unknown) => errorCodes.push(v),
+          recordException() {},
+          setStatus() {},
+          end() {},
+        };
+      },
+    },
+  });
+
+  await using db = await defineAppDatabase({
+    target: sqlite({ connection: ':memory:', telemetry, defaultOperation: 'orders.op' }),
+    space,
+  }).connect();
+
+  await db.spaces.orders.execute((d) => d.all(sql`SELECT 1 AS ok`));
+  const failed = await assertRejects(
+    () => db.spaces.orders.execute((d) => d.all(sql`SELECT * FROM orders__missing_table`)),
+    DbError,
+  );
+  assertEquals(failed.code, 'db.query.failed');
+  assertEquals(failed.status, 500);
+  assertEquals(failed.retryable, false);
+  assertEquals(spanSystems, ['sqlite', 'sqlite']);
+  assertEquals(errorCodes, ['db.query.failed']);
+  assertEquals(
+    metricSystems.every(([, sys]) => sys === 'sqlite'),
+    true,
+  );
+  assertEquals(
+    metricSystems.some(([name]) => name === 'db.client.operation.duration'),
+    true,
+  );
+  assertEquals(
+    metricSystems.some(([name]) => name === 'db.client.connection.use_time'),
+    true,
+  );
+  await telemetry.shutdown();
 });

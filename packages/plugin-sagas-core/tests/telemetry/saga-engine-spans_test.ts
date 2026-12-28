@@ -536,6 +536,37 @@ Deno.test('createSagaRuntime threads native instrumentation into the saga engine
   }
 });
 
+Deno.test('SagaEngine.classifyRetry retries transient DbErrors and stops on non-retryable DbErrors', () => {
+  const engine = createSagaEngine();
+  const outage = Object.assign(new Error('db.connection.unavailable'), {
+    name: 'DbError',
+    code: 'db.connection.unavailable',
+    retryable: true,
+  });
+  const timeout = Object.assign(new Error('db.connection.timeout'), {
+    name: 'DbError',
+    code: 'db.connection.timeout',
+    retryable: true,
+  });
+  const invalidInput = Object.assign(new Error('db.query.invalid_input'), {
+    name: 'DbError',
+    code: 'db.query.invalid_input',
+    retryable: false,
+  });
+  const queryFailed = Object.assign(new Error('db.query.failed'), {
+    name: 'DbError',
+    code: 'db.query.failed',
+    retryable: false,
+  });
+
+  assertEquals(engine.classifyRetry(outage, 1).retryable, true);
+  assertEquals(engine.classifyRetry(timeout, 1).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 1).retryable, false);
+  assertEquals(engine.classifyRetry(invalidInput, 1).errorType, 'db.query.invalid_input');
+  assertEquals(engine.classifyRetry(queryFailed, 1).retryable, false);
+  assertEquals(engine.classifyRetry(queryFailed, 1).errorType, 'db.query.failed');
+});
+
 class RecordingTelemetry {
   readonly spans: RecordingSpan[] = [];
   readonly durations: Array<{

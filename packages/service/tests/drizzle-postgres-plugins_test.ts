@@ -1185,6 +1185,30 @@ Deno.test({
             );
             return { orders: rows };
           }),
+          lookupByInt: os
+            .input(z.object({ id: z.number() }))
+            .handler(async ({ input }) => {
+              await tenantDb.spaces.app_orders.execute((d) =>
+                d.execute(sql`SELECT ${input.id}::int4 AS id`)
+              );
+              return { ok: true };
+            }),
+          raiseCancel: os.handler(async () => {
+            await tenantDb.spaces.app_orders.execute((d) =>
+              d.execute(
+                sql.raw(
+                  `DO $$ BEGIN RAISE EXCEPTION 'Cancellation ${SECRET_SENTINEL} is immutable'; END $$`,
+                ),
+              )
+            );
+            return { ok: true };
+          }),
+          missingTable: os.handler(async () => {
+            await tenantDb.spaces.app_orders.execute((d) =>
+              d.execute(sql.raw('SELECT 1 FROM "app_orders"."definitely_missing_table"'))
+            );
+            return { ok: true };
+          }),
         },
       };
 
@@ -1335,6 +1359,83 @@ Deno.test({
         assertFalse(
           dupText.includes('app_orders'),
           `Leaked schema name in 409 body: ${dupText}`,
+        );
+
+        // Live PG 18 integer out-of-range (22003) -> HTTP 400 db.query.invalid_input (not retryable)
+        const outOfRangeResp = await started.app.request('/api/orders/lookupByInt', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer tok-a',
+          },
+          body: JSON.stringify({ id: 99_999_999_999_999 }),
+        });
+        assertEquals(outOfRangeResp.status, 400);
+        const outOfRangeText = await outOfRangeResp.text();
+        const outOfRangeJson = JSON.parse(outOfRangeText) as {
+          code?: string;
+          data?: { code?: string; retryable?: boolean };
+        };
+        assertEquals(outOfRangeJson.code, 'BAD_REQUEST');
+        assertEquals(outOfRangeJson.data?.code, 'db.query.invalid_input');
+        assertEquals(outOfRangeJson.data?.retryable, false);
+        assertFalse(
+          outOfRangeText.includes('out of range'),
+          `Leaked driver message in 400 body: ${outOfRangeText}`,
+        );
+        assertFalse(
+          outOfRangeText.includes('postgresql://'),
+          `Leaked connection URI in 400 body: ${outOfRangeText}`,
+        );
+
+        // Live PG 18 RAISE EXCEPTION (P0001) mentioning "Cancellation" -> HTTP 500 db.query.failed (not 504/503)
+        const raiseResp = await started.app.request('/api/orders/raiseCancel', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer tok-a',
+          },
+          body: JSON.stringify({}),
+        });
+        assertEquals(raiseResp.status, 500);
+        const raiseText = await raiseResp.text();
+        const raiseJson = JSON.parse(raiseText) as {
+          code?: string;
+          data?: { code?: string; retryable?: boolean };
+        };
+        assertEquals(raiseJson.code, 'INTERNAL_SERVER_ERROR');
+        assertEquals(raiseJson.data?.code, 'db.query.failed');
+        assertEquals(raiseJson.data?.retryable, false);
+        assertFalse(
+          raiseText.includes(SECRET_SENTINEL),
+          `Leaked secret sentinel in 500 RAISE body: ${raiseText}`,
+        );
+        assertFalse(
+          raiseText.includes('Cancellation'),
+          `Leaked RAISE EXCEPTION message in 500 body: ${raiseText}`,
+        );
+
+        // Live PG 18 undefined_table (42P01) -> HTTP 500 db.query.failed (never 400 or 503)
+        const missingResp = await started.app.request('/api/orders/missingTable', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer tok-a',
+          },
+          body: JSON.stringify({}),
+        });
+        assertEquals(missingResp.status, 500);
+        const missingText = await missingResp.text();
+        const missingJson = JSON.parse(missingText) as {
+          code?: string;
+          data?: { code?: string; retryable?: boolean };
+        };
+        assertEquals(missingJson.code, 'INTERNAL_SERVER_ERROR');
+        assertEquals(missingJson.data?.code, 'db.query.failed');
+        assertEquals(missingJson.data?.retryable, false);
+        assertFalse(
+          missingText.includes('definitely_missing_table'),
+          `Leaked table name in 500 body: ${missingText}`,
         );
       } finally {
         await started.stop();

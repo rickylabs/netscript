@@ -416,6 +416,8 @@ Deno.test('a partial legacy append aborts the transaction even after an earlier 
 Deno.test('authentic connection/pool admission failure is retryable only at begin with no SQLSTATE', async () => {
   const timeout = new DbError('db.connection.timeout');
   const unavailable = new DbError('db.connection.unavailable');
+  const invalidInput = new DbError('db.query.invalid_input');
+  const queryFailed = new DbError('db.query.failed');
   const driverTimeout = new PostgresDriverConnectionError('CONNECT_TIMEOUT');
   const driverEnded = new PostgresDriverConnectionError('CONNECTION_ENDED');
   let entered = false;
@@ -427,6 +429,8 @@ Deno.test('authentic connection/pool admission failure is retryable only at begi
     const [cause, retryable] of [
       [timeout, true],
       [unavailable, true],
+      [invalidInput, false],
+      [queryFailed, false],
       [driverTimeout, true],
       [driverEnded, true],
       [

@@ -12,7 +12,7 @@ import { createOtelDenoMeter } from '@netscript/telemetry/otel';
 import { getTracer } from '@netscript/telemetry/tracer';
 import type { SpaceDialect } from '../domain/space.ts';
 import { createInstrumentation, type DbInstrumentation } from './instrument.ts';
-import type { DbOperation } from './sanitize.ts';
+import { type DbOperation, dbSystemName } from './sanitize.ts';
 
 /** Part of a space that names its spans. Each `DbSpaceDescriptor` has it. */
 export interface ObservedSpace {
@@ -39,13 +39,6 @@ export interface DatabaseTelemetryOptions {
 }
 
 const COMMANDS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'OTHER'] as const;
-const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
-  postgres: 'postgresql',
-  mysql: 'mysql',
-  mssql: 'microsoft.sql_server',
-  sqlite: 'sqlite',
-  turso: 'sqlite',
-};
 
 /**
  * Record a span and the duration of each query of a database.
@@ -106,7 +99,8 @@ export function databaseTelemetry(
   const meter = createOtelDenoMeter();
   return {
     ...createInstrumentation({
-      system: SYSTEMS[spaces[0].dialect],
+      system: dbSystemName(spaces[0].dialect),
+      explicitSystem: true,
       target,
       database: target,
       lookup(name) {

@@ -73,10 +73,28 @@ export function registry(operations: readonly DbOperation[]): (name: string) => 
   };
 }
 
+const SYSTEMS: Readonly<Record<SpaceDialect, string>> = Object.freeze({
+  postgres: 'postgresql',
+  mysql: 'mysql',
+  mssql: 'microsoft.sql_server',
+  sqlite: 'sqlite',
+  turso: 'sqlite',
+});
+
+/** Resolve the OpenTelemetry `db.system.name` value for a NetScript SQL dialect. */
+export function dbSystemName(dialect: SpaceDialect): string {
+  if (typeof dialect !== 'string' || !Object.hasOwn(SYSTEMS, dialect)) {
+    throw new TypeError('Unknown database dialect.');
+  }
+  return SYSTEMS[dialect];
+}
+
 // An adapter reports a failure as a `DbError` with one of these codes.
 const codes = Object.keys(
   {
     'db.query.not_found': true,
+    'db.query.invalid_input': true,
+    'db.query.failed': true,
     'db.constraint.unique': true,
     'db.constraint.foreign_key': true,
     'db.constraint.check': true,
@@ -97,23 +115,65 @@ const codes = Object.keys(
 const failures = new Map<string, DbErrorCode>([
   ...codes.map((code) => [code, code] as const),
   ['23505', 'db.constraint.unique'],
+  ['23P01', 'db.constraint.unique'],
   ['23503', 'db.constraint.foreign_key'],
+  ['23001', 'db.constraint.foreign_key'],
   ['23514', 'db.constraint.check'],
   ['23502', 'db.constraint.check'],
+  ['23000', 'db.constraint.check'],
+  ['40002', 'db.constraint.check'],
   ['40001', 'db.tx.serialization_failure'],
   ['40P01', 'db.tx.deadlock_detected'],
   ['42501', 'db.policy.denied'],
-  ...['08000', '08001', '08003', '08006', '08007', '57P01', '57P02', '57P03']
+  ...['57P01', '57P02', '57P03', '57P04', '57P05', '3D000', '40003']
     .map((state) => [state, 'db.connection.unavailable'] as const),
+  ...[
+    'ECONNRESET',
+    'ECONNREFUSED',
+    'ECONNABORTED',
+    'EPIPE',
+    'ENOTFOUND',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ENETDOWN',
+    'EHOSTDOWN',
+    'EAI_AGAIN',
+    'EAI_NONAME',
+    'EADDRNOTAVAIL',
+    'EPROTO',
+    'CONNECTION_ENDED',
+    'CONNECTION_CLOSED',
+    'CONNECTION_DESTROYED',
+    'ECONNCLOSED',
+  ].map((code) => [code, 'db.connection.unavailable'] as const),
   ['57014', 'db.connection.timeout'],
+  ['55P03', 'db.connection.timeout'],
+  ['25P03', 'db.connection.timeout'],
   ['QUERY_TIMEOUT', 'db.connection.timeout'],
+  ['CONNECT_TIMEOUT', 'db.connection.timeout'],
+  ['ETIMEDOUT', 'db.connection.timeout'],
 ]);
+
+const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
+
+function classifySqlstate(code: string): DbErrorCode | undefined {
+  if (!SQLSTATE_PATTERN.test(code)) return undefined;
+  if (code.startsWith('22')) return 'db.query.invalid_input';
+  if (code.startsWith('23')) return 'db.constraint.check';
+  if (code.startsWith('28')) return 'db.policy.denied';
+  if (code.startsWith('08') || code.startsWith('53') || code.startsWith('58')) {
+    return 'db.connection.unavailable';
+  }
+  return undefined;
+}
 
 export function classify(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
     try {
       const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;
-      if (typeof code === 'string') return failures.get(code) ?? 'unknown';
+      if (typeof code === 'string') {
+        return failures.get(code) ?? classifySqlstate(code) ?? 'unknown';
+      }
     } catch {
       // Inaccessible driver metadata carries no usable classification.
     }

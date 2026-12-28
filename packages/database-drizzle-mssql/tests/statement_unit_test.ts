@@ -103,7 +103,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [{ code: 'ESOCKET' }, 'db.connection.unavailable'],
       [{ code: 'EREQUEST', originalError: { code: 'ESOCKET' } }, 'db.connection.unavailable'],
       [{ message: 'Connection is closed: mk7f3a' }, 'db.connection.unavailable'],
-      [{ code: 'EREQUEST', number: 102 }, 'unknown'],
+      [{ code: 'EREQUEST', number: 248 }, 'db.query.invalid_input'],
+      [{ code: 'EREQUEST', number: 102 }, 'db.query.failed'],
     ] as const
   ) {
     for (const throws of [true, false]) {
@@ -119,7 +120,7 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
         operationName: 'read',
       });
       const caught = await assertRejects(async () => await db.select().from(members), DbError);
-      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
+      assertEquals(caught.code, code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }

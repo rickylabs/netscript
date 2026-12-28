@@ -233,11 +233,13 @@ for multi-target and external datasources.
 
 ## Failure behavior, limits, and alternatives
 
-- **Failure modes:** Connection loss, lock timeouts, serialization failures (`40001`), deadlocks
-  (`40P01`), and constraint violations map to typed `DbError` codes (`db.connection.unavailable`,
-  `db.connection.timeout`, `db.tx.serialization_failure`, `db.constraint.unique`,
-  `db.capability.unsupported`) that `@netscript/telemetry`'s error plugin translates to stable HTTP
-  and oRPC statuses without leaking SQL text.
+- **Failure modes:** Connection outages, lock or statement timeouts, serialization failures
+  (`40001`), deadlocks (`40P01`), constraint violations, invalid data values (`22xxx`), and schema
+  or unclassified query faults (`42xxx`, `P0001`) map to typed `DbError` codes
+  (`db.connection.unavailable`, `db.connection.timeout`, `db.tx.serialization_failure`,
+  `db.constraint.unique`, `db.query.invalid_input`, `db.query.failed`, `db.capability.unsupported`)
+  that `@netscript/telemetry`'s error plugin translates to stable HTTP and oRPC statuses without
+  leaking SQL text. Only HTTP 503 and 504 codes mark `retryable: true`.
 - **Limits:** PostgreSQL `rls` and `DbCdcPort` are PostgreSQL-only and fail closed on other
   dialects. `PGlite` remains gated until upstream stream support stabilizes. On SQL Server, `RQBv2`
   (`db.query.*`) stays gated pending Drizzle GA while Query Builder, joins, views, migrations,

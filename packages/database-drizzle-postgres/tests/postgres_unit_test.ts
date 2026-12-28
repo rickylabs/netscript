@@ -119,9 +119,82 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
         msg: 'la requête serait affectée par une politique de sécurité',
       },
     ],
-    // Unknown SQLSTATE -> db.connection.unavailable
-    ['99999', 'db.connection.unavailable'],
+    // Class 23 constraint fallbacks
+    ['23P01', 'db.constraint.unique'],
+    ['23001', 'db.constraint.foreign_key'],
+    ['23000', 'db.constraint.check'],
+    ['40002', 'db.constraint.check'],
+    // Class 22 data exceptions -> 400 non-retryable
+    ['22000', 'db.query.invalid_input'],
+    ['22001', 'db.query.invalid_input'],
+    ['22003', 'db.query.invalid_input'],
+    ['22007', 'db.query.invalid_input'],
+    ['22008', 'db.query.invalid_input'],
+    ['22012', 'db.query.invalid_input'],
+    ['22023', 'db.query.invalid_input'],
+    ['22032', 'db.query.invalid_input'],
+    ['22P02', 'db.query.invalid_input'],
+    // Entire class 08 connection exceptions
+    ['08004', 'db.connection.unavailable'],
+    ['08P01', 'db.connection.unavailable'],
+    // Entire class 53 insufficient resources
+    ['53000', 'db.connection.unavailable'],
+    ['53100', 'db.connection.unavailable'],
+    ['53200', 'db.connection.unavailable'],
+    ['53300', 'db.connection.unavailable'],
+    ['53400', 'db.connection.unavailable'],
+    // Operator intervention & session termination
+    ['57P04', 'db.connection.unavailable'],
+    ['57P05', 'db.connection.unavailable'],
+    // Lock/idle-in-tx timeouts
+    ['25P03', 'db.connection.timeout'],
+    ['55P03', 'db.connection.timeout'],
+    // Class 58 system/IO errors
+    ['58000', 'db.connection.unavailable'],
+    ['58030', 'db.connection.unavailable'],
+    ['58P01', 'db.connection.unavailable'],
+    // Unknown database & statement completion unknown
+    ['3D000', 'db.connection.unavailable'],
+    ['40003', 'db.connection.unavailable'],
+    ['40003', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
+    ['08006', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
+    ['53300', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
+    ['57P05', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
+    // Authentication failures
+    ['28000', 'db.policy.denied'],
+    ['28P01', 'db.policy.denied'],
+    // Schema and syntax faults -> 500 non-retryable, never 400 or 503
+    ['42P01', 'db.query.failed'],
+    ['42703', 'db.query.failed'],
+    ['42601', 'db.query.failed'],
+    // Application-raised SQL exceptions (even with deceptive timeout/connection/cancel messages)
+    ['P0001', 'db.query.failed', {
+      msg: 'Cancellation #42 is immutable; request timed out or aborted',
+    }],
+    ['23000', 'db.constraint.check', { msg: 'Cancellation #42 is immutable' }],
+    ['P0000', 'db.query.failed'],
+    ['P0004', 'db.query.failed'],
+    // Unknown SQLSTATE -> db.query.failed (500 non-retryable, never 503)
+    ['99999', 'db.query.failed'],
   ];
+
+  // DrizzleQueryError wrapper whose SQL names `cancellations` or `aborted` must not override SQLSTATE
+  const drizzleWrappedP0001 = Object.assign(
+    new Error(
+      `Failed query: UPDATE cancellations SET aborted = true WHERE id = $1 ${SENTINELS[0]}`,
+    ),
+    {
+      name: 'DrizzleQueryError',
+      cause: Object.assign(new Error(`Cancellation is immutable ${SENTINELS[0]}`), {
+        code: 'P0001',
+      }),
+    },
+  );
+  const mappedWrapped = mapPostgresError(drizzleWrappedP0001, { target: 'main', space: 'orders' });
+  assertEquals(mappedWrapped.code, 'db.query.failed');
+  assertEquals(mappedWrapped.status, 500);
+  assertEquals(mappedWrapped.retryable, false);
+  assertNoSentinels(mappedWrapped);
 
   for (const [code, expected, opts] of matrix) {
     const inner = Object.assign(
@@ -158,6 +231,87 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     target: 'main',
   });
   assertEquals(abortMapped.code, 'db.connection.timeout');
+
+  // Socket, DNS, TLS, pool exhaustion, and Drizzle connection-lost mark -> db.connection.unavailable
+  const connectionCases: readonly [unknown, string, number, boolean][] = [
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'ENETUNREACH' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'ECONNABORTED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'EAI_AGAIN' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'ECONNREFUSED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'CERT_HAS_EXPIRED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(`invalid peer certificate ${SENTINELS[0]}`), { name: 'InvalidData' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), { code: 'POOL_EXHAUSTED' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [new Error(`pool is closed ${SENTINELS[0]}`), 'db.connection.unavailable', 503, true],
+    [
+      new Error(`@drizzle/postgres: pool acquire timed out after 5000ms ${SENTINELS[0]}`),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    [
+      Object.assign(new Error(SENTINELS[0]), {
+        [Symbol.for('@drizzle-team/postgres/connectionLost')]: true,
+      }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [new Error(`unexpected query failure ${SENTINELS[0]}`), 'db.query.failed', 500, false],
+  ];
+  for (const [err, expectedCode, expectedStatus, expectedRetryable] of connectionCases) {
+    const mapped = mapPostgresError(err, { target: 'main', space: 'orders' });
+    assertEquals(mapped.code, expectedCode);
+    assertEquals(mapped.status, expectedStatus);
+    assertEquals(mapped.retryable, expectedRetryable);
+    assertNoSentinels(mapped);
+  }
   assertNoSentinels(abortMapped);
 
   // Connection lost outside COMMIT vs during COMMIT

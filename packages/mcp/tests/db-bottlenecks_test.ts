@@ -264,3 +264,63 @@ Deno.test('summarizeDbRuntimeMetrics handles 200k samples stack-safely and pool 
   assertFalse(poolRec.summary.includes('pending max=0'));
   assertFalse(poolRec.summary.includes('use_time p95=0'));
 });
+
+Deno.test('aggregateDbBottlenecks does not report pool_exhaustion for db.query.invalid_input or db.query.failed spans', () => {
+  const nonOutageSummary = aggregateDbBottlenecks(
+    [
+      span({
+        traceId: 'trace-data-1',
+        spanId: 'span-data-1',
+        name: 'SELECT members',
+        startTimeUnixMs: 1_000,
+        endTimeUnixMs: 1_004,
+        statusCode: 2,
+        attributes: {
+          'db.system.name': 'postgresql',
+          'db.operation.name': 'SELECT',
+          'db.query.summary': 'SELECT members',
+          'error.type': 'db.query.invalid_input',
+        },
+      }),
+      span({
+        traceId: 'trace-data-2',
+        spanId: 'span-data-2',
+        name: 'SELECT missing',
+        startTimeUnixMs: 2_000,
+        endTimeUnixMs: 2_003,
+        statusCode: 2,
+        attributes: {
+          'db.system.name': 'postgresql',
+          'db.operation.name': 'SELECT',
+          'db.query.summary': 'SELECT missing',
+          'error.type': 'db.query.failed',
+        },
+      }),
+    ],
+    { sinceUnixMs: 0 },
+  );
+  assertEquals(nonOutageSummary.sampleCount, 2);
+  assertFalse((nonOutageSummary.recommendations ?? []).some((r) => r.kind === 'pool_exhaustion'));
+
+  const outageSummary = aggregateDbBottlenecks(
+    [
+      span({
+        traceId: 'trace-outage-1',
+        spanId: 'span-outage-1',
+        name: 'SELECT members',
+        startTimeUnixMs: 3_000,
+        endTimeUnixMs: 3_010,
+        statusCode: 2,
+        attributes: {
+          'db.system.name': 'postgresql',
+          'db.operation.name': 'SELECT',
+          'db.query.summary': 'SELECT members',
+          'error.type': 'db.connection.unavailable',
+        },
+      }),
+    ],
+    { sinceUnixMs: 0 },
+  );
+  assertEquals(outageSummary.sampleCount, 1);
+  assert((outageSummary.recommendations ?? []).some((r) => r.kind === 'pool_exhaustion'));
+});

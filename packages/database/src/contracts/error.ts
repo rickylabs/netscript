@@ -1,6 +1,8 @@
 /** Closed database failure codes shared by adapters and transports. */
 export type DbErrorCode =
   | 'db.query.not_found'
+  | 'db.query.invalid_input'
+  | 'db.query.failed'
   | 'db.constraint.unique'
   | 'db.constraint.foreign_key'
   | 'db.constraint.check'
@@ -52,6 +54,8 @@ const statuses: Record<DbRpcCode, number> = {
 };
 const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
   'db.query.not_found': ['NOT_FOUND', 'Check the record identifier and try again.'],
+  'db.query.invalid_input': ['BAD_REQUEST', 'Check the supplied values and types.'],
+  'db.query.failed': ['INTERNAL_SERVER_ERROR', 'Check the query and server logs.'],
   'db.constraint.unique': ['CONFLICT', 'Choose a different unique value.'],
   'db.constraint.foreign_key': ['BAD_REQUEST', 'Check the referenced record.'],
   'db.constraint.check': ['BAD_REQUEST', 'Check the supplied values.'],

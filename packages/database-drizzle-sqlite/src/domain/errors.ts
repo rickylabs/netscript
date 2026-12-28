@@ -1,5 +1,21 @@
 import { DbError } from '@netscript/database/contracts';
 
+const UNIQUE_ERRCODES = new Set([1555, 2067, 2579]);
+const CHECK_ERRCODES = new Set([19, 275, 531, 1043, 1299, 2323, 2835]);
+const INVALID_INPUT_PRIMARY_CODES = new Set([18, 20, 25]);
+const DENIED_PRIMARY_CODES = new Set([3, 8, 23]);
+const TIMEOUT_PRIMARY_CODES = new Set([5, 6, 9]);
+const UNAVAILABLE_PRIMARY_CODES = new Set([7, 10, 13, 14, 15]);
+const CORRUPT_PRIMARY_CODES = new Set([11, 26]);
+const UNAVAILABLE_CODES = new Set([
+  'ERR_SQLITE_CLOSED',
+  'ENOENT',
+  'EIO',
+  'ENOSPC',
+  'EMFILE',
+  'ENFILE',
+]);
+
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
   try {
@@ -19,6 +35,12 @@ function unwrapChain(error: unknown): readonly unknown[] {
     current = readProp(current, 'cause');
   }
   return chain;
+}
+
+function isDrizzleQueryWrapper(entry: unknown): boolean {
+  if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
 /**
@@ -43,60 +65,167 @@ export function mapSqliteError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
-  const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
-  const names = {
+  return knownSqliteError(error, context) ??
+    new DbError('db.query.failed', registeredNames(context));
+}
+
+type ErrorContext = NonNullable<Parameters<typeof mapSqliteError>[1]>;
+
+function registeredNames(context: ErrorContext) {
+  return {
     ...(context.target ? { target: context.target } : {}),
     ...(context.space ? { space: context.space } : {}),
     ...(context.entity ? { entity: context.entity } : {}),
   };
+}
+
+/** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
+export function knownSqliteError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+  const chain = unwrapChain(error);
+  for (const entry of chain) {
+    if (entry instanceof DbError) return entry;
+  }
+  const names = registeredNames(context);
 
   let sawBusyOrTimeout = false;
+  let sawUnavailable = false;
+  let sawDenied = false;
+  let sawCorrupt = false;
+  let hasStructuredCode = false;
+
+  // Pass 1: classify by numeric SQLite errcode, driver code, and error name.
   for (const entry of chain) {
     const name = readProp(entry, 'name');
-    if (name === 'AbortError' || name === 'TimeoutError') sawBusyOrTimeout = true;
-    const errstr = String(readProp(entry, 'errstr') ?? '');
-    const code = String(readProp(entry, 'code') ?? '');
-    const errcode = readProp(entry, 'errcode');
-    const message = String(readProp(entry, 'message') ?? '');
-    const combined = `${code} ${errstr} ${message}`;
-
-    if (
-      errcode === 2067 || errcode === 1555 ||
-      /UNIQUE constraint failed|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i
-        .test(combined)
-    ) {
-      return new DbError('db.constraint.unique', names);
-    }
-    if (
-      errcode === 787 ||
-      /FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(combined)
-    ) {
-      return new DbError('db.constraint.foreign_key', names);
-    }
-    if (
-      errcode === 275 || errcode === 1299 ||
-      /CHECK constraint failed|NOT NULL constraint failed|SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL/i
-        .test(combined)
-    ) {
-      return new DbError('db.constraint.check', names);
-    }
-    if (
-      errcode === 5 || errcode === 6 ||
-      /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked|timed?\s*out|abort(?:ed)?/i
-        .test(combined)
-    ) {
+    if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') {
       sawBusyOrTimeout = true;
     }
+    if (name === 'BadResource') {
+      sawUnavailable = true;
+    }
+    const rawCode = readProp(entry, 'code');
+    const code = typeof rawCode === 'string' ? rawCode : '';
+    const rawErrcode = readProp(entry, 'errcode');
+    const errcode = typeof rawErrcode === 'number' ? rawErrcode : undefined;
+    const primary = errcode !== undefined ? errcode & 0xff : undefined;
+    if (errcode !== undefined || (code !== '' && code !== 'ERR_SQLITE_ERROR')) {
+      hasStructuredCode = true;
+    }
+
+    if (errcode !== undefined && UNIQUE_ERRCODES.has(errcode)) {
+      return new DbError('db.constraint.unique', names);
+    }
+    if (errcode === 787) {
+      return new DbError('db.constraint.foreign_key', names);
+    }
+    if (errcode === 3091 || (primary !== undefined && INVALID_INPUT_PRIMARY_CODES.has(primary))) {
+      return new DbError('db.query.invalid_input', names);
+    }
+    // Application trigger RAISE(ABORT, ...) or SQLITE_ABORT stays a 500 query failure.
+    if (errcode === 1811 || primary === 4) {
+      continue;
+    }
+    if (errcode === 19) {
+      const msg = String(readProp(entry, 'message') ?? '');
+      if (/UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg)) {
+        return new DbError('db.constraint.unique', names);
+      }
+      if (/FOREIGN KEY constraint failed/i.test(msg)) {
+        return new DbError('db.constraint.foreign_key', names);
+      }
+      return new DbError('db.constraint.check', names);
+    }
+    if (errcode !== undefined && CHECK_ERRCODES.has(errcode)) {
+      return new DbError('db.constraint.check', names);
+    }
+    if (primary !== undefined && DENIED_PRIMARY_CODES.has(primary)) {
+      sawDenied = true;
+      continue;
+    }
+    if (primary !== undefined && CORRUPT_PRIMARY_CODES.has(primary)) {
+      sawCorrupt = true;
+      continue;
+    }
+    if (code === 'ETIMEDOUT' || (primary !== undefined && TIMEOUT_PRIMARY_CODES.has(primary))) {
+      sawBusyOrTimeout = true;
+      continue;
+    }
+    if (
+      UNAVAILABLE_CODES.has(code) ||
+      (primary !== undefined && UNAVAILABLE_PRIMARY_CODES.has(primary))
+    ) {
+      sawUnavailable = true;
+    }
   }
 
-  if (context.commitPhase) {
+  // Pass 2: text may decide only when the error chain carries no numeric errcode or driver code.
+  if (!hasStructuredCode && !sawDenied && !sawBusyOrTimeout && !sawUnavailable && !sawCorrupt) {
+    for (const entry of chain) {
+      if (isDrizzleQueryWrapper(entry)) continue;
+      const errstr = String(readProp(entry, 'errstr') ?? '');
+      const rawCode = readProp(entry, 'code');
+      const code = typeof rawCode === 'string' ? rawCode : '';
+      const message = String(readProp(entry, 'message') ?? '');
+      const combined = `${code} ${errstr} ${message}`;
+
+      if (
+        /UNIQUE constraint failed|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i
+          .test(combined)
+      ) {
+        return new DbError('db.constraint.unique', names);
+      }
+      if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(combined)) {
+        return new DbError('db.constraint.foreign_key', names);
+      }
+      if (
+        /SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_RANGE|SQLITE_CONSTRAINT_DATATYPE|datatype mismatch|cannot store .* value in .* column|string or blob too big|integer overflow/i
+          .test(combined)
+      ) {
+        return new DbError('db.query.invalid_input', names);
+      }
+      if (
+        /CHECK constraint failed|NOT NULL constraint failed|SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL/i
+          .test(combined)
+      ) {
+        return new DbError('db.constraint.check', names);
+      }
+      if (
+        /SQLITE_READONLY|SQLITE_AUTH|SQLITE_PERM|attempt to write a readonly database/i.test(
+          combined,
+        )
+      ) {
+        sawDenied = true;
+        continue;
+      }
+      if (
+        /SQLITE_CORRUPT|SQLITE_NOTADB|database disk image is malformed|file is not a database/i
+          .test(
+            combined,
+          )
+      ) {
+        sawCorrupt = true;
+        continue;
+      }
+      if (
+        /SQLITE_BUSY|SQLITE_LOCKED|SQLITE_INTERRUPT|database is locked|database table is locked|database schema is locked|timed?\s*out|abort(?:ed)?/i
+          .test(combined)
+      ) {
+        sawBusyOrTimeout = true;
+        continue;
+      }
+      if (
+        /SQLITE_CANTOPEN|SQLITE_IOERR|SQLITE_FULL|SQLITE_NOMEM|SQLITE_PROTOCOL|unable to open database|disk I\/O error|I\/O failure|database or disk is full|database(?: connection)? is not open|database is closed/i
+          .test(combined)
+      ) {
+        sawUnavailable = true;
+      }
+    }
+  }
+
+  if (context.commitPhase && (sawBusyOrTimeout || sawUnavailable || sawCorrupt)) {
     return new DbError('db.tx.unknown_commit_outcome', names);
   }
-  if (sawBusyOrTimeout) {
-    return new DbError('db.connection.timeout', names);
-  }
-  return new DbError('db.connection.unavailable', names);
+  if (sawDenied) return new DbError('db.policy.denied', names);
+  if (sawBusyOrTimeout) return new DbError('db.connection.timeout', names);
+  if (sawUnavailable) return new DbError('db.connection.unavailable', names);
+  return undefined;
 }
