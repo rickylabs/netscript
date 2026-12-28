@@ -10,6 +10,10 @@
   option `mapError` of `createPostgresCommandClient` and `postgres()`, and the subpath
   `@netscript/database/driver` for the authors of a database adapter. `classifySqlstate` is part of it.
 
+- Add `schema` to `PostgresCommandStoreOptions` and `bindPostgresCommandOutbox` for command tables
+  outside the `search_path` of the connection. The stores check the name and quote it in every
+  statement.
+- A relay without `recovery` skips parked outbox rows.
 - Add `db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, non-retryable) and `db.query.failed`
   (HTTP 500 `INTERNAL_SERVER_ERROR`, non-retryable) to `DbErrorCode` so invalid data inputs,
   schema faults, raised SQL exceptions, and unclassified query failures no longer collapse into

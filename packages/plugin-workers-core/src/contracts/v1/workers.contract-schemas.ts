@@ -207,7 +207,11 @@ type JobTriggerInputShape =
   & {
     id: z.ZodString;
     correlationId: z.ZodOptional<z.ZodString>;
+    idempotencyKey: z.ZodOptional<z.ZodString>;
   };
+
+const idempotencyKeySchema: z.ZodOptional<z.ZodString> = z.string().min(1).max(256).optional()
+  .describe('Stable key of this trigger; the same key gives the same receipt and one run');
 
 const JobTriggerInputShape: JobTriggerInputShape = {
   ...JobTriggerEventSchema.pick({
@@ -221,6 +225,7 @@ const JobTriggerInputShape: JobTriggerInputShape = {
   // REST callers need no body id; RPC callers must supply their target id.
   id: z.string().describe('Job id (resolved from the {id} path segment)'),
   correlationId: z.string().optional().describe('Correlation ID for tracing'),
+  idempotencyKey: idempotencyKeySchema,
 };
 
 const JobTriggerInputSchemaValue: z.ZodObject<JobTriggerInputShape> = z.object(
@@ -240,6 +245,9 @@ export const TaskTriggerInputZodSchema: z.ZodType<TaskTriggerInput> = z.object({
   priority: z.number().int().min(0).max(100).default(50).optional(),
   delay: z.number().int().nonnegative().optional().describe('Delay in ms'),
   correlationId: z.string().optional().describe('Correlation ID for tracing'),
+  traceparent: z.string().optional().describe('W3C traceparent'),
+  tracestate: z.string().optional().describe('W3C tracestate'),
+  idempotencyKey: idempotencyKeySchema,
 });
 
 export const SSEEventZodSchema: typeof DomainSSEEventSchema = DomainSSEEventSchema;

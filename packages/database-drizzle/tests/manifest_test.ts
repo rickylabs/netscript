@@ -5,7 +5,7 @@ import { taglineBytes } from '../../../.llm/tools/validation/check-jsr-tagline-l
 const manifest = JSON.parse(await Deno.readTextFile(new URL('../deno.json', import.meta.url)));
 const root = JSON.parse(await Deno.readTextFile(new URL('../../../deno.json', import.meta.url)));
 
-Deno.test('the check task and publish allowlist cover exactly six public paths', async () => {
+Deno.test('the check task and publish allowlist cover exactly seven public paths', async () => {
   const exports = {
     '.': './mod.ts',
     './dto': './src/dto/mod.ts',
@@ -13,6 +13,7 @@ Deno.test('the check task and publish allowlist cover exactly six public paths',
     './telemetry': './src/telemetry/mod.ts',
     './migrations': './src/migrations/mod.ts',
     './control-plane': './src/control-plane/mod.ts',
+    './prisma-source': './src/prisma-source/mod.ts',
   };
   assertEquals(manifest.exports, exports);
   assertEquals(manifest.tasks.check.split(/\s+/), [

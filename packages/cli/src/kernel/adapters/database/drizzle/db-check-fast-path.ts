@@ -2,7 +2,7 @@
  * @module kernel/adapters/database/drizzle/db-check-fast-path
  *
  * Zero-dependency offline `netscript db check` inspector and CLI fast path.
- * Imports ONLY `./fast-schema-parser.ts` and Web Crypto (`crypto.subtle`) so
+ * Imports ONLY `./fast-schema-parser.ts` (with `./source-text.ts`) and Web Crypto, so that
  * `bin/netscript.ts` executes warm offline `db check` well under the 200 ms budget.
  * `./migration-file-findings.ts` loads only when a migration contains a `CONCURRENTLY` statement
  * or a file is not recorded.
@@ -10,15 +10,16 @@
 
 import {
   detectDependencyCycles,
-  extractQuotedString,
   fastMigrationDigest,
   findReferencedSchemas,
+  findText,
   normalizeFastSql,
   normalizeGeneratedMigrationSql,
-  parseDependsOn,
   type ParsedMigrationEntry,
   parseDrizzleSchemaTables,
   parseMigrationsModuleDetailed,
+  parseSchemaNamespace,
+  parseSpaceFile,
 } from './fast-schema-parser.ts';
 
 export {
@@ -144,6 +145,8 @@ async function resolveTargetWorkspace(
     workspaceDir: join(projectRoot, 'database', 'postgres'),
   };
 }
+
+const DIALECTS: ReadonlySet<string> = new Set(['postgresql', 'mysql', 'mssql', 'sqlite', 'turso']);
 
 function diffSchemaAgainstSnapshot(
   spaceId: string,
@@ -286,9 +289,7 @@ export async function inspectDrizzleWorkspace(options: {
       code: 'missing_config',
       message: `Missing drizzle.config.ts in ${workspaceDir}.`,
     });
-  } else if (
-    !/dialect\s*:\s*['"](?:postgresql|mysql|mssql|sqlite|turso)['"]/.test(drizzleConfigRaw)
-  ) {
+  } else if (!DIALECTS.has(findText(drizzleConfigRaw, /(?<![\w$.])dialect\s*:/g) ?? '')) {
     findings.push({
       code: 'invalid_config',
       message:
@@ -311,13 +312,14 @@ export async function inspectDrizzleWorkspace(options: {
   let publicSchemaCount = 0;
   const fkRefsBySpace = new Map<
     string,
-    { pgSchema: string; dependsOn: string[]; refs: Set<string> }
+    { pgSchema: string; dependsOn: readonly string[]; refs: Set<string> }
   >();
 
   for (const dirName of spaceDirs) {
     const dir = join(spacesRoot, dirName);
-    const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
-      (await readTextIfExists(join(dir, 'space.generated.ts')));
+    const ownSpace = await readTextIfExists(join(dir, 'space.ts'));
+    const spacePath = join(dir, ownSpace === undefined ? 'space.generated.ts' : 'space.ts');
+    const spaceSource = ownSpace ?? await readTextIfExists(spacePath);
     const schemaSource = await readTextIfExists(join(dir, 'schema.ts'));
     const migrationsSource = await readTextIfExists(
       join(dir, 'migrations.generated.ts'),
@@ -325,20 +327,13 @@ export async function inspectDrizzleWorkspace(options: {
     const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
     if (!spaceSource && !schemaSource) continue;
 
-    const spaceId = (spaceSource
-      ? extractQuotedString(
-        spaceSource,
-        /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
-      )
-      : undefined) ?? dirName;
-    const pgSchemaName = (schemaSource
-      ? extractQuotedString(
-        schemaSource,
-        /(?:pgSchema|mssqlSchema)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
-      )
-      : undefined) ??
-      (schemaSource && /\bpgTable\s*\(/.test(schemaSource) ? 'public' : spaceId);
-    const dependsOn = spaceSource ? parseDependsOn(spaceSource) : [];
+    const settings = spaceSource === undefined ? undefined : parseSpaceFile(spaceSource);
+    const spaceId = settings?.id ?? dirName;
+    for (const problem of settings?.problems ?? []) {
+      findings.push({ code: 'invalid_space', space: spaceId, message: `${spacePath}: ${problem}` });
+    }
+    const pgSchemaName = (schemaSource && parseSchemaNamespace(schemaSource)) || spaceId;
+    const dependsOn = settings?.dependsOn ?? [];
 
     if (pgSchemaName === 'public' && ++publicSchemaCount > 1) {
       findings.push({

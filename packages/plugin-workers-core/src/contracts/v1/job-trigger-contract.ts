@@ -17,6 +17,11 @@ export type JobTriggerInput<
       correlationId?: string;
       traceparent?: string;
       tracestate?: string;
+      /**
+       * Stable key of this trigger, at most 256 characters. The same key and payload give the first
+       * receipt again and one run. Reusing the key with another payload is a validation error.
+       */
+      idempotencyKey?: string;
     }
   >
   : {
@@ -28,6 +33,11 @@ export type JobTriggerInput<
         correlationId?: string;
         traceparent?: string;
         tracestate?: string;
+        /**
+         * Stable key of this trigger, at most 256 characters. The same key and payload give the first
+         * receipt again and one run. Reusing the key with another payload is a validation error.
+         */
+        idempotencyKey?: string;
       }
       & (undefined extends TPayloads[TId] ? Readonly<{ payload?: TPayloads[TId] }>
         : Readonly<{ payload: TPayloads[TId] }>)

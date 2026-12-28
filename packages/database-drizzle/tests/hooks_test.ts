@@ -92,6 +92,10 @@ Deno.test('invalid dependencies and untrusted facts are refused before delivery'
       { limit: -1 },
       { durationMs: Infinity },
       { collection: 'a;select 1' },
+      { collection: 'Customer' },
+      { adopted: 'yes', collection: 'Customer' },
+      { adopted: true, collection: 'a'.repeat(64) },
+      { adopted: true, collection: 'a\0' },
       { operation: 'SELECT 1' },
       { hasWhere: {} },
     ]
@@ -99,6 +103,22 @@ Deno.test('invalid dependencies and untrusted facts are refused before delivery'
     assertThrows(() => hooks.query('onError', Object.assign({}, query, invalid)), TypeError);
   }
   assertEquals(calls, 0);
+});
+
+Deno.test('a query of an adopted space carries the name that the table has in the database', () => {
+  const seen: unknown[] = [];
+  const hooks = createDbHooks([{
+    name: 'names',
+    query: {
+      beforeQuery(ctx) {
+        seen.push(ctx);
+      },
+    },
+  }]);
+  const { target, space, operation, hasWhere } = query;
+  const facts = { target, space, operation, hasWhere, collection: 'Order Item', adopted: true };
+  hooks.query('beforeQuery', facts);
+  assertEquals(seen, [{ ...facts, limit: undefined, durationMs: undefined }]);
 });
 
 Deno.test('no pending promise or thenable may escape any query phase', async () => {

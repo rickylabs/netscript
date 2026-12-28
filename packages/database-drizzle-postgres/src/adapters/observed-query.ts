@@ -7,6 +7,7 @@ import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
 export interface DrizzleDispatchGuard {
   readonly target: string;
   readonly space: string;
+  readonly adopted?: boolean;
   readonly rlsActive: boolean;
   readonly txDepth: number;
   readonly inTransaction?: boolean;
@@ -27,6 +28,7 @@ export interface DrizzleDispatchGuard {
 export interface ParallelDispatchGuard {
   readonly target: string;
   readonly space: string;
+  readonly adopted?: boolean;
   readonly signal?: AbortSignal;
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;

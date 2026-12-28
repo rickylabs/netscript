@@ -140,6 +140,38 @@ with `dehydrateQueryClient()` from `@netscript/fresh/query`. Fresh now requires 
 inside `QueryIsland`. In a loader, create a client for each request with `createSsrQueryClient()`
 from `@netscript/fresh/query/ssr`.
 
+## Worker triggers and the saga outbox
+
+`triggerJob` and `triggerTask` now also return `runId` and `acceptedAt`, and both accept an
+`idempotencyKey`. Add both fields to test doubles that implement the workers contract.
+[Trigger a job from a typed client](/background-processing/workers/#trigger-a-job-from-a-typed-client)
+shows the call.
+
+Upgrade in this order:
+
+1. All background workers. A worker of the previous release records a run under another id.
+2. All workers API processes. An API of the previous release ignores the `idempotencyKey` and
+   returns no `runId`.
+3. The PostgreSQL outbox of the sagas plugin. `netscript db migrate` prepares it for the recovery
+   relay.
+4. The process that relays saga commands.
+
+To go back, stop the relay, replace the API, let the job and task queues run empty, and then replace
+the workers.
+
+The last migration blocks writes to `netscript_command_outbox` while it builds two indexes.
+[Outbox migrations](/reference/sagas/#outbox-migrations) lists each step, its lock and the way to
+keep writes running on a large table.
+
+If you added recovery columns, checks or indexes by hand, the first step compares them with the
+expected definitions before it changes anything. Equal ones stay. If one differs, the command stops,
+and its error names the object, the expected definition and yours. Correct the object and run the
+command again.
+
+Then replace your own worker client with `createWorkerCommandClient`, and replace the `search_path`
+of the relay connection with the `schema` option:
+[Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service).
+
 ## Stream readers
 
 [`createNetScriptStreamDB`](/web-layer/defer-streaming-ui/#factory-options), the StreamDB factories of
@@ -553,28 +585,85 @@ into the Drizzle release.
 
 ### 1. Adopt an existing PostgreSQL workspace with Prisma {#1-adopt-an-existing-00x-postgresql-prisma-workspace}
 
-Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
+`netscript db adopt` converts the folder `database/postgres/` of a project and the database that
+belongs to it. Run it in the project root before you upgrade dependencies. It locks the tables that
+it changes, so stop the app first:
 
 ```bash
-netscript db adopt --dry-run
-netscript db adopt
+netscript db adopt --dry-run --url <owner-url>
+netscript db adopt --url <owner-url>
 ```
 
-`netscript db adopt` targets PostgreSQL workspaces (`database/postgres/`). When existing `.prisma`
-models are present, it parses those models and migration history, writes the converted Drizzle
-space to `database/postgres/spaces/public/{schema.ts,dto.ts,space.ts}` (with `adoptPublic: true`),
-removes the legacy `.prisma` schema files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`,
-`RoleScoped`, removing `prisma-studio`), and reconciles existing migration history without dropping
-production tables. Existing target names and data paths are preserved (for example `postgres` and
-`.data/postgres` on adopted 0.0.x workspaces).
+Without `--url`, the command reads the connection from the environment, such as `DATABASE_URL`. If
+`appsettings.json` has several databases, name one with `--db <target>`. The command asks before it
+changes something. In a script, pass `--yes`.
+
+`--dry-run` prints the SQL for the plugin tables, each model with its file and table, and each file
+that the command creates, replaces or removes. It changes no table, row or file.
+
+The user in the database URL must own the tables and have the `CREATE` privilege on the database,
+also for `--dry-run`: the command compares definitions in a temporary PostgreSQL schema, in a
+transaction that it rolls back. If the database has event triggers for DDL, they run for these
+statements. The plan names each trigger and its function. A value that a trigger takes from a
+sequence is not rolled back.
+
+The command does this:
+
+1. It reads the Prisma schema from the path in `prisma.config.ts` or `package.json`, or else from
+   `database/postgres/schema/`, with every nested `.prisma` file. The models become the space
+   `database/postgres/spaces/public/`: `schema.ts`, `dto.ts`, a first migration and `space.ts` with
+   `adoptPublic: true`. Tables, columns, defaults, indexes, foreign keys and their actions keep the
+   names and definitions of the database. `schema.ts` also exports the relations of the models.
+2. It creates that schema in the temporary PostgreSQL schema and compares it with your tables. An
+   index, a check or a default that only the database has goes into the first migration. The plan
+   names every other table, column, view, function and trigger that only the database has. They stay
+   as they are.
+3. It moves the tables of the first-party plugins from `public` into `ns_auth`, `ns_sagas`,
+   `ns_workers` and `ns_triggers`. Each migration of a plugin runs in one transaction. The first one
+   also moves the tables, gives them the types, defaults, constraints and indexes of a new
+   installation, and records itself in `__ns_migrations`. Your own indexes on these tables stay.
+4. It writes the files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`, `RoleScoped`, without
+   `prisma-studio`), records the first migration of the space `public` as applied and removes the
+   `.prisma` files that it converted. A task `db:generate` in `deno.json` that calls Prisma becomes
+   `deno task --cwd database/postgres db:generate`. Target names and data paths stay the same, for
+   example `postgres` and `.data/postgres`.
+
+The command checks the files, the definitions and the rows before its first change. It stops with
+the file and the model, or with the table and the column, when a part has no conversion or a value
+would get lost. [Adopt a Prisma database](/reference/cli/commands/#adopt-a-prisma-database) lists
+these cases.
+
+**Continue after an interruption.** If a run stops after its first change, for example because the
+connection closes, run the same command again:
+
+- A plugin migration that was not committed is rolled back. The next run starts with it.
+- `database/postgres/prisma-cleanup.json` lists the `.prisma` files that are converted, with their
+  SHA-256 hashes. The next run removes the files that are left, and then this list.
+- A `.prisma` file that changed after its conversion stays. The command names it and exits with code
+  `4`. Copy the change to `database/postgres/spaces/public/schema.ts`, delete the file and run the
+  command again.
+
+**A database that an earlier beta adopted.** Run `netscript db adopt` once more. It compares the
+plugin tables with a new installation, lists each difference and, after your confirmation, replaces
+the definitions that differ. Rows, recorded migrations and your own indexes stay. The changes of one
+plugin run in one transaction that locks its tables until it ends, so run the command when the app is
+stopped or quiet. The plan names each table that gets an index or a foreign key again.
 
 After adoption:
 
 1. Update `@database/dto` and `@database/zod` in root `deno.json` and `contracts/deno.json` to
    point to `./database/postgres/spaces/public/dto.ts` (`db adopt` does not rewrite legacy
    `@database/zod` import-map entries automatically).
-2. Verify schema parity against your preserved target key (for example `postgres`):
-   `netscript db check --db postgres --live` and `netscript db doctor --db postgres`.
+2. Compare the project with the database: `netscript db check --live --url <owner-url>` and
+   `netscript db doctor --url <owner-url>`. Without `--url`, pass `--mode direct` and set the URL in
+   the environment. Add `--include-plugin-space <space>` to the check for each plugin space, such as
+   `ns_auth`. The check ignores `_prisma_migrations`. List other tables that share `public` in
+   [`unmanagedTables`](/reference/database-drizzle/#spaces).
+3. Adopt each further database of the application, such as production, with the converted files:
+   `netscript db adopt --url <owner-url>`. The files stay the same.
+4. Delete the Prisma config and the Prisma migrations. The command leaves both in place. The config
+   is `prisma.config.*` or `.config/prisma.*`, in `database/postgres/` or in the project root. It
+   names the folder of the migrations when that is not `migrations/`.
 
 ### 2. Update schema, DTO, and type imports
 

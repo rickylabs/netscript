@@ -77,6 +77,12 @@ await notify.close();
 await client.close();
 ```
 
+The command store, the relay store and `bindPostgresCommandOutbox` take an optional `schema` for
+command tables outside the `search_path` of the connection. For the outbox of the sagas plugin pass
+`nsSagasSpace.namespace` from `@netscript/plugin-sagas/database/postgres`; its migrations also
+create the columns and indexes that `recovery: true` needs. A value that is not one PostgreSQL
+identifier throws a `TypeError` before the first query.
+
 `mapError` on `createPostgresCommandClient` replaces a `DbError` with an error of your application.
 It gets the raw driver error, the phase (`acquire`, `begin`, `query`, `transaction` or `commit`) and
 the default error.

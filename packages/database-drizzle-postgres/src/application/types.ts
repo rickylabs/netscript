@@ -220,6 +220,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
     guard: {
       readonly target: string;
       readonly space: string;
+      readonly adopted?: boolean;
       readonly rlsActive: boolean;
       readonly txDepth: number;
       readonly inTransaction?: boolean;
@@ -241,6 +242,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
     guard: {
       readonly target: string;
       readonly space: string;
+      readonly adopted?: boolean;
       readonly signal?: AbortSignal;
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;

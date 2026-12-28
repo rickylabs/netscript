@@ -24,6 +24,8 @@ export interface PostgresQueryOptions {
    * translates the error afterwards.
    */
   readonly measured?: boolean;
+  /** Set for a migration: an exception that it raises itself keeps its text. */
+  readonly migration?: boolean;
 }
 
 /** Signal and names for the end of a transaction. */

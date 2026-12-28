@@ -23,7 +23,12 @@ Deno.test('ns_sagas generated files match deterministic emitSpace output and enc
 
   assertEquals(nsSagasSpace.id, 'ns_sagas');
   assertEquals(nsSagasSpace.dialect, 'postgres');
-  assertEquals(nsSagasMigrations.length, 1);
+  assertEquals(nsSagasMigrations.map(({ id }) => id), [
+    '0001_init',
+    '0002_outbox_recovery',
+    '0003_outbox_recovery_validate',
+    '0004_outbox_recovery_indexes',
+  ]);
   const sqlText = nsSagasMigrations[0]!.sql;
   assertEquals(sqlText.includes('saga_instances_status_check'), true);
   assertEquals(sqlText.includes('netscript_command_outbox_attempt_count_check'), true);

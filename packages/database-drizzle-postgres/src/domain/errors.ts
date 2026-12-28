@@ -28,6 +28,40 @@ export function createPostgresErrors(
   });
 }
 
+/** A migration that stopped itself with `RAISE EXCEPTION`, in the words of its author. */
+export class MigrationRaisedError extends Error {
+  /** Name of this error. */
+  override readonly name = 'MigrationRaisedError';
+}
+
+/**
+ * Context of an exception that a `DO` block raises itself: one line without brackets. PostgreSQL
+ * writes brackets after the name of each function, and one more line for the block that starts it.
+ */
+const RAISED_BY_BLOCK = /^[^()\n]*\binline_code_block\b[^()\n]*\bRAISE\b[^()\n]*$/;
+
+/**
+ * Read the text of a `RAISE EXCEPTION` in a `DO` block of a migration.
+ *
+ * Returns `undefined` for a failure of PostgreSQL itself, and for the exception of a trigger or a
+ * function that the migration only starts, because that text can contain values of a row.
+ *
+ * @param raw Error of the driver, before the boundary discards it.
+ */
+export function raisedByMigration(raw: unknown): MigrationRaisedError | undefined {
+  let entry = raw;
+  for (let depth = 0; depth < 8 && typeof entry === 'object' && entry !== null; depth++) {
+    const { code, where, message, hint, cause } = entry as Readonly<Record<string, unknown>>;
+    if (code === 'P0001') {
+      if (!RAISED_BY_BLOCK.test(String(where))) return undefined;
+      const text = [message, hint].filter((part) => typeof part === 'string' && part !== '');
+      return text.length ? new MigrationRaisedError(text.join('\n')) : undefined;
+    }
+    entry = cause;
+  }
+  return undefined;
+}
+
 /**
  * Map a PostgreSQL, Drizzle or Effect driver failure into a sanitized `DbError`.
  * The `sqlState` and the name of the violated `constraint` stay readable for decisions on the

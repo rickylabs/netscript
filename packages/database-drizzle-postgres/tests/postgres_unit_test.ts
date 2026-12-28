@@ -21,10 +21,12 @@ import {
 import { buildPostgresDatabaseDefinition } from '../src/application/database.ts';
 import { buildSystemDbCapability } from '../src/application/system-db.ts';
 import type { SystemDbAuditEntry } from '../src/domain/audit.ts';
+import { raisedByMigration } from '../src/domain/errors.ts';
 import {
   pgIdentifier,
   quoteIdent,
   quoteLiteral,
+  quotePhysicalName,
   targetIdentifier,
 } from '../src/domain/identifiers.ts';
 import {
@@ -73,6 +75,35 @@ function assertNoSentinels(value: unknown): void {
     assertFalse(serialized.includes(sentinel), `Leaked sentinel ${sentinel} in ${serialized}`);
   }
 }
+
+Deno.test('only the exception that a migration raises itself keeps its text', () => {
+  const raised = {
+    code: 'P0001',
+    message: 'Column "a" differs',
+    hint: 'Drop it',
+    detail: 'row 1',
+    where: 'PL/pgSQL function inline_code_block line 3 at RAISE',
+  };
+  for (const error of [raised, new Error('Failed query', { cause: raised })]) {
+    assertEquals(raisedByMigration(error)?.message, 'Column "a" differs\nDrop it');
+    // An application query never shows it.
+    assertEquals(mapPostgresError(error).message, 'db.query.failed');
+  }
+  for (const code of ['42601', '23514', '57014', undefined]) {
+    assertEquals(raisedByMigration({ ...raised, code }), undefined, code);
+  }
+  for (
+    const where of [
+      undefined,
+      'PL/pgSQL function guard_t() line 3 at RAISE',
+      'PL/pgSQL function inline_code_block() line 3 at RAISE',
+      'PL/pgSQL function inline_code_block.guard_t() line 3 at RAISE',
+      'PL/pgSQL function guard_t(inline_code_block) line 3 at RAISE',
+      'PL/pgSQL function guard_t() line 3 at RAISE\nSQL statement "UPDATE t SET v = 1"\n' +
+      'PL/pgSQL function inline_code_block line 1 at SQL statement',
+    ]
+  ) assertEquals(raisedByMigration({ ...raised, where }), undefined, where);
+});
 
 Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2 sanitize.ts and leaks zero sentinels', () => {
   // DbError passthrough
@@ -671,6 +702,14 @@ Deno.test('identifier validation, SQL quoting, and buildPrincipalProvisioningSql
 
   for (const bad of ['', '1bad', 'a; DROP TABLE x', 'a"b', 'a\0b', 'a'.repeat(64)]) {
     assertThrows(() => pgIdentifier(bad, 'schema'), TypeError);
+  }
+  // The name of a table keeps what the application gave it, and the quotes keep it one name.
+  assertEquals(
+    quotePhysicalName('Order "Item"; DROP TABLE x', 'table'),
+    '"Order ""Item""; DROP TABLE x"',
+  );
+  for (const bad of ['', 'a\0b', 'é'.repeat(32)]) {
+    assertThrows(() => quotePhysicalName(bad, 'table'), TypeError);
   }
   assertThrows(() => quoteLiteral('bad\0val'), TypeError);
 

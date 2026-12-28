@@ -75,6 +75,7 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
   return carrier.adapters.createGuardedDb(active.client, {
     target: targetName,
     space: space.id,
+    adopted: space.adoptPublic,
     rlsActive: active.rlsActive,
     txDepth: tx.depth,
     inTransaction: true,

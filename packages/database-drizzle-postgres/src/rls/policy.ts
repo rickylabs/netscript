@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { pgPolicy, pgRole, text, uuid } from 'drizzle-orm/pg-core';
-import { pgIdentifier } from '../domain/identifiers.ts';
+import { pgIdentifier, physicalName } from '../domain/identifiers.ts';
 import { TENANT_ROLE_NAME, TENANT_SETTING_KEY } from '../domain/principals.ts';
 
 /** Options for declaring a PostgreSQL tenant discriminator column. */
@@ -43,7 +43,7 @@ export function tenantColumn(
     | ReturnType<(typeof import('drizzle-orm/pg-core'))['uuid']>
     | ReturnType<(typeof import('drizzle-orm/pg-core'))['text']>;
 } {
-  const columnName = pgIdentifier(options.columnName ?? 'tenant_id', 'columnName');
+  const columnName = physicalName(options.columnName ?? 'tenant_id', 'columnName');
   const kind = options.type ?? 'uuid';
   if (kind === 'text') {
     return {

@@ -27,12 +27,19 @@ adapters execute them against
 | `@netscript/database-drizzle/telemetry` | `./src/telemetry/mod.ts` | [Measure database queries](#telemetry). |
 | `@netscript/database-drizzle/migrations` | `./src/migrations/mod.ts` | [Review and apply a plan](#migrations). |
 | `@netscript/database-drizzle/control-plane` | `./src/control-plane/mod.ts` | [Generate files and run Kit](#generation-and-kit). |
+| `@netscript/database-drizzle/prisma-source` | `./src/prisma-source/mod.ts` | [Read the files of a Prisma schema](#prisma-files). |
 
 ## Spaces
 
 A target names one database. A space owns a schema or a table prefix inside it.
 Give each PostgreSQL space a schema with the same name. To adopt tables in `public`,
-set `adoptPublic: true` on a single space. A prefix alone grants no access control.
+set `adoptPublic: true` on a single space. That space can use every table and column name
+that PostgreSQL accepts in quotes, such as `Customer`, up to 63 bytes. In all other spaces
+a name starts with a lower-case letter and has only lower-case letters, digits and `_`.
+If other software keeps tables in `public`, list them in `unmanagedTables`, so that
+`netscript db check --live` does not report them. Write these names and the ones in `dependsOn` as
+strings in the call, because the commands read the file and do not run it. A prefix alone grants no
+access control.
 Pass your application's two Drizzle schema modules to this function.
 
 ```ts
@@ -88,7 +95,7 @@ the first page when `where` is undefined.
 | Symbol | Purpose |
 | --- | --- |
 | `createDbHooks`, `DbHookRegistration`, `DbHooks` | Order named hooks using their `after` dependencies. |
-| `DbHookContext`, `DbQueryContext` | Identify the target and space. Query hooks also receive structural facts such as `hasWhere`. |
+| `DbHookContext`, `DbQueryContext` | Identify the target and space. Query hooks also receive structural facts such as `hasWhere`. In a space with `adoptPublic`, `adopted` is `true` and `collection` can have upper-case letters. |
 | `DbQueryInterceptor` | Run synchronously. Return `false` from `beforeQuery` to deny a query before dispatch. |
 | `DbConnectionObserver` | Finish initialization before lending a connection. |
 | `DbTransactionObserver` | Observe an acknowledged commit or confirmed rollback. |
@@ -213,6 +220,11 @@ The digest covers the first line. The guide lists the
 | `splitSqlForDialect` | Split migration SQL according to dialect rules (`GO` batches for SQL Server, `BEGIN ... END` trigger bodies for SQLite, Turso and MySQL, and dollar-quoted bodies for PostgreSQL). |
 
 If you receive `db.migration.stale_plan`, inspect the current state and plan again.
+A PostgreSQL migration can refuse a database with `RAISE EXCEPTION` in a `DO` block. The migration
+port rolls it back, writes no journal entry, and throws an error with the migration id, the text and
+its `HINT`. The error leaves out the text of a trigger or function that the migration starts, because
+it can contain values of a row.
+
 For `db.migration.digest_mismatch`, compare the bundle, journal and approved plan
 before proceeding. For `db.tx.unknown_commit_outcome`, inspect the durable journal
 and replan all affected spaces before retrying.
@@ -240,3 +252,16 @@ and allow network access to the database host. Use credentials restricted to
 the owned schema. A push changes the database and cannot target `public` or
 system schemas. If Kit reports `missing_hints`, resolve the choices with
 `generate`. This Kit preview rejects hint arrays on push.
+
+## Prisma files
+
+`readPrismaSource` finds the files that
+[`netscript db adopt`](/reference/cli/commands/#adopt-a-prisma-database) converts and removes. It parses
+`prisma.config.*` and does not run it. A path that is only known when the config runs is a problem in
+the result.
+
+| Symbol | Purpose |
+| --- | --- |
+| `readPrismaSource`, `PrismaSource`, `PrismaSourceFile`, `PrismaSourceProblem` | Return the files of the schema with their text, the `.prisma` files that Prisma does not read, and the config files that decide where the schema is. |
+| `describePrismaCleanup`, `PRISMA_CLEANUP_FILE`, `PrismaCleanup` | Write and read the list of converted files with their SHA-256 hashes, so that a stopped run can continue. |
+| `describePlaceProblem` | Says why a file cannot be removed: it is a link, or its folder is outside the project. |

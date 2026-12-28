@@ -6,7 +6,7 @@ import type {
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
-import { createPostgresErrors, type PostgresErrors } from '../domain/errors.ts';
+import { createPostgresErrors, type PostgresErrors, raisedByMigration } from '../domain/errors.ts';
 import type {
   PostgresClientPort,
   PostgresEndOptions,
@@ -165,7 +165,8 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
             await (conn.query as DriverQuery)(sqlText, params, driverOptions(options)),
           );
         } catch (error) {
-          throw errors[options.measured ? 'record' : 'translate'](error, siteOf(options));
+          throw (options.migration ? raisedByMigration(error) : undefined) ??
+            errors[options.measured ? 'record' : 'translate'](error, siteOf(options));
         }
       },
       async commit(options: PostgresEndOptions = {}): Promise<CommitResult> {

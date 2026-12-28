@@ -1,252 +1,288 @@
 /**
  * @module kernel/adapters/database/drizzle/adopt-sql-builder
  *
- * Pure DDL statement generator for 0.0.x Prisma -> Drizzle column-exact
- * reconciliation across `ns_auth`, `ns_sagas`, `ns_workers`, and `ns_triggers`.
+ * Writes the statements that turn the 0.0.x tables of one plugin into the tables of its space.
+ *
+ * The wanted definitions come from the catalog that the migration of the plugin creates, so this
+ * module only knows how to keep the rows: the casts between column types and the values for new
+ * columns that cannot be empty.
  */
 
 import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
+import type { AdoptExtraDefinition } from '../../../application/database/adopt-prisma-database.ts';
+import { alignCatalog } from '../adoption/catalog/catalog-alignment.ts';
+import type { TableChange } from '../adoption/catalog/catalog-dependencies.ts';
+import {
+  type CatalogColumn,
+  type CatalogTable,
+  describeColumnKind,
+  OWN_SEQUENCE,
+  type SchemaCatalog,
+} from '../adoption/catalog/schema-catalog.ts';
+import { extractBalancedParens } from './catalog-matcher.ts';
 import type { PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
 
-/** Minimal per-space table placement input required by `buildSpaceReconciliationStatements`. */
-export interface AdoptSpacePlacement {
-  readonly tablesInPublic: readonly string[];
-  readonly tablesInTargetSchema: readonly string[];
+/** Tables of one space as the live database has them, and as the plugin defines them. */
+export interface AdoptSpaceCatalogs {
+  /**
+   * Tables that move from `public`. Absent for a space that is adopted already: its tables only get
+   * the definitions that they lack, and its other columns stay.
+   */
+  readonly tablesInPublic?: readonly string[];
+  /** Tables of the plugin that exist, from `public` or from the schema of the space. */
+  readonly live: SchemaCatalog;
+  /** Tables after the last migration of the plugin that the space has, or after the first one. */
+  readonly wanted: SchemaCatalog;
 }
 
-const TIMESTAMP_COLUMNS_TO_CONVERT: Readonly<
-  Record<string, readonly string[]>
-> = {
-  auth_users: ['created_at', 'updated_at'],
-  auth_sessions: ['expires_at', 'created_at', 'updated_at'],
-  auth_accounts: [
-    'access_token_expires_at',
-    'refresh_token_expires_at',
-    'created_at',
-    'updated_at',
-  ],
-  auth_verifications: ['expires_at', 'created_at', 'updated_at'],
-  saga_runtime_state: ['created_at', 'updated_at'],
-  saga_runtime_transition: ['created_at'],
-  saga_runtime_correlation: ['created_at', 'updated_at'],
-  saga_runtime_command_applied_key: ['created_at'],
-  saga_instances: ['created_at', 'updated_at'],
-  saga_definitions: ['created_at', 'updated_at'],
-  saga_execution_history: ['transition_at'],
-  netscript_command_outbox: [
-    'available_at',
-    'claim_until',
-    'published_at',
-    'terminal_at',
-    'accepted_at',
-  ],
-  job_definitions: ['created_at', 'updated_at'],
-  task_definitions: ['created_at', 'updated_at'],
-  wrapper_types: ['created_at', 'updated_at'],
-  job_execution_history: [
-    'triggered_at',
-    'started_at',
-    'completed_at',
-    'archived_at',
-  ],
-  trigger_events: ['created_at', 'updated_at'],
-  trigger_definitions: ['created_at', 'updated_at'],
-};
-
-const NOW_DEFAULT_COLUMNS = new Set([
-  'created_at',
-  'updated_at',
-  'transition_at',
-]);
-const TAGS_TABLES = new Set([
-  'job_definitions',
-  'task_definitions',
-  'saga_definitions',
-  'trigger_definitions',
-]);
+/** Statements for one space, and what becomes of the definitions that a person added. */
+export interface AdoptSpaceStatements {
+  /** Statements that move the tables from `public`, before all others. */
+  readonly moves: readonly string[];
+  readonly statements: readonly string[];
+  /** Indexes and constraints that stay on the tables. */
+  readonly kept: readonly AdoptExtraDefinition[];
+  /** Indexes and constraints that PostgreSQL drops together with a column of 0.0.x. */
+  readonly dropped: readonly AdoptExtraDefinition[];
+  /** What the statements change in each table that exists. */
+  readonly changes: readonly Pick<TableChange, 'table' | 'columns' | 'definitions'>[];
+  /** Rows of a table as the statements leave them, as a query in parentheses. */
+  rowsOf(table: string, schema: string): string | undefined;
+}
 
 function quoteIdent(id: string): string {
   return '"' + id.replaceAll('"', '""') + '"';
 }
 
+/** Expression that reads a 0.0.x column as the new type, or undefined when none exists. */
+export function legacyColumnCast(
+  column: string,
+  actualType: string,
+  expectedType: string,
+): string | undefined {
+  const name = quoteIdent(column);
+  if (
+    expectedType === 'timestamp(3) with time zone' &&
+    actualType === 'timestamp(3) without time zone'
+  ) return `${name} AT TIME ZONE 'UTC'`;
+  if (expectedType === 'character varying(191)' && actualType === 'uuid') return `${name}::text`;
+  return undefined;
+}
+
+/** Column of a finished job that takes the values of the columns that the space does not have. */
+export const LEGACY_VALUES_COLUMN = 'record';
+
+const utc = (column: string): string =>
+  `to_char("${column}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const optionalUtc = (column: string): string =>
+  `CASE WHEN "${column}" IS NULL THEN NULL ELSE ${utc(column)} END`;
+
+/** Build the record of a finished job from the columns that 0.0.x had for it. */
+function executionRecord(columns: ReadonlyMap<string, CatalogColumn>): string {
+  const read = (column: string, value: string, missing: string): string =>
+    columns.has(column) ? value : missing;
+  const attempt = read('attempt', `COALESCE("attempt", 0)`, '0');
+  const optional = [['payload', 'payload'], ['correlationId', 'correlation_id']] as const;
+  return [
+    `jsonb_build_object('id', "id"::text, 'concept', "concept", 'jobId', "job_id", 'topic', "topic",
+    'status', "status", 'triggeredBy', "triggered_by", 'triggeredAt', ${utc('triggered_at')},
+    'startedAt', ${optionalUtc('started_at')}, 'completedAt', ${optionalUtc('completed_at')},
+    'exitCode', "exit_code", 'duration', "duration", 'error', "error", 'result', "result",
+    'progressPercent', NULL, 'progressMessage', NULL,
+    'workerId', ${read('worker_id', '"worker_id"', 'NULL')}, 'attempt', ${attempt},
+    'maxAttempts', GREATEST(${attempt} + 1, 1)${
+      read('archived_at', `, 'archivedAt', ${optionalUtc('archived_at')}`, '')
+    })`,
+    ...optional.filter(([, column]) => columns.has(column)).map(([key, column]) =>
+      `CASE WHEN "${column}" IS NOT NULL THEN jsonb_build_object('${key}', "${column}") ELSE '{}'::jsonb END`
+    ),
+  ].join(' || ');
+}
+
+const emptyTags = (): string => `'{}'::text[]`;
+
+/** Values for the empty cells of a column that cannot be empty in the space. */
+const BACKFILLS: Readonly<
+  Record<string, (columns: ReadonlyMap<string, CatalogColumn>) => string>
+> = {
+  'job_definitions.tags': emptyTags,
+  'task_definitions.tags': emptyTags,
+  'saga_definitions.tags': emptyTags,
+  'trigger_definitions.tags': emptyTags,
+  'trigger_events.detected_at': () => `COALESCE("created_at", now())`,
+  'job_execution_history.record': executionRecord,
+};
+
+interface ConvertedTable {
+  /** Definitions of the table after `statements`. */
+  readonly table: CatalogTable;
+  readonly statements: readonly string[];
+  /** Columns that get another type. */
+  readonly changed: readonly string[];
+  /** Expression for each column of the wanted table, before `backfills`. */
+  readonly values: readonly string[];
+  /** Expression for the empty cells of a column. */
+  readonly backfills: ReadonlyMap<string, string>;
+}
+
+/** Change the column types, add the new columns, and fill the empty cells of one table. */
+function convertColumns(name: string, live: CatalogTable, wanted: CatalogTable): ConvertedTable {
+  const alter = `ALTER TABLE ${quoteIdent(name)}`;
+  const columns = new Map(live.columns);
+  const clauses: string[] = [];
+  const backfills = new Map<string, string>();
+  const changed: string[] = [];
+  const values: string[] = [];
+  for (const [column, target] of wanted.columns) {
+    const id = quoteIdent(column);
+    const from = live.columns.get(column);
+    const backfill = target.notNull && !from?.notNull
+      ? BACKFILLS[`${name}.${column}`]?.(live.columns)
+      : undefined;
+    let value = id;
+    if (!from) {
+      const serial = target.default === OWN_SEQUENCE;
+      const starts = target.default !== undefined && !serial && !backfill;
+      clauses.push(
+        [
+          `ADD COLUMN ${id} ${describeColumnKind(target)}`,
+          ...(starts ? [`DEFAULT ${target.default}`] : []),
+          ...(target.notNull && !backfill ? ['NOT NULL'] : []),
+        ].join(' '),
+      );
+      columns.set(column, backfill ? { type: target.type, notNull: false } : target);
+      value = target.generated || serial ? '0' : starts ? target.default! : 'NULL';
+    } else if (from.type !== target.type) {
+      const cast = legacyColumnCast(column, from.type, target.type) ?? id;
+      if (from.default !== undefined) clauses.push(`ALTER COLUMN ${id} DROP DEFAULT`);
+      clauses.push(`ALTER COLUMN ${id} TYPE ${target.type} USING ${cast}`);
+      columns.set(column, { type: target.type, notNull: from.notNull });
+      changed.push(column);
+      value = cast;
+    }
+    if (backfill) backfills.set(column, backfill);
+    values.push(value === id ? id : `(${value})::${target.type} AS ${id}`);
+  }
+  return {
+    table: { ...live, columns },
+    // One statement for all columns, so that PostgreSQL writes the rows again only once.
+    statements: [
+      ...(clauses.length > 0 ? [`${alter} ${clauses.join(', ')}`] : []),
+      ...[...backfills].map(([column, value]) =>
+        `UPDATE ${quoteIdent(name)} SET ${quoteIdent(column)} = ${value} ` +
+        `WHERE ${quoteIdent(column)} IS NULL`
+      ),
+    ],
+    changed,
+    values,
+    backfills,
+  };
+}
+
+/** Text of the named checks in the migrations of a plugin, by constraint name. */
+export function checkTexts(spec: PluginAdoptSpaceSpec): ReadonlyMap<string, string> {
+  const texts = new Map<string, string>();
+  for (const { sql } of spec.migrations) {
+    for (const match of sql.matchAll(/CONSTRAINT\s+"([^"]+)"\s+CHECK\s*\(/gi)) {
+      const text = extractBalancedParens(sql, match.index + match[0].length - 1);
+      if (text !== undefined) texts.set(match[1], `CHECK (${text})`);
+    }
+  }
+  return texts;
+}
+
+/** Columns of 0.0.x whose values go into the record of the space. */
+function obsoleteColumns(
+  spec: PluginAdoptSpaceSpec,
+  name: string,
+  live: CatalogTable,
+): readonly string[] {
+  return Object.keys(spec.legacyOnlyColumns[name] ?? {}).filter((column) =>
+    live.columns.has(column)
+  );
+}
+
 /**
- * Build exact ordered reconciliation statements for one plugin space.
+ * Build the ordered statements for one plugin space.
  *
- * Strictly executes common `timestamp(3)` -> `timestamptz(3)` conversion FIRST so
- * downstream backfills (`trigger_events.detected_at`, `job_execution_history.record`)
- * operate on `timestamptz(3)` values cleanly without double-shifting timezones.
+ * For a space that is not adopted yet, the statements belong in the transaction that records the
+ * first migration. The schema of the space must be first in the search path.
  */
 export function buildSpaceReconciliationStatements(
   spec: PluginAdoptSpaceSpec,
-  plan: AdoptSpacePlacement,
-): readonly string[] {
-  const ns = quoteIdent(spec.spaceId);
-  const stmts: string[] = [];
-
-  for (const table of plan.tablesInPublic) {
-    stmts.push(`ALTER TABLE "public".${quoteIdent(table)} SET SCHEMA ${ns}`);
+  { tablesInPublic, live, wanted }: AdoptSpaceCatalogs,
+): AdoptSpaceStatements {
+  const starts = tablesInPublic !== undefined;
+  const converted = new Map<string, ConvertedTable>();
+  const obsolete = new Map<string, readonly string[]>();
+  for (const [name, table] of live.tables) {
+    const target = wanted.tables.get(name);
+    if (!target) continue;
+    converted.set(name, convertColumns(name, table, target));
+    obsolete.set(name, starts ? obsoleteColumns(spec, name, table) : []);
   }
-
-  const movedOrExisting = new Set([
-    ...plan.tablesInPublic,
-    ...plan.tablesInTargetSchema,
-  ]);
-  for (const table of spec.legacyTables) {
-    if (!movedOrExisting.has(table)) continue;
-    const tq = `${ns}.${quoteIdent(table)}`;
-    for (const col of TIMESTAMP_COLUMNS_TO_CONVERT[table] ?? []) {
-      const cq = quoteIdent(col);
-      stmts.push(
-        `DO $ns_ts$ BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_catalog.pg_attribute a
-    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = '${spec.spaceId}' AND c.relname = '${table}' AND a.attname = '${col}'
-      AND NOT a.attisdropped
-      AND pg_catalog.format_type(a.atttypid, a.atttypmod) LIKE 'timestamp%without time zone'
-  ) THEN
-    ALTER TABLE ${tq} ALTER COLUMN ${cq} TYPE timestamptz(3) USING ${cq} AT TIME ZONE 'UTC';
-  END IF;
-END $ns_ts$`,
-      );
-      if (NOW_DEFAULT_COLUMNS.has(col)) {
-        stmts.push(`ALTER TABLE ${tq} ALTER COLUMN ${cq} SET DEFAULT now()`);
-      }
-    }
-    if (
-      table === 'saga_runtime_correlation' || table === 'saga_execution_history'
-    ) {
-      stmts.push(
-        `ALTER TABLE ${tq} ALTER COLUMN "id" SET DEFAULT gen_random_uuid()`,
-      );
-    }
-    if (TAGS_TABLES.has(table)) {
-      stmts.push(`UPDATE ${tq} SET "tags" = '{}'::text[] WHERE "tags" IS NULL`);
-      stmts.push(
-        `ALTER TABLE ${tq} ALTER COLUMN "tags" SET DEFAULT '{}'::text[]`,
-      );
-      stmts.push(`ALTER TABLE ${tq} ALTER COLUMN "tags" SET NOT NULL`);
-    }
-  }
-
-  if (spec.spaceId === 'ns_workers') {
-    if (movedOrExisting.has('job_definitions')) {
-      stmts.push(
-        `ALTER TABLE ${ns}."job_definitions" ADD COLUMN IF NOT EXISTS "topic" varchar(100) DEFAULT 'default' NOT NULL`,
-        `ALTER TABLE ${ns}."job_definitions" ADD COLUMN IF NOT EXISTS "priority" integer DEFAULT 50 NOT NULL`,
-        `ALTER TABLE ${ns}."job_definitions" ADD COLUMN IF NOT EXISTS "persist" boolean DEFAULT true NOT NULL`,
-        `ALTER TABLE ${ns}."job_definitions" ADD COLUMN IF NOT EXISTS "retention" jsonb`,
-      );
-    }
-    if (movedOrExisting.has('job_execution_history')) {
-      stmts.push(
-        `ALTER TABLE ${ns}."job_execution_history" ALTER COLUMN "id" DROP DEFAULT`,
-        `ALTER TABLE ${ns}."job_execution_history" ALTER COLUMN "id" TYPE varchar(191) USING "id"::text`,
-        `ALTER TABLE ${ns}."job_execution_history" ADD COLUMN IF NOT EXISTS "topic" varchar(100) DEFAULT 'default' NOT NULL`,
-        `ALTER TABLE ${ns}."job_execution_history" ADD COLUMN IF NOT EXISTS "concept" varchar(16) DEFAULT 'job' NOT NULL`,
-        `ALTER TABLE ${ns}."job_execution_history" ADD COLUMN IF NOT EXISTS "record" jsonb`,
-        `DO $ns_jeh$ BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_catalog.pg_attribute a
-    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'ns_workers' AND c.relname = 'job_execution_history' AND a.attname = 'worker_id' AND NOT a.attisdropped
-  ) THEN
-    UPDATE "ns_workers"."job_execution_history"
-       SET "record" = jsonb_build_object(
-         'id', "id"::text, 'concept', "concept", 'jobId', "job_id", 'topic', "topic",
-         'status', "status", 'triggeredBy', "triggered_by",
-         'triggeredAt', to_char("triggered_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-         'startedAt', CASE WHEN "started_at" IS NULL THEN NULL ELSE to_char("started_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-         'completedAt', CASE WHEN "completed_at" IS NULL THEN NULL ELSE to_char("completed_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-         'exitCode', "exit_code", 'duration', "duration", 'error', "error", 'result', "result",
-         'workerId', "worker_id", 'progressPercent', NULL, 'progressMessage', NULL,
-         'attempt', COALESCE("attempt", 0), 'maxAttempts', GREATEST(COALESCE("attempt", 0) + 1, 1),
-         'archivedAt', CASE WHEN "archived_at" IS NULL THEN NULL ELSE to_char("archived_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
-       )
-       || CASE WHEN "payload" IS NOT NULL THEN jsonb_build_object('payload', "payload") ELSE '{}'::jsonb END
-       || CASE WHEN "correlation_id" IS NOT NULL THEN jsonb_build_object('correlationId', "correlation_id") ELSE '{}'::jsonb END
-     WHERE "record" IS NULL;
-  ELSE
-    UPDATE "ns_workers"."job_execution_history"
-       SET "record" = jsonb_build_object(
-         'id', "id"::text, 'concept', "concept", 'jobId', "job_id", 'topic', "topic",
-         'status', "status", 'triggeredBy', "triggered_by",
-         'triggeredAt', to_char("triggered_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-         'startedAt', CASE WHEN "started_at" IS NULL THEN NULL ELSE to_char("started_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-         'completedAt', CASE WHEN "completed_at" IS NULL THEN NULL ELSE to_char("completed_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-         'exitCode', "exit_code", 'duration', "duration", 'error', "error", 'result', "result",
-         'workerId', NULL, 'progressPercent', NULL, 'progressMessage', NULL, 'attempt', 0, 'maxAttempts', 1
-       )
-     WHERE "record" IS NULL;
-  END IF;
-END $ns_jeh$`,
-        `ALTER TABLE ${ns}."job_execution_history" ALTER COLUMN "record" SET NOT NULL`,
-        `ALTER TABLE ${ns}."job_execution_history" DROP COLUMN IF EXISTS "worker_id"`,
-        `ALTER TABLE ${ns}."job_execution_history" DROP COLUMN IF EXISTS "attempt"`,
-        `ALTER TABLE ${ns}."job_execution_history" DROP COLUMN IF EXISTS "payload"`,
-        `ALTER TABLE ${ns}."job_execution_history" DROP COLUMN IF EXISTS "correlation_id"`,
-        `ALTER TABLE ${ns}."job_execution_history" DROP COLUMN IF EXISTS "archived_at"`,
-      );
-    }
-  }
-
-  if (spec.spaceId === 'ns_triggers' && movedOrExisting.has('trigger_events')) {
-    stmts.push(
-      `ALTER TABLE ${ns}."trigger_events" ALTER COLUMN "id" DROP DEFAULT`,
-      `ALTER TABLE ${ns}."trigger_events" ALTER COLUMN "id" TYPE varchar(191) USING "id"::text`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "attempt" integer DEFAULT 1 NOT NULL`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "idempotency_key" varchar(256)`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "request_headers" jsonb`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "traceparent" text`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "tracestate" text`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "metadata" jsonb`,
-      `ALTER TABLE ${ns}."trigger_events" ADD COLUMN IF NOT EXISTS "detected_at" timestamptz(3)`,
-      `UPDATE ${ns}."trigger_events" SET "detected_at" = COALESCE("created_at", now()) WHERE "detected_at" IS NULL`,
-      `ALTER TABLE ${ns}."trigger_events" ALTER COLUMN "detected_at" SET DEFAULT now()`,
-      `ALTER TABLE ${ns}."trigger_events" ALTER COLUMN "detected_at" SET NOT NULL`,
+  const tables = new Map([...converted].map(([name, { table }]) => [name, table]));
+  const alignment = alignCatalog({ ...live, tables }, wanted, {
+    obsoleteIndexes: new Set(spec.legacyIndexes),
+    constraintTexts: checkTexts(spec),
+  });
+  const goes = ({ table, text }: AdoptExtraDefinition): boolean =>
+    (obsolete.get(table) ?? []).some((column) =>
+      // The part before `USING` has the name of the index and of the table.
+      new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(text.replace(/^.*? USING /, ''))
     );
-  }
-
-  if (spec.spaceId === 'ns_sagas') {
-    const checkDefs: readonly [string, string, string][] = [
-      [
-        'saga_instances',
-        'saga_instances_status_check',
-        `"status" IN ('pending', 'running', 'completed', 'failed', 'compensating', 'compensated', 'cancelled')`,
-      ],
-      [
-        'netscript_command_outbox',
-        'netscript_command_outbox_attempt_count_check',
-        `"attempt_count" >= 0`,
-      ],
-      [
-        'netscript_command_outbox',
-        'command_outbox_acceptance',
-        `("acceptance_identity" IS NULL) = ("accepted_at" IS NULL)`,
-      ],
-      [
-        'netscript_command_outbox',
-        'command_outbox_lease',
-        `("claim_token" IS NULL) = ("claim_until" IS NULL)`,
-      ],
-    ];
-    for (const [table, conname, expr] of checkDefs) {
-      if (!movedOrExisting.has(table)) continue;
-      stmts.push(
-        `DO $ns_chk$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = '${conname}') THEN
-    ALTER TABLE ${ns}.${quoteIdent(table)} ADD CONSTRAINT ${quoteIdent(conname)} CHECK (${expr});
-  END IF;
-END $ns_chk$`,
-      );
-    }
-  }
-
-  for (const stmt of splitPostgresSql(spec.initSql)) {
-    if (stmt.trim().toUpperCase().startsWith('CREATE SCHEMA')) continue;
-    stmts.push(stmt);
-  }
-  return stmts;
+  const attachments = [...live.tables].flatMap(([table, { attachments }]) =>
+    attachments
+      .filter((definition) => !wanted.tables.get(table)?.attachments.includes(definition))
+      .map((definition) => ({ table, definition, text: definition }))
+  );
+  return {
+    moves: (tablesInPublic ?? []).map((table) =>
+      `ALTER TABLE "public".${quoteIdent(table)} SET SCHEMA ${quoteIdent(spec.spaceId)}`
+    ),
+    statements: [
+      ...[...converted.values()].flatMap(({ statements }) => statements),
+      ...alignment.statements,
+      ...[...obsolete].filter(([, columns]) => columns.length > 0).map(([name, columns]) =>
+        `ALTER TABLE ${quoteIdent(name)} ${
+          columns.map((column) => `DROP COLUMN ${quoteIdent(column)}`).join(', ')
+        }`
+      ),
+      // The tables that 0.0.x did not have. `IF NOT EXISTS` leaves the other ones alone.
+      ...(starts
+        ? splitPostgresSql(spec.initSql).filter((statement) =>
+          !/^\s*CREATE\s+SCHEMA\b/i.test(statement)
+        )
+        : []),
+    ],
+    kept: [...alignment.kept.filter((found) => !goes(found)), ...attachments],
+    dropped: alignment.kept.filter(goes),
+    changes: [...converted].map(([table, { changed }]) => ({
+      table,
+      columns: [...changed, ...(obsolete.get(table) ?? [])],
+      definitions: alignment.dropped.filter((dropped) => dropped.table === table)
+        .map(({ name }) => name),
+    })),
+    rowsOf(table, schema) {
+      const found = converted.get(table);
+      if (!found) return undefined;
+      const { backfills, values } = found;
+      const target = wanted.tables.get(table)!.columns;
+      const others = [...live.tables.get(table)!.columns.keys()]
+        .filter((column) => !target.has(column)).map(quoteIdent);
+      const gone = new Set((obsolete.get(table) ?? []).map(quoteIdent));
+      const before = [...values, ...others].join(', ');
+      const after = [
+        ...[...target.keys()].map((column) => {
+          const backfill = backfills.get(column);
+          const id = quoteIdent(column);
+          return backfill === undefined ? id : `COALESCE(${id}, ${backfill}) AS ${id}`;
+        }),
+        ...others.filter((column) => !gone.has(column)),
+      ].join(', ');
+      return `(SELECT ${after} FROM (SELECT ${before} FROM ${quoteIdent(schema)}.${
+        quoteIdent(table)
+      }) AS "converted")`;
+    },
+  };
 }

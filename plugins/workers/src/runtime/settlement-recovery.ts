@@ -138,7 +138,8 @@ export async function handleLatchedUnpersistedEffect(
       }
       return { intercepted: true, outcome: await repairOwnPendingCompletion(context, resolved) };
     }
-    if (tracker.inProcessQuarantined.has(resolved.key)) {
+    // An accepted run needs its own outcome; the claim and its stored execution decide.
+    if (!context.run && tracker.inProcessQuarantined.has(resolved.key)) {
       logStructuredSettlementError(context.workerId, {
         event: 'worker.settlement.quarantined_skip',
         concept: context.concept,
@@ -325,6 +326,7 @@ async function runSettleOrRecoverPostEffect(
     claim,
     executionId,
     completion,
+    keepUntil: context.run?.keepUntil,
     signal: context.signal,
   });
   if (settled.settled) {
@@ -358,6 +360,7 @@ async function runSettleOrRecoverPostEffect(
     failureClass: settled.failureClass,
     initialError: settled.error,
     messageId: context.queueContext?.messageId,
+    keepUntil: context.run?.keepUntil,
     skipMarkAppliedRetry: settled.failureClass === SETTLEMENT_FAILURE_CLASS.CAS_CONFLICT,
     appliedMarkerPersisted: false,
     quarantineMarkerPersisted: false,
@@ -419,9 +422,12 @@ export async function requireEnabledTargetOrRecover<T extends { readonly enabled
       state,
     )
   ) return null;
-  throw new Error(
-    def
-      ? `${label} '${context.targetId}' is disabled`
-      : `${label} '${context.targetId}' not found in registry`,
-  );
+  throw new Error(targetRefusal(def, label, context.targetId));
+}
+
+/** Reason why a delivery cannot start: its definition is disabled or missing. */
+export function targetRefusal(def: unknown, label: 'Job' | 'Task', targetId: string): string {
+  return def
+    ? `${label} '${targetId}' is disabled`
+    : `${label} '${targetId}' not found in registry`;
 }
