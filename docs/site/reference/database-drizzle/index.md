@@ -187,7 +187,9 @@ storage adapter must commit each step with its journal entry.
 A PostgreSQL migration whose first line is `-- @netscript-no-transaction` holds one
 statement that builds, drops or rebuilds an index concurrently. Its step has
 `concurrent`, and the adapter writes the journal entry after it has checked the
-index. The digest covers the first line. The guide lists the
+index. The plan names the migration in `withoutTransaction`. The receipt names it in
+`alreadyBuilt` when an earlier run had built the index and only the entry was missing.
+The digest covers the first line. The guide lists the
 [accepted statements](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql).
 
 | Symbol | Purpose |
@@ -216,7 +218,7 @@ and replan all affected spaces before retrying.
 | `emitDto`, `WireFields` | Generate a standalone Zod schema from the same field metadata as the server codec. |
 | `emitSpace`, `SpaceEmission`, `GeneratedSpace` | Return `space.generated.ts`, `dto.ts` and `migrations.generated.ts` as text in memory. |
 | `migrationMode`, `MigrationMode` | Read from the SQL text whether a migration runs in a transaction, runs one concurrent index statement outside of it, or cannot run. |
-| `recordMigrations`, `MigrationFiles`, `RecordedMigrations` | Add new `migration.sql` files and edited index migrations to the entries of `migrations.generated.ts`. Other entries keep their text and digest. |
+| `recordMigrations`, `MigrationFiles`, `RecordedMigrations` | Bring the entries of `migrations.generated.ts` in line with the `migration.sql` files. A new folder needs the form `YYYYMMDDHHMMSS_name`, and an edited text returns a warning. |
 | `verifyEmission` | Reject missing, extra or changed generated text. |
 | `normalizePull`, `StagedFiles` | Normalize TypeScript module references in the files returned by a pull. |
 | `runKit`, `KitRequest`, `KitResult` | Run a PostgreSQL Kit operation in temporary storage and inspect the result before saving files. |

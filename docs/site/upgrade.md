@@ -343,6 +343,41 @@ update for Babel 8 AST and tokenizer changes: dynamic `import()` emits `ImportEx
 default, `TSImportType` renames `argument` to `source`, and tokenized template literals emit
 `templateNonTail` and `templateTail` tokens instead of `template`.
 
+## Database migrations
+
+A migration whose first line is `-- @netscript-no-transaction` can
+[build an index concurrently](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql)
+on PostgreSQL. Prepare each workspace and each deployment before you write the first one.
+
+1. Update `database/<engine>/scripts/migrate.ts`. This file belongs to your workspace, so an update
+   of the packages does not change it. Create a workspace with the same database engine in an empty
+   folder:
+
+   ```bash
+   netscript init reference --db postgres --yes
+   ```
+
+   Copy its `database/<engine>/scripts/migrate.ts` over yours. Keep your values of `TARGET` and
+   `DEFAULT_SPACE_ID`, and your own changes to the file.
+2. Run `netscript db check` and `netscript db generate`. The first command reports no finding about
+   migrations, and the second one returns the status `no_changes`.
+3. Deploy the new version everywhere that migrations run. An older runner that waits for the
+   migration lock holds a snapshot, and PostgreSQL ends one of the two runners with a deadlock when
+   the other one builds an index concurrently.
+
+Without step 1, `netscript db generate` stops at a migration with this first line when it runs
+through Aspire, and so does the task `db:generate` of the database workspace. The message names
+`scripts/migrate.ts`.
+
+Two commands also treat migration files more strictly:
+
+- `netscript db generate` records every `migration.sql` below `migrations`, also without a change of
+  the schema. The folder of a new migration needs the form `YYYYMMDDHHMMSS_name`. Move drafts and
+  copies out of `migrations`. Migrations that `migrations.generated.ts` already lists keep their
+  names. When you edit the file of a recorded migration, the command records the new text and warns
+  you. Restore the file if a database has applied it.
+- `netscript db check` reports each `migration.sql` that `migrations.generated.ts` does not match.
+
 ## Database: Prisma to Drizzle ORM v1
 
 NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all five SQL engines

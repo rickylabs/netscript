@@ -73,15 +73,19 @@ and on RLS spaces with `db.capability.unsupported`.
 Use `createPostgresMigrationStore` or `createPostgresMigrationPort` with `migration_owner`
 credentials. `withLock` acquires a deterministic PostgreSQL session advisory lock from SHA-256 of
 the target name and terminates the backend if aborted or faulted so locks never linger on pooled
-connections. While another runner holds the lock, `withLock` asks again every 50 to 500 ms and
-throws `db.connection.timeout` when `lock_timeout` or `statement_timeout` of the session ends. `inspect` reads `pg_catalog` without creating schemas or tables. `commit` runs DDL and
-writes `<space>.__ns_migrations` atomically, classifying a lost connection during `COMMIT` as
-`db.tx.unknown_commit_outcome` without retrying.
+connections. While another runner holds the lock, `withLock` asks again at random intervals between
+50 and 500 ms and throws `db.connection.timeout` when `lock_timeout` or `statement_timeout` of the
+session ends. The connection must be direct or go through a pooler in session mode, because the lock
+belongs to one session. `inspect` reads `pg_catalog` without creating schemas or tables. `commit`
+runs DDL and writes `<space>.__ns_migrations` atomically, classifying a lost connection during
+`COMMIT` as `db.tx.unknown_commit_outcome` without retrying.
 
 A step with `concurrent` runs its index statement outside a transaction on the connection that holds
 the lock. `commit` reads `pg_index` before and after the statement and writes the journal entry only
 when the index is valid and ready. For an invalid index it throws a `DbError` whose `message` and
-`nextAction` contain the `DROP INDEX CONCURRENTLY` command.
+`nextAction` contain the `DROP INDEX CONCURRENTLY` command. When an index with the name already
+exists, `commit` compares it with the statement. It resolves with `already-built` for the same
+definition and throws a `DbError` with both definitions for another one.
 [Build an index concurrently](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql)
 shows the migration file.
 

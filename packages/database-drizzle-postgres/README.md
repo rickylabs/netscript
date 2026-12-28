@@ -63,7 +63,9 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS members_email ON members (email);
 
 The store records the migration only after `pg_index` reports the index as valid
 and ready. After an interrupted build, the next run stops and names the
-`DROP INDEX CONCURRENTLY` command that removes the invalid index.
+`DROP INDEX CONCURRENTLY` command that removes the invalid index. When only the
+entry is missing, the next run compares the index with the statement and records
+the migration without another build.
 
 ## Enforce tenant isolation
 
