@@ -64,7 +64,7 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-type TursoMode = 'Local' | 'Sync' | 'External';
+type TursoMode = NonNullable<ErrorContext['mode']>;
 
 /** The place where the raw errors of one Turso target become errors of NetScript. */
 export type TursoErrors = DriverErrors<DriverErrorSite>;
@@ -117,7 +117,7 @@ export function mapTursoError(
     readonly space?: string;
     readonly entity?: string;
     readonly commitPhase?: boolean;
-    readonly mode?: TursoMode;
+    readonly mode?: 'Local' | 'Sync' | 'External';
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   const known = unwrapChain(error).find((entry) => entry instanceof DbError);

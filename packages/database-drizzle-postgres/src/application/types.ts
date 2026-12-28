@@ -1,4 +1,3 @@
-import type { DbDriverErrorMapper } from '@netscript/database/contracts';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import type { PostgresErrors } from '../domain/errors.ts';
@@ -32,9 +31,18 @@ export interface PostgresTargetOptions {
   readonly tenantRole?: string;
   /**
    * Replace the error of a failed driver call with an error of the application. The function gets
-   * the raw driver error, for a decision that `sqlState` and `constraint` do not allow.
+   * the raw driver error, for a decision that `sqlState` and `constraint` do not allow. Its
+   * contract is `DbDriverErrorMapper` from `@netscript/database/contracts`.
    */
-  readonly mapError?: DbDriverErrorMapper;
+  readonly mapError?: (
+    raw: unknown,
+    context: {
+      readonly phase: 'acquire' | 'begin' | 'query' | 'transaction' | 'commit';
+      readonly defaultError: InstanceType<
+        (typeof import('@netscript/database/contracts'))['DbError']
+      >;
+    },
+  ) => Error | undefined;
 }
 
 /** Validated immutable configuration for a PostgreSQL 18 target. */
