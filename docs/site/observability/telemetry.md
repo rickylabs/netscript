@@ -286,7 +286,7 @@ With `aspire start` up, the dashboard gives you four views over the same telemet
 {{ comp.apiTable({
   caption: "Aspire dashboard views (the URL Aspire prints)",
   rows: [
-    { name: "Resources", type: "graph", desc: "Live state of every app-graph resource: postgres, redis, workers-api, workers, sagas-api, sagas, triggers-api, triggers, auth-api. Health probes drive the status colour." },
+    { name: "Resources", type: "graph", desc: "Live state of every app-graph resource: postgres, garnet, workers-api, workers, sagas-api, sagas, triggers-api, triggers, auth-api. Health probes drive the status colour." },
     { name: "Console logs", type: "stream", desc: "Per-resource stdout/stderr. The framework logger's text/JSON output lands here in real time." },
     { name: "Structured logs", type: "OTLP", desc: "Structured log records exported over OTLP, filterable by resource, level, and attributes." },
     { name: "Traces", type: "OTLP", desc: "Distributed traces collected from the OTLP endpoint (the OTLP URL Aspire prints): job dispatch/execution/scheduler/task spans and cross-service request spans as trace context propagates." }

@@ -24,7 +24,7 @@ The top-level groups are `agent`, `config`, `deploy`, `init`, `contract`, `db`, 
 | `--model-name <name>`       | Entity model name for the scaffolded CRUD surface.                                             |
 | `--service-port <port>`     | Example service port.                                                                          |
 | `--cache [enabled]`         | Scaffold a shared cache resource.                                                              |
-| `--cache-backend <backend>` | Shared cache backend: `redis`, `garnet`, or `deno-kv`.                                         |
+| `--cache-backend <backend>` | Shared cache backend. Defaults to `garnet`. Also accepts `redis` or `deno-kv`.                                         |
 | `--editor <editor>`         | Editor config: `none`, `zed`, or `vscode`.                                                     |
 | `--no-aspire`               | Skip the Aspire orchestration layer.                                                           |
 | `--no-agent`                | Skip agent MCP configuration, skills, and guidance (including offline docs).                   |
@@ -131,7 +131,7 @@ precedence over `--app`. Otherwise, `--app` selects a workspace member under `ap
 app, that app is inferred, and a workspace with one app selects it automatically. Multiple apps
 require a selector. Missing or unknown targets fail before generation. Run
 `netscript generate
-routes --app dashboard` after adding, moving, or removing route files. Repeated
+routes --app my-app-web` after adding, moving, or removing route files. Repeated
 runs leave unchanged outputs untouched. The command regenerates only the two derived modules; it
 does not reconcile authored `router.ts` entries or page bindings. See
 [route lifecycle](/web-layer/route/).
@@ -348,7 +348,7 @@ generated asset is replaced. For example, `tokens/semantic.tokens.json` can cont
 }
 ```
 
-Run `netscript tokens build --app dashboard` after editing it. The component aliases and all
+Run `netscript tokens build --app my-app-web` after editing it. The component aliases and all
 serialized outputs inherit the final semantic choice. See the package's `tokens/README.md` for
 the source and output extension contract.
 
@@ -460,10 +460,10 @@ install one item:
 
 ```bash
 netscript ui:registry add @acme 'https://registry.example/r/{name}.json' \
-  --header 'Authorization=Bearer ${ACME_REGISTRY_TOKEN}' --project-root apps/dashboard
-netscript ui:view @acme/x --project-root apps/dashboard
-netscript ui:add @acme/x --diff --project-root apps/dashboard
-netscript ui:add @acme/x --project-root apps/dashboard
+  --header 'Authorization=Bearer ${ACME_REGISTRY_TOKEN}' --project-root apps/my-app-web
+netscript ui:view @acme/x --project-root apps/my-app-web
+netscript ui:add @acme/x --diff --project-root apps/my-app-web
+netscript ui:add @acme/x --project-root apps/my-app-web
 ```
 
 The transport resolves header templates from the environment when issuing a request. Resolved
@@ -492,10 +492,10 @@ See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 Preview the changes before applying them:
 
 ```sh
-netscript ui:migrate charts --project-root apps/dashboard --dry-run
-netscript ui:migrate variants --project-root apps/dashboard --dry-run
-netscript ui:migrate preact11 --project-root apps/dashboard --dry-run
-netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run
+netscript ui:migrate charts --project-root apps/my-app-web --dry-run
+netscript ui:migrate variants --project-root apps/my-app-web --dry-run
+netscript ui:migrate preact11 --project-root apps/my-app-web --dry-run
+netscript ui:migrate fresh3 --project-root apps/my-app-web --dry-run
 ```
 
 Run the same command without `--dry-run` to apply, then run the app's `deno task check`.

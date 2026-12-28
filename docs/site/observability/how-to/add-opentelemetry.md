@@ -17,7 +17,7 @@ Generated services, worker dispatch, schedulers, and subprocess tasks emit OpenT
 
 {{ comp.apiTable({ caption: "Prerequisites", rows: [
   { name: "netscript workspace", type: "netscript init", desc: "An existing workspace. If you have none, scaffold one first: see the tutorials." },
-  { name: "Start Aspire", type: "cd aspire && aspire start", desc: "The AppHost provisions Postgres, Redis, the OTLP collector, and the dashboard. Start it BEFORE you expect traces. Dashboard at the URL Aspire prints." },
+  { name: "Start Aspire", type: "cd aspire && aspire start", desc: "The AppHost provisions Postgres, Garnet, the OTLP collector, and the dashboard. Start it BEFORE you expect traces. Dashboard at the URL Aspire prints." },
   { name: "@netscript/telemetry", type: "OTel facade", desc: "Wraps @opentelemetry/api and ships the worker/scheduler/queue/SSE instrumentation. Already wired into the generated handlers: no install step." },
   { name: "A service or plugin to trace", type: "services/users or plugins/workers", desc: "The users service (on its assigned port) and the workers/sagas/triggers/auth plugins all emit health + trace data once running." }
 ] }) }}
@@ -46,7 +46,7 @@ only when you need the lower-level API.
 ## Step 1: Bring up Aspire and confirm the collector
 
 From the workspace root, start orchestration. The AppHost registers the OTLP collector and the
-dashboard, then boots Postgres, Redis and every service and plugin resource.
+dashboard, then boots Postgres, Garnet and every service and plugin resource.
 
 ```bash
 cd aspire

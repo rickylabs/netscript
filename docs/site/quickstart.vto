@@ -11,7 +11,7 @@ oldUrl: /quickstart/aspire/
 # Quickstart
 
 This page takes you from an empty directory to a running workspace: a Fresh app, a typed oRPC
-service, Postgres, Redis, and the Aspire resource graph that runs and observes them. Along the way
+service, Postgres, Garnet, and the Aspire resource graph that runs and observes them. Along the way
 you learn which files are yours, which files the CLI owns, and which generators to use before you
 write a feature by hand.
 
@@ -55,8 +55,8 @@ cd my-app
 netscript service add --name users --with-client
 ```
 
-`--yes` accepts the remaining defaults without prompting, including the `dashboard` Fresh app and
-the shared Redis cache. `service add` is a separate step because you run the same command later to
+`--yes` accepts the remaining defaults without prompting, including the Fresh app at `apps/my-app-web/` and
+the shared Garnet cache. `service add` is a separate step because you run the same command later to
 add more services. To set an editor explicitly, add `--editor zed`, `--editor vscode`, or
 `--editor none`. `netscript init --help` lists every option.
 
@@ -77,7 +77,7 @@ my-app/
 ├── .agents/skills/                        # [generated] canonical `agent init` skills
 ├── .mcp.json                              # [generated] agent-host MCP wiring
 ├── .netscript/                            # [generated] CLI/runtime support
-├── apps/dashboard/
+├── apps/my-app-web/
 │   ├── AGENTS.md                          # [guidance] app-specific agent rules
 │   ├── WEB-LAYER.md                       # [guidance] contract → page → island map
 │   ├── client.ts                          # [owned] Fresh client entry; imports app CSS
@@ -141,22 +141,22 @@ aspire describe --apphost ./apphost.mts --format Json --non-interactive --nologo
 ```
 
 It prints every resource with its allocated endpoint: the Fresh app, the service, Postgres, and
-Redis. From an agent host, the MCP tool `list_api_services` returns the `baseUrl`, `specUrl`, and
+Garnet. From an agent host, the MCP tool `list_api_services` returns the `baseUrl`, `specUrl`, and
 `docsUrl` of each resource. Don't use `get_app_status` or `doctor` to find endpoints:
 `get_app_status` returns only a health verdict and aggregate counts, without names or URLs, and
 reads a telemetry endpoint that defaults to a port Aspire did not allocate; `doctor` checks project
 files on disk, not running processes.
 
-Aspire starts Postgres and Redis, injects service discovery, assigns free ports at runtime, runs
+Aspire starts Postgres and Garnet, injects service discovery, assigns free ports at runtime, runs
 health checks, and collects logs and distributed traces. Because ports are assigned at runtime,
 there is no application or service port to memorise. When a copied port, an old terminal, and the
 running system disagree, trust the dashboard, `aspire describe`, or `list_api_services`.
 
 {{ comp callout { type: "note", title: "Start without orchestration" } }}
-Aspire is the default, not a requirement. The AppHost is generated TypeScript (<code>aspire/apphost.mts</code>) that runs natively in Deno through <code>aspire/deno.json</code>; you write no C#. To skip it, scaffold with <code>netscript init my-app --db postgres --no-aspire</code> and start the app with <code>deno task --cwd apps/dashboard dev</code>; Postgres, the cache, and every connection string are then yours to provide. <a href="/explanation/aspire/#the---no-aspire-escape-hatch">What you give up</a>.
+To start Fresh directly, scaffold with <code>netscript init my-app --db postgres --no-aspire</code>. Enter <code>my-app/</code> and run <code>deno task --cwd apps/my-app-web dev</code>. Provision Postgres and the cache yourself and supply their connection strings. See <a href="/explanation/aspire/#the---no-aspire-escape-hatch">Running without Aspire</a>.
 {{ /comp }}
 
-Wait until the Fresh app, the `users` service, Postgres, and Redis report healthy. Open a resource
+Wait until the Fresh app, the `users` service, Postgres, and Garnet report healthy. Open a resource
 in the dashboard to read its console logs. After you make a request, open the trace view to follow
 it across processes. [Aspire & the AppHost](/explanation/aspire/) and
 [Observability](/observability/) explain the full model.
@@ -227,7 +227,7 @@ like a bug in your code.
 
 - [ ] `netscript --help` lists the public command groups shown above.
 - [ ] `my-app/` contains `apps/`, `contracts/`, `services/`, `database/`, `plugins/`, `aspire/`, and `tests/`.
-- [ ] Aspire is running, and the dashboard or `aspire describe --apphost ./aspire/apphost.mts --format Json` shows the Fresh app, the `users` service, Postgres, and Redis with endpoints. MCP `list_api_services` covers only the HTTP resources, the Fresh app and the service; Postgres and Redis publish `tcp://` endpoints and don't appear there.
+- [ ] Aspire is running, and the dashboard or `aspire describe --apphost ./aspire/apphost.mts --format Json` shows the Fresh app, the `users` service, Postgres, and Garnet with endpoints. MCP `list_api_services` covers only the HTTP resources, the Fresh app and the service; Postgres and Garnet publish `tcp://` endpoints and don't appear there.
 - [ ] `netscript db init --name init` succeeded and the initial migration exists.
 - [ ] The Fresh app answers at the URL shown in the dashboard or by `aspire describe`.
 - [ ] `<fresh-app-url>/design` renders the generated design reference. It answers with an HTTP 302 redirect to `/design/tokens`, so scripted checks need `curl -L`.
@@ -273,7 +273,7 @@ netscript service add-handler orders recent
 
 - `contract add` creates the v1 contract, and `add-route` appends the `recent` procedure.
 - `service add --with-client` creates the service workspace, registers it with Aspire, and writes
-  the typed data layer at `apps/dashboard/lib/orders.ts`.
+  the typed data layer at `apps/my-app-web/lib/orders.ts`.
 - `service add-handler` binds that procedure in the correct router with a stub that compiles and
   throws `Not implemented` at runtime.
 
@@ -293,41 +293,42 @@ netscript db migrate --db main
 
 ### Pages and UI components
 
-The app comes with a component registry under `apps/dashboard/components/ui/`: more than 60
+The app comes with a component registry under `apps/my-app-web/components/ui/`: more than 60
 components, including `data-table`, `stats-grid`, `detail-layout`, `empty-state`, `panel`,
 `filter-form` and `message`. The dashboard imports its charts from `@netscript/charts`.
 Use `ui:list` to see which components the app has installed.
 
 ```sh
-netscript ui:list --project-root apps/dashboard
+netscript ui:list --project-root apps/my-app-web
 ```
 
 {{ comp callout { type: "warning", title: "Always pass --project-root" } }}
-Every <code>ui:*</code> command needs <code>--project-root apps/dashboard</code>. Without it, the commands resolve to the workspace root, where <code>components/ui/</code> doesn't exist: <code>ui:list</code> reports the components the scaffold already copied as missing, and <code>ui:add</code> writes a second copy into the workspace root and edits the root <code>deno.json</code>.
+Every <code>ui:*</code> command needs <code>--project-root apps/my-app-web</code>. Without it, the commands resolve to the workspace root, where <code>components/ui/</code> doesn't exist: <code>ui:list</code> reports the components the scaffold already copied as missing, and <code>ui:add</code> writes a second copy into the workspace root and edits the root <code>deno.json</code>.
 {{ /comp }}
 
 Use an existing registry item before you build UI by hand:
 
-- `netscript ui:add <item> --project-root apps/dashboard` copies an item.
-- `ui:update --project-root apps/dashboard` syncs the copies you haven't modified.
-- `ui:remove <item> --project-root apps/dashboard` removes an item.
+- `netscript ui:add <item> --project-root apps/my-app-web` copies an item.
+- `ui:update --project-root apps/my-app-web` syncs the copies you haven't modified.
+- `ui:remove <item> --project-root apps/my-app-web` removes an item.
 
 To scaffold a Fresh page with a colocated island and query loader, run:
 
 ```sh
-netscript ui:add page orders --island --project-root apps/dashboard
+netscript ui:add page orders --island --client orders --project-root apps/my-app-web
 ```
 
-The generator writes `apps/dashboard/routes/orders/index.tsx`, `OrdersIsland.tsx`, and
+`--client orders` selects the orders client in this workspace, which also has a users client.
+The generator writes `apps/my-app-web/routes/orders/index.tsx`, `OrdersIsland.tsx`, and
 `query-loaders.ts`. `deno task check` covers only `.ts` files under `apps/`, `services/`, and
 `contracts/`, so type-check the generated `.tsx` files directly:
 
 ```sh
-deno check --unstable-kv "apps/dashboard/routes/orders/index.tsx" "apps/dashboard/routes/orders/(_islands)/OrdersIsland.tsx"
+deno check --unstable-kv "apps/my-app-web/routes/orders/index.tsx" "apps/my-app-web/routes/orders/(_islands)/OrdersIsland.tsx"
 ```
 
 The generated page compiles and has the correct file layout. Connect its query loader to the data
-layer in `apps/dashboard/lib/orders.ts`, then implement the feature logic.
+layer in `apps/my-app-web/lib/orders.ts`, then implement the feature logic.
 
 For a breaking contract change, start with `netscript contract version --help`. To add a background
 capability, use `netscript plugin install <kind>`. For example,

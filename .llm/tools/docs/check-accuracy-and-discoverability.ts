@@ -4,6 +4,7 @@ import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './agent-docs-page-carrier.ts';
 import { SCAFFOLD_ASPIRE_INTEGRATIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-aspire.ts';
 import { SCAFFOLD_VERSIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts';
+import { deriveDefaultAppName } from '../../../packages/cli/src/kernel/domain/scaffold/app-name.ts';
 import {
   CACHE_FIRST_LOADER_DOC_PATHS,
   checkCacheFirstLoaderDocs,
@@ -269,6 +270,30 @@ function checkGoldenPathPage({ content, path }: DocsPage): void {
   }
 }
 
+/** Check literal app-directory arguments on pages that scaffold named workspaces. */
+export function checkScaffoldAppCommands(content: string, path: string): void {
+  const appNames = new Set<string>();
+  for (
+    const [, project, options] of content.matchAll(
+      /\bnetscript init ([a-z][a-z0-9-]*)(?=[\s<`"\\]|$)([^\n<`"\\]*)/g,
+    )
+  ) {
+    const explicitName = /--app-name[ =]+([a-z][a-z0-9-]*)/.exec(options)?.[1];
+    appNames.add(explicitName ?? deriveDefaultAppName(project));
+  }
+  if (appNames.size === 0) return;
+
+  for (const [, app] of content.matchAll(/--(?:cwd|project-root) ["']?apps\/([a-z][a-z0-9-]*)/g)) {
+    if (!appNames.has(app)) {
+      throw new Error(
+        `${path}: command uses apps/${app}; the page scaffolds ${
+          [...appNames].map((name) => `apps/${name}`).join(', ')
+        }`,
+      );
+    }
+  }
+}
+
 /** Enforce the published golden-path module, alias, and query-dialect vocabulary. */
 export async function checkGoldenPathDocs(
   dirPath = 'docs/site',
@@ -278,6 +303,7 @@ export async function checkGoldenPathDocs(
   const queryUtilsPages: string[] = [];
   for (const page of pages) {
     checkGoldenPathPage(page);
+    checkScaffoldAppCommands(page.content, page.path);
     if (page.content.includes('createServiceQueryUtils')) queryUtilsPages.push(page.path);
   }
   if (

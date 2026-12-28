@@ -138,7 +138,7 @@ netscript generate runtime-schemas
 netscript plugin doctor
 ```
 
-`--cache false` omits the scaffold's optional Redis cache. The installed plugins provision their
+`--cache false` omits the scaffold's optional Garnet cache. The installed plugins provision their
 declared shared KV dependency. No database initialization or SQL migration is needed for this
 composition. Empty registries are valid: doctor warns that there are no
 definitions and succeeds. Add your own jobs, sagas and triggers, then regenerate the registries.

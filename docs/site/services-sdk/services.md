@@ -156,7 +156,7 @@ scaffold's <strong>Step 5</strong> the <code>users</code> handlers return seeded
 
 A `defineService` runtime exposes its OpenAPI routes, a typed oRPC endpoint under `/api/rpc/*`, and
 a health check. The example `users` service is reachable once `aspire start` is up (Aspire provisions
-Postgres and Redis first), or when you run it directly with `deno task --cwd services/users dev`.
+Postgres and Garnet first), or when you run it directly with `deno task --cwd services/users dev`.
 
 {{ comp.apiTable({
   caption: "Users service surface",

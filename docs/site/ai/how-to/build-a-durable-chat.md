@@ -16,7 +16,7 @@ Add a session route, stream proxy, SSR seed and client island.
 
 ## Prerequisites
 
-- A NetScript workspace with a scaffolded `apps/dashboard/` Fresh app (`netscript init`).
+- A NetScript workspace with a scaffolded `apps/my-app-web/` Fresh app (`netscript init my-app`).
 - A reachable streams runtime, because durable sessions are addressed through the
   `@netscript/plugin-streams-core` seam. Add it with
   `netscript plugin install stream --name streams` and bring it up under Aspire.
@@ -35,7 +35,7 @@ This route runs one model turn and persists it to the durable session. It needs 
 hook, and it hands the model stream to `toNetScriptChatResponse` as its `source`.
 
 ```ts
-// apps/dashboard/routes/api/chat/[sessionId].ts
+// apps/my-app-web/routes/api/chat/[sessionId].ts
 import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 import { resolveChatSnapshot, toNetScriptChatResponse } from '@netscript/fresh/ai';
@@ -91,7 +91,7 @@ attaches streams auth on the server and keeps every response header accurate. Mo
 `createNetScriptChatStreamProxy` once, as a catch-all under your API namespace.
 
 ```ts
-// apps/dashboard/routes/api/chat-stream/[...path].ts
+// apps/my-app-web/routes/api/chat-stream/[...path].ts
 import { createNetScriptChatStreamProxy } from '@netscript/fresh/ai';
 
 const proxy = createNetScriptChatStreamProxy({
@@ -112,7 +112,7 @@ In the page loader, materialize the transcript so the chat renders complete on f
 no loading flash and the same content a reload would show.
 
 ```ts
-// apps/dashboard/routes/chat/[sessionId].tsx (loader)
+// apps/my-app-web/routes/chat/[sessionId].tsx (loader)
 import { resolveChatSnapshot } from '@netscript/fresh/ai';
 
 const snapshot = await resolveChatSnapshot({ target: { sessionId } });
@@ -131,7 +131,7 @@ session, fires the model turn and re-materializes when the turn settles. `close`
 `dispose` are one idempotent teardown; call it on cleanup.
 
 ```tsx
-// apps/dashboard/islands/Chat.tsx
+// apps/my-app-web/islands/Chat.tsx
 import { useSignal } from '@preact/signals';
 import { createNetScriptChatConnection, resolveChatSnapshot } from '@netscript/fresh/ai';
 import type { NetScriptChatSnapshot } from '@netscript/fresh/ai';

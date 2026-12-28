@@ -8,26 +8,26 @@ order: 17
 # Fresh UI & design
 
 This page maps NetScript's web UI layer: the `@netscript/fresh` package, the scaffolded
-`apps/dashboard` app built on it, and the `@netscript/fresh-ui` component registry. Use it to decide
+`apps/my-app-web` app built on it, and the `@netscript/fresh-ui` component registry. Use it to decide
 where a change belongs and which commands manage the components you own.
 
 The UI layer is copy-source. `netscript ui:add button` copies the component's TypeScript and CSS
-into `apps/dashboard/components/ui/`, wired to the design tokens in `assets/tokens.json`. A new
+into `apps/my-app-web/components/ui/`, wired to the design tokens in `assets/tokens.json`. A new
 variant is an edit to a file already in your repo, and the `(design)` route group renders it next
 to every other primitive with the same tokens.
 
 ## The package and the scaffolded app {#two-layers-one-design-grammar}
 
 The package and the app are easy to conflate. `@netscript/fresh` is the reusable package you import
-into any Fresh app. `apps/dashboard` is one app that consumes it. On this page, "the dashboard"
+into any Fresh app. `apps/my-app-web` is one app that consumes it. On this page, "the dashboard"
 means the scaffolded app.
 
 {{ comp.apiTable({
   caption: "The meta-framework vs. the scaffolded app",
   rows: [
     { name: "@netscript/fresh", type: "meta-framework (package)", desc: "A published Deno package: Fresh runtime extensions, the definePage/island builders, a TanStack-Query bridge, forms, defer primitives, a streams client, and route contracts. Reusable across any Fresh app you build. Reference: /reference/fresh/." },
-    { name: "apps/dashboard", type: "scaffolded app", desc: "One Fresh 3 application generated into your repo, built on @netscript/fresh-runtime + @netscript/fresh (Vite 8, Nitro v3, Preact 11) and wired to your users service. A worked showcase to copy patterns from, not a finished product UI." },
-    { name: "@netscript/fresh-ui", type: "component registry", desc: "The copy-source component library and design tokens installed into apps/dashboard/components/ui/ by netscript ui:init and ui:add. You own the copied files. Reference: /reference/fresh-ui/." }
+    { name: "apps/my-app-web", type: "scaffolded app", desc: "One Fresh 3 application generated into your repo, built on @netscript/fresh-runtime + @netscript/fresh (Vite 8, Nitro v3, Preact 11) and wired to your users service. A worked showcase to copy patterns from, not a finished product UI." },
+    { name: "@netscript/fresh-ui", type: "component registry", desc: "The copy-source component library and design tokens installed into apps/my-app-web/components/ui/ by netscript ui:init and ui:add. You own the copied files. Reference: /reference/fresh-ui/." }
   ]
 }) }}
 
@@ -63,9 +63,9 @@ service on its assigned port. See <a href="/durable-workflows/streams/">Streams<
 producer/consumer split.
 {{ /comp }}
 
-## The scaffolded app: `apps/dashboard`
+## The scaffolded Fresh app {#the-scaffolded-app-appsdashboard}
 
-Every NetScript workspace ships `apps/dashboard`, a Fresh 3 application built on
+`netscript init my-app` creates `apps/my-app-web`, a Fresh 3 application built on
 `@netscript/fresh-runtime` with Preact 11, Tailwind CSS v4, Vite 8, and Nitro v3. It is a workspace
 member in the root `deno.json`, and Aspire runs it alongside your services. It boots through
 `defineFreshApp` from `@netscript/fresh/server`, so every NetScript Fresh app starts the same way.
@@ -73,9 +73,9 @@ The scaffold wires it to your oRPC contracts, so it renders typed, server-prefet
 same `users` service the back end implements.
 
 {{ comp.apiTable({
-  caption: "apps/dashboard layout from a fresh scaffold",
+  caption: "apps/my-app-web layout from a fresh scaffold",
   rows: [
-    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'dashboard' }). It composes the app; Vite and the production server serve it." },
+    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'my-app-web' }). It composes the app; Vite and the production server serve it." },
     { name: "router.ts", type: "routing", desc: "Stable route entrypoint. Re-exports generated routePatterns + routes and builds typed appRoutes via createRouteReference." },
     { name: "utils.ts", type: "typed wiring", desc: "Exports the createDefine<State>() define helper and the definePage() builder." },
     { name: "routes/", type: "pages", desc: "File-system routes: index.tsx, dashboard.tsx, health.tsx, examples/service/, examples/telemetry/, the (design) system pages, plus _app.tsx (HTML shell) and _layout.tsx (chrome). Groups such as (_components)/, (_shared)/ and (_islands)/ are non-routing co-location folders." },
@@ -94,7 +94,7 @@ The app's dev server reads <code>PORT</code> and binds to its assigned port, wit
 the URL Aspire prints is separate: it shows the whole
 resource graph. Start the platform with <code>cd aspire &amp;&amp; aspire start</code> (Postgres,
 Redis and every service), or run the app on its own with
-<code>deno task --cwd apps/dashboard dev</code>.
+<code>deno task --cwd apps/my-app-web dev</code>.
 {{ /comp }}
 
 ## Contract-driven by default
@@ -104,7 +104,7 @@ The dashboard has no hand-rolled `fetch` calls. `lib/example-service.ts` turns y
 `users` service implements the same contract object, so the UI cannot drift from the API.
 
 ```ts
-// apps/dashboard/lib/example-service.ts
+// apps/my-app-web/lib/example-service.ts
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
 import { bridgeInvalidation } from '@netscript/sdk/query-client';
@@ -151,7 +151,7 @@ for refetch and optimistic status updates.
 ## The design system & owned components
 
 The scaffold installs the Fresh UI foundation (`@netscript/fresh-ui`) into
-`apps/dashboard/components/ui/` and its CSS into `assets/ui/`, styled by the design tokens in
+`apps/my-app-web/components/ui/` and its CSS into `assets/ui/`, styled by the design tokens in
 `assets/tokens.json` and `tokens.css`. The components are copies in your repo, so you can open and
 edit every one of them. The bundled `(design)` route group is a live gallery of tokens, components,
 and composition rules, rendered by your own app with your own tokens. Edit a token or a component
@@ -232,7 +232,7 @@ build your screens with the same `definePage`, island, and query-factory shape o
 {{ comp.apiTable({
   caption: "Fresh UI runtime surface",
   rows: [
-    { name: "Assigned", type: "port", desc: "Dashboard dev server (reads Deno.env.get('PORT')). Standalone: deno task --cwd apps/dashboard dev." },
+    { name: "Assigned", type: "port", desc: "Dashboard dev server (reads Deno.env.get('PORT')). Standalone: deno task --cwd apps/my-app-web dev." },
     { name: "/health", type: "HTTP", desc: "App health route logged at startup (e.g. /health on its assigned port)." },
     { name: "the URL Aspire prints", type: "Aspire", desc: "Aspire dashboard that orchestrates the dashboard alongside services/plugins; the generated local profile allows anonymous access." },
     { name: "Assigned", type: "upstream", desc: "The users service the dashboard's typed client calls, using the same UsersContractV1." },

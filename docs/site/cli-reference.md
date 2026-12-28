@@ -13,7 +13,7 @@ Run the `netscript <cmd>` form from the published JSR package. The vendored `pac
 
 {{ comp callout { type: "important", title: "Database commands need Aspire running first" } }}
 The <code>netscript db ...</code> commands provision and reach your database <strong>through Aspire</strong>.
-Run <code>cd aspire &amp;&amp; aspire start</code> <strong>before</strong> any <code>db</code> command: it starts Postgres and Redis in Docker
+Run <code>cd aspire &amp;&amp; aspire start</code> <strong>before</strong> any <code>db</code> command: it starts Postgres and Garnet in Docker
 and opens the dashboard at the URL Aspire prints. <code>sqlite</code> is the exception, because it is file-backed and
 has no container. With Aspire down, a <code>db</code> command can't find the database; the
 “aspire start failed: project file does not exist” error almost always means this. See the
@@ -53,7 +53,7 @@ Most sessions follow the same order. Aspire (step 2) must be up before any `db` 
 
 1. **Scaffold.** `netscript init` lays down the whole workspace: contracts, an example service,
    plugins, and the Aspire layer.
-2. **Orchestrate.** `cd aspire && aspire start` brings up your database and Redis and opens the
+2. **Orchestrate.** `cd aspire && aspire start` brings up your database and Garnet and opens the
    dashboard at the URL Aspire prints.
 3. **Prepare the database.** Run `netscript db init`, `generate`, `migrate`, or `seed`.
 4. **Extend.** Run `netscript plugin install`, then `netscript generate plugins` to wire the
@@ -102,12 +102,12 @@ in the last column, because a filesystem-only `--dry-run` can't model those effe
 {{ comp.apiTable({
   caption: "netscript init",
   rows: [
-    { name: "Create a workspace", type: "netscript init my-app", desc: "Scaffold everything: contracts, plugin registry, Fresh app, a default Redis cache, and the Aspire layer. On a terminal it prompts for whatever you omit (name, database, service, cache)." },
+    { name: "Create a workspace", type: "netscript init my-app", desc: "Scaffold everything: contracts, plugin registry, Fresh app, a Garnet cache, and the Aspire layer. On a terminal it prompts for whatever you omit (name, database, service, cache)." },
     { name: "Preview first", type: "netscript init my-app --dry-run", desc: "Print every file and directory the scaffold would create, and write nothing." },
     { name: "Fully specified, no prompts", type: "netscript init my-app --db postgres --service --service-name users --yes", desc: "Postgres database support, an example oRPC <code>users</code> service on its assigned port, defaults for the rest. <code>--yes</code> accepts defaults, <code>--ci</code> is non-interactive; both engage automatically when stdin is not a terminal." },
     { name: "Pick a database engine", type: "netscript init my-app --db postgres", desc: "<code>postgres</code> (recommended), <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, <code>turso</code>, or <code>none</code>: the default is no database unless you pass <code>--db</code>." },
-    { name: "Skip Aspire", type: "netscript init my-app --no-aspire", desc: "Scaffold without the Aspire footprint; start the Fresh app directly with <code>deno task --cwd apps/dashboard dev</code>." },
-    { name: "Tune the rest", type: "netscript init my-app --cache-backend garnet --model-name Product --path ./apps --editor zed", desc: "Cache backend (<code>redis</code> default, <code>garnet</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Drizzle model name for the scaffolded CRUD surface, the target directory, and editor settings." }
+    { name: "Skip Aspire", type: "netscript init my-app --no-aspire", desc: "Scaffold without Aspire. From the new workspace, start the Fresh app with <code>deno task --cwd apps/my-app-web dev</code>." },
+    { name: "Tune the rest", type: "netscript init my-app --cache-backend redis --model-name Product --path ./apps --editor zed", desc: "Cache backend (<code>garnet</code> by default, <code>redis</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Drizzle model name for the scaffolded CRUD surface, the target directory, and editor settings." }
   ]
 }) }}
 
@@ -180,8 +180,8 @@ once the scaffold exists.
 {{ comp.apiTable({
   caption: "Run and gate the workspace",
   rows: [
-    { name: "Orchestrate everything", type: "cd aspire && aspire start", desc: "Bring up the database, Redis, services, and plugin processors, with the dashboard at the URL Aspire prints." },
-    { name: "Run the dashboard alone", type: "deno task --cwd apps/dashboard dev", desc: "Start the Fresh frontend directly (or let <code>aspire start</code> orchestrate it)." },
+    { name: "Orchestrate everything", type: "cd aspire && aspire start", desc: "Bring up the database, Garnet, services, and plugin processors, with the dashboard at the URL Aspire prints." },
+    { name: "Run the dashboard alone", type: "deno task --cwd apps/my-app-web dev", desc: "Start the Fresh frontend directly (or let <code>aspire start</code> orchestrate it)." },
     { name: "Run a service alone", type: "deno task --cwd services/users dev", desc: "Start the example <code>users</code> oRPC service on its assigned port." },
     { name: "Check workspace", type: "deno task check", desc: "Type-check the whole workspace." },
     { name: "Lint workspace", type: "deno task lint", desc: "Lint the whole workspace." },
@@ -354,22 +354,22 @@ and `netscript config override` manages versioned runtime overrides. The
 ## Fresh UI
 
 The frontend is copy-source: the CLI copies components into your repository under
-`apps/dashboard`, and you own and edit that code. See
+`apps/my-app-web`, and you own and edit that code. See
 [customize Fresh UI]({{ "howto:customize-fresh-ui" |> xref }}).
 
 {{ comp.apiTable({
   caption: "UI registry commands",
   rows: [
-    { name: "Initialize the design system", type: "netscript ui:init --project-root apps/dashboard", desc: "Copy the fresh-ui components and tokens into the dashboard app." },
-    { name: "Add a component", type: "netscript ui:add <item> --project-root apps/dashboard", desc: "Copy an additional registry item: you own the copied source from that point." },
+    { name: "Initialize the design system", type: "netscript ui:init --project-root apps/my-app-web", desc: "Copy the fresh-ui components and tokens into the dashboard app." },
+    { name: "Add a component", type: "netscript ui:add <item> --project-root apps/my-app-web", desc: "Copy an additional registry item: you own the copied source from that point." },
     { name: "Add A2UI", type: "netscript ui:add a2ui --routes", desc: "Copy the A2UI surface island, ToolApprovalCard and FlowDiagram, and optionally scaffold /api/a2ui/action." },
     { name: "Add MCP Apps", type: "netscript ui:add mcp-apps --routes", desc: "Copy the two-origin McpAppFrameIsland and optionally scaffold /api/mcp-apps/call and the separate-origin development sandbox proxy configuration." },
     { name: "Generate A2UI catalog", type: "netscript ui:catalog --out ai/catalogs/app.a2ui-catalog.json --builders ai/catalogs/builders.generated.ts", desc: "Compile installed Fresh UI contracts (specId, tokenRoles) and optional --app-contracts into deterministic A2UI v1.0 catalog JSON and typed macro builder stubs. Use --check in CI." },
     { name: "Remove page", type: "netscript ui:remove page <path>", desc: "Validate unchanged page/loader/island output (formatting accepted), remove its router entry and rebuild derived routes. Preview with --dry-run; select --app or --project-root and --client when needed. Authored files are preserved; customized scaffolds are refused." },
-    { name: "Migrate charts", type: "netscript ui:migrate charts --project-root apps/dashboard --dry-run", desc: "Preview chart imports and JSX changes. Review the file and line for each chart that needs a choice of columns." },
-    { name: "Migrate older UI copies", type: "netscript ui:migrate variants --project-root apps/dashboard --dry-run", desc: "Preview the migration of older component modifiers to data attributes. Omit --dry-run to apply it, then run the app check. Run netscript ui:migrate to see available migrations." },
-    { name: "Migrate to Preact 11", type: "netscript ui:migrate preact11 --project-root apps/dashboard --dry-run", desc: "Preview Preact 11 JSX type, useRef, sidebar-shell listitem, and dependency-pin rewrites across app components, islands, and routes." },
-    { name: "Migrate to Fresh 3", type: "netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run", desc: "Preview Fresh 2 to Fresh 3 / Nitro .output/ config, vite.config.ts, runtime import, and route handlers rewrites." },
+    { name: "Migrate charts", type: "netscript ui:migrate charts --project-root apps/my-app-web --dry-run", desc: "Preview chart imports and JSX changes. Review the file and line for each chart that needs a choice of columns." },
+    { name: "Migrate older UI copies", type: "netscript ui:migrate variants --project-root apps/my-app-web --dry-run", desc: "Preview the migration of older component modifiers to data attributes. Omit --dry-run to apply it, then run the app check. Run netscript ui:migrate to see available migrations." },
+    { name: "Migrate to Preact 11", type: "netscript ui:migrate preact11 --project-root apps/my-app-web --dry-run", desc: "Preview Preact 11 JSX type, useRef, sidebar-shell listitem, and dependency-pin rewrites across app components, islands, and routes." },
+    { name: "Migrate to Fresh 3", type: "netscript ui:migrate fresh3 --project-root apps/my-app-web --dry-run", desc: "Preview Fresh 2 to Fresh 3 / Nitro .output/ config, vite.config.ts, runtime import, and route handlers rewrites." },
     { name: "Brand theme", type: "netscript ui:theme [--primary <color>] [--primary-dark <color>] [--gray <family|hue-N>] [--tint low|medium|high] [--ground white|soft|tinted|paper|deep] [--sidebar page|light|dark|brand] [--topbar page|light|dark|brand] [--scheme device|light|dark] [--errors orange|crimson|magenta] [--body <font>] [--heading <font>] [--label-font <font>] [--number-font <font>] [--corners sharp|small|medium|large|round] [--card-corners <scale>] [--button-corners <scale>] [--field-corners <scale>] [--density dense|compact|comfortable|chunky|airy] [--shadows none|menus|soft|float|deep|offset|block] [--borders thin|medium|thick] [--lines quiet|clear|ink] [--buttons <form>] [--fields <form>] [--checks <form>] [--switches <form>] [--choices <form>] [--tabs <form>] [--badges <form>] [--menus <form>] [--dialogs <form>] [--messages <form>] [--paging <form>] [--meters <form>] [--steps <form>] [--dates <form>] [--avatars <form>] [--empty <form>] [--focus <form>] [--icons <set>] [--chart <name=value>] [--radius sharp|default|soft] [--font <family>] [--reset]", desc: "Write color, shape, and font rules to assets/tokens.css and selected component forms to assets/styles.css. The behavior table below records persistence, color, font, geometry, and contrast rules. Preview with --dry-run." },
     { name: "Check token contrast", type: "netscript tokens check [--file <path>] [--json]", desc: "Advisory best-effort static check for WCAG AA contrast (>= 4.5:1 foregrounds, >= 3:1 focus ring) on the NetScript-generated theme blocks in assets/tokens.css across scheme, OS preference, and @supports combinations; app CSS in that file that redeclares a checked token is reported as cannot verify. Other stylesheets and inline styles are not checked, and a pass does not guarantee rendered contrast." },
     { name: "List registry items", type: "netscript ui:list", desc: "List registry items." },

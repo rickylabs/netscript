@@ -9,10 +9,10 @@ oldUrl: /how-to/deploy-local-aspire/
 
 # Deploy locally with Aspire
 
-`aspire start` runs the generated AppHost on one machine, provisions Postgres and Redis, starts every service and background processor, and prints the dashboard and OTLP endpoints. Initialize the database only after the graph is running. For remote targets, use [Deploy](/orchestration-runtime/how-to/deploy/); [Orchestration with Aspire](/explanation/aspire/) explains the AppHost model.
+`aspire start` runs the generated AppHost on one machine, provisions Postgres and Garnet, starts every service and background processor, and prints the dashboard and OTLP endpoints. Initialize the database only after the graph is running. For remote targets, use [Deploy](/orchestration-runtime/how-to/deploy/); [Orchestration with Aspire](/explanation/aspire/) explains the AppHost model.
 
 {{ comp callout { type: "important", title: "Scaffold, then orchestrate, then the database" } }}
-<code>netscript init</code> writes the <code>aspire/</code> AppHost, and <code>aspire start</code> provisions Postgres and Redis and starts every process. Only then do <code>netscript db init</code>, <code>generate</code> and <code>seed</code> work, because they migrate the database through the running AppHost. With no Aspire up, a db command fails: there is no Postgres to reach. See {{ comp.xref({ key: "cap:database", text: "Database" }) }}.
+<code>netscript init</code> writes the <code>aspire/</code> AppHost, and <code>aspire start</code> provisions Postgres and Garnet and starts every process. Only then do <code>netscript db init</code>, <code>generate</code> and <code>seed</code> work, because they migrate the database through the running AppHost. With no Aspire up, a db command fails: there is no Postgres to reach. See {{ comp.xref({ key: "cap:database", text: "Database" }) }}.
 {{ /comp }}
 
 ## Prerequisites
@@ -20,7 +20,7 @@ oldUrl: /how-to/deploy-local-aspire/
 - **A workspace scaffolded without `--no-aspire`**, so the `aspire/` AppHost folder exists. With
   `--no-aspire` there is no `aspire start`: you start the Deno processes and supply your own
   infrastructure, as covered in {{ comp.xref({ key: "howto:deploy", text: "Deploy" }) }}.
-- **A running Docker daemon.** Aspire provisions Postgres and Redis as local Docker containers;
+- **A running Docker daemon.** Aspire provisions Postgres and Garnet as local Docker containers;
   without a daemon the default workflow doesn't start.
 - **The Aspire CLI.** `aspire restore` and `aspire start` are the external Aspire CLI, run from
   inside `aspire/`, not `netscript` subcommands.
@@ -93,7 +93,7 @@ run brings up:
 | Aspire dashboard | the URL Aspire prints | Live resource list, console logs, structured logs and traces. |
 | OTLP collector | `the OTLP URL Aspire prints` | The OpenTelemetry endpoint (http/protobuf) the dashboard runs. Framework spans and structured logs land here automatically. |
 | `main` (Postgres) | Container | Provisioned through Docker under the primary target name `main`. Postgres is the recommended engine (`--db postgres`); `--db mysql` and `--db mssql` select those engines, also as containers, and `--db sqlite` and local `--db turso` are file-backed with no container. |
-| `redis` | Container (cache) | The default `--cache-backend`, Redis-compatible, backing KV and queue workloads for the runtime plugins. Swap it for `garnet` (also a container) or app-level `deno-kv` with `--cache-backend`. |
+| `garnet` | Container (cache) | The default Redis-compatible cache for KV and queue workloads. Choose Redis with `--cache-backend redis` or app-local KV with `--cache-backend deno-kv`. |
 | `users` (example service) | High-range port | The scaffolded oRPC service when you init with `--service`. OpenAPI at `/api/v1/users/*` and RPC at `/api/rpc/*`. |
 | Plugin APIs | High-range port | Each installed runtime plugin's HTTP API (workers, sagas, triggers, auth). |
 | Background processors | No port | Each plugin's isolated runners (workers, sagas, triggers): separate processes, not threads inside the API. |
@@ -139,7 +139,7 @@ describes the boundary between framework and scaffold spans.
 ## Troubleshooting
 
 {{ comp callout { type: "warning", title: "Aspire is for local development" } }}
-<code>aspire start</code> wires local resources on one machine. Its Postgres and Redis Docker containers are disposable and do not provide your production database or cache. For a remote target, point processes at managed infrastructure and let your platform own their lifecycle; see {{ comp.xref({ key: "howto:deploy", text: "Deploy" }) }}.
+<code>aspire start</code> wires local resources on one machine. Its Postgres and Garnet Docker containers are disposable and do not provide your production database or cache. For a remote target, point processes at managed infrastructure and let your platform own their lifecycle; see {{ comp.xref({ key: "howto:deploy", text: "Deploy" }) }}.
 {{ /comp }}
 
 | Symptom | Cause | Fix |

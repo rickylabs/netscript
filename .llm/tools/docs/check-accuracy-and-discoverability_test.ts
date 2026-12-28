@@ -9,7 +9,24 @@ import {
   checkMutationMapColumns,
   checkPublicCommandReference,
   checkSagaVocabulary,
+  checkScaffoldAppCommands,
 } from './check-accuracy-and-discoverability.ts';
+
+Deno.test('scaffold commands use the app directory of their example workspace', async () => {
+  const path = 'docs/site/quickstart.vto';
+  const quickstart = await Deno.readTextFile(new URL(`../../../${path}`, import.meta.url));
+  checkScaffoldAppCommands(quickstart, path);
+  assertThrows(
+    () =>
+      checkScaffoldAppCommands(quickstart.replaceAll('apps/my-app-web', 'apps/dashboard'), path),
+    Error,
+    'command uses apps/dashboard; the page scaffolds apps/my-app-web',
+  );
+  checkScaffoldAppCommands(
+    'netscript init my-app --app-name dashboard\ndeno task --cwd apps/dashboard dev',
+    'named-app.md',
+  );
+});
 
 Deno.test('Aspire scaffold docs track the live CLI version pins', async () => {
   const [explanation, deployLocal] = await Promise.all([

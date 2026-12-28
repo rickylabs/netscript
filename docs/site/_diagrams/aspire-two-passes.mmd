@@ -4,7 +4,7 @@ flowchart TB
   host(["<code>createNetScriptAppHost</code><br/><code>appsettings.json</code><br/>composeAppHost with the plugin contributions"])
   subgraph one["Pass 1: create every resource"]
     otlp["1. Dashboard OTLP<br/>allocated endpoints"]
-    infrastructure[("2. Infrastructure<br/>postgres, container<br/>redis, cache container")]
+    infrastructure[("2. Infrastructure<br/>postgres, container<br/>garnet, cache container")]
     users(["3. Services<br/>users"])
   end
   subgraph two["Pass 2: resolve references, inject env"]
