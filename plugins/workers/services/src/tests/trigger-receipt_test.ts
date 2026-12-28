@@ -38,11 +38,23 @@ Deno.test({
     Deno.env.set(KV_PATH_KEY, `${directory}/kv.sqlite`);
     const native = await Deno.openKv(`${directory}/kv.sqlite`);
     const kv = new DenoKvAdapter(native);
+    let confirmations = true;
     const runtime: WorkersServiceRuntime = {
       executionState: new KvExecutionState({ kv }),
       jobRegistry: new KvJobRegistry({ kv }),
       taskRegistry: new KvTaskRegistry({ kv }),
-      idempotency: new KvWorkerIdempotencyStore({ kv }),
+      idempotency: new KvWorkerIdempotencyStore({
+        kv: {
+          get: (key) => kv.get(key),
+          has: (key) => kv.has(key),
+          delete: (key) => kv.delete(key),
+          atomic: (checks, mutations) => kv.atomic(checks, mutations),
+          set: (key, value, options) =>
+            !confirmations && key.includes('accepted')
+              ? Promise.reject(new Error('confirmation lost'))
+              : kv.set(key, value, options),
+        },
+      }),
     };
     const app = createPluginService(router, {
       auth: { public: true, reason: 'Fixture for the trigger routes' },
@@ -187,6 +199,21 @@ Deno.test({
         await finished(lastJob.runId);
         await finished(lastTask.runId);
         const once = [invoice, invoice, { last: true }];
+        assertEquals([jobRuns, taskRuns], [once, once]);
+      });
+
+      await t.step('two messages of one key are one run', async () => {
+        jobRuns.length = taskRuns.length = 0;
+        confirmations = false;
+        for (const path of [`jobs/${job.id}`, `tasks/${task.id}`]) {
+          const twice = { payload: invoice, idempotencyKey: 'invoice-2' };
+          const receipt = await trigger(path, twice);
+          assertEquals(await trigger(path, twice), receipt);
+          await finished(receipt.runId);
+          await finished((await trigger(path, { payload: { last: true } })).runId);
+        }
+        confirmations = true;
+        const once = [invoice, { last: true }];
         assertEquals([jobRuns, taskRuns], [once, once]);
       });
 
