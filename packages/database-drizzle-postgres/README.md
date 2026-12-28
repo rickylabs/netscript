@@ -92,6 +92,17 @@ export const orders = ordersSchema.table(
 );
 ```
 
+## Driver errors
+
+An error that a callback throws reaches the caller as the same object. A driver error becomes one
+`DbError` with the `sqlState` and the `constraint` of the server, and its raw message stays inside
+the adapter. The value of a callback returns only after PostgreSQL confirmed `COMMIT`. A `COMMIT`
+without an answer rejects with `db.tx.unknown_commit_outcome`, which is not retryable.
+
+`mapError` on `postgres({ ... })` replaces a `DbError` with an error of your application. It is
+synchronous and gets the raw driver error, the phase and the default error. See
+[Driver errors](https://rickylabs.github.io/netscript/reference/database-drizzle-postgres/#driver-errors).
+
 ## Permissions
 
 - **Root `.`, `/migrations`, `/rls`:** require `--allow-net` for the configured

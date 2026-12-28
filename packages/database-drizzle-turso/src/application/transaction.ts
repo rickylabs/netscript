@@ -1,4 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, settleTransaction } from '@netscript/database/driver';
 import type { DbTransactionHandle } from '@netscript/database/ports';
 import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
@@ -11,7 +12,7 @@ import {
   resolveOptionalToken,
   resolveRequiredString,
 } from '../domain/capabilities.ts';
-import { mapTursoError } from '../domain/errors.ts';
+import type { TursoErrors } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
 import type { TursoDatabaseHandle, TursoRuntimeAdapters, TursoTargetConfig } from './types.ts';
 
@@ -58,6 +59,7 @@ export interface ActiveTursoTarget {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly defaultOperation?: string;
+  readonly errors: TursoErrors;
   readonly spacesById: Map<string, DbSpaceDescriptor>;
   connectedObserved: boolean;
   readonly activeByTx: WeakMap<
@@ -68,6 +70,8 @@ export interface ActiveTursoTarget {
     }
   >;
 }
+
+const ABORTED_ROLLBACK_WAIT_MS = 1_000;
 
 export const RUNTIME_SYMBOL: unique symbol = Symbol('netscript.turso.runtime');
 
@@ -85,40 +89,6 @@ function getRuntimeCarrier<TDriverDb>(
   } | undefined;
   if (!carrier) throw new DbError('db.tx.context_mismatch');
   return carrier;
-}
-
-export function raceTursoSignal<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-): Promise<T> {
-  if (signal.aborted) {
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 /** Unwrap a lifetime-fenced Drizzle Turso handle inside an active transaction. */
@@ -147,6 +117,7 @@ export function unwrapTursoDrizzle<TDriverDb = unknown>(
     hooks: rt.hooks,
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
+    errors: rt.errors,
     assertActive: () => rt.scope.assertActive(tx, active.exclusive.rawConnection, space.id),
     runNested: <T>(nestedWork: (txDb: TDriverDb) => Promise<T>): Promise<T> =>
       runTursoTransaction(
@@ -179,145 +150,77 @@ export async function runTursoTransaction<T>(
     }
   }
 
+  const { signal, operationName } = options;
+  const space = spaceIds[0]!;
+  const location = { target: rt.target, space };
+
   const existing = rt.scope.current();
   if (existing) {
-    const parentActive = rt.activeByTx.get(existing);
-    if (!parentActive) throw new DbError('db.tx.context_mismatch', { target: rt.target });
-    const spName = `ns_sp_${existing.depth + 1}`;
-    return await rt.scope.run(
-      parentActive.exclusive.rawConnection,
-      spaceIds,
-      async (nestedTx) => {
-        rt.activeByTx.set(nestedTx, {
-          exclusive: parentActive.exclusive,
-          operationName: options.operationName ?? parentActive.operationName,
-        });
-        let savepointCreated = false;
+    const parent = rt.activeByTx.get(existing);
+    if (!parent) throw new DbError('db.tx.context_mismatch', { target: rt.target });
+    const { exclusive } = parent;
+    const savepoint = `ns_sp_${existing.depth + 1}`;
+    return await rt.scope.run(exclusive.rawConnection, spaceIds, async (tx) => {
+      rt.activeByTx.set(tx, { exclusive, operationName: operationName ?? parent.operationName });
+      const begin = { signal: tx.signal, phase: 'begin', space } as const;
+      await exclusive.exec(`SAVEPOINT ${savepoint}`, begin);
+      try {
+        const value = await work(tx);
+        await exclusive.exec(`RELEASE SAVEPOINT ${savepoint}`, { signal: tx.signal, space });
+        return value;
+      } catch (error) {
         try {
-          await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
-          savepointCreated = true;
-          const result = await work(nestedTx);
-          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
-          return result;
-        } catch (error) {
-          if (savepointCreated) {
-            try {
-              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-            } catch {
-              // Preserve originating failure.
-            }
-          }
-          throw mapTursoError(error, {
-            target: rt.target,
-            space: spaceIds[0],
-            mode: parentActive.exclusive.mode,
-          });
+          await exclusive.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+          await exclusive.exec(`RELEASE SAVEPOINT ${savepoint}`);
+        } catch {
+          // Preserve the originating failure.
         }
-      },
-      options.signal,
-    );
+        throw callbackError(error);
+      }
+    }, signal);
   }
 
   const checkoutStart = performance.now();
   return await rt.connection.withExclusive(async (exclusive) => {
-    let committed = false;
-    let rolledBack = false;
-    const beginSql = exclusive.mode === 'External' ? 'BEGIN' : 'BEGIN IMMEDIATE';
     try {
-      if (!rt.connectedObserved) {
-        if (rt.hooks) {
-          await rt.hooks.observe('onConnect', { target: rt.target, space: spaceIds[0]! });
-        }
-        rt.connectedObserved = true;
-      }
-      const value = await rt.scope.run(
-        exclusive.rawConnection,
-        spaceIds,
-        async (tx) => {
-          rt.activeByTx.set(tx, { exclusive, operationName: options.operationName });
-          try {
-            await exclusive.exec(beginSql, tx.signal);
-          } catch (error) {
-            throw mapTursoError(error, {
-              target: rt.target,
-              space: spaceIds[0],
-              mode: exclusive.mode,
-            });
+      return await settleTransaction<T>({
+        signal,
+        async run(done) {
+          if (!rt.connectedObserved) {
+            await rt.hooks?.observe('onConnect', location);
+            rt.connectedObserved = true;
           }
-          exclusive.inTransaction = true;
-          let outcome: T;
-          try {
-            outcome = await work(tx);
-          } catch (error) {
-            if (exclusive.inTransaction) {
-              try {
-                await exclusive.exec('ROLLBACK');
-                rolledBack = true;
-              } finally {
-                exclusive.inTransaction = false;
-              }
-            }
-            throw mapTursoError(error, {
-              target: rt.target,
-              space: spaceIds[0],
-              mode: exclusive.mode,
-            });
-          }
-
-          if (tx.signal.aborted || options.signal?.aborted) {
-            if (exclusive.inTransaction) {
-              try {
-                await exclusive.exec('ROLLBACK');
-                rolledBack = true;
-              } finally {
-                exclusive.inTransaction = false;
-              }
-            }
-            throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
-          }
-
-          try {
-            await exclusive.exec('COMMIT', tx.signal);
-            exclusive.inTransaction = false;
-            committed = true;
-          } catch (error) {
-            exclusive.inTransaction = false;
-            throw mapTursoError(error, {
-              target: rt.target,
-              space: spaceIds[0],
-              commitPhase: true,
-              mode: exclusive.mode,
-            });
-          }
-          return outcome;
+          return await rt.scope.run(exclusive.rawConnection, spaceIds, async (tx) => {
+            rt.activeByTx.set(tx, { exclusive, operationName });
+            // An aborted BEGIN can still reach the server, and then there is something to undo.
+            exclusive.inTransaction = true;
+            await exclusive.exec(
+              exclusive.mode === 'External' ? 'BEGIN' : 'BEGIN IMMEDIATE',
+              { signal: tx.signal, phase: 'begin', space },
+            );
+            return done(await work(tx));
+          }, signal);
         },
-        options.signal,
-      );
-
-      if (committed && rt.hooks) {
-        await rt.hooks.observe('afterCommit', { target: rt.target, space: spaceIds[0]! });
-      }
-      return value;
-    } catch (error) {
-      if (!committed && !rolledBack && exclusive.inTransaction) {
-        try {
-          await exclusive.exec('ROLLBACK');
-          rolledBack = true;
-        } finally {
-          exclusive.inTransaction = false;
-        }
-      }
-      if (rolledBack && rt.hooks) {
-        await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
-      }
-      throw mapTursoError(error, {
-        target: rt.target,
-        space: spaceIds[0],
-        mode: exclusive.mode,
+        commit: () => exclusive.commit({ signal, space }),
+        async rollback() {
+          if (!exclusive.inTransaction) return false;
+          try {
+            // The caller has given up. Do not keep it waiting for a server that is gone.
+            const wait = signal?.aborted
+              ? AbortSignal.timeout(ABORTED_ROLLBACK_WAIT_MS)
+              : undefined;
+            await exclusive.exec('ROLLBACK', { signal: wait });
+            return true;
+          } catch {
+            return false;
+          } finally {
+            exclusive.inTransaction = false;
+          }
+        },
+        observe: (phase) => Promise.resolve(rt.hooks?.observe(phase, location)),
       });
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }
-  }, options.signal);
+  }, { signal, space });
 }

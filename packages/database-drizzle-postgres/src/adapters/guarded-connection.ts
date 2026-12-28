@@ -1,6 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
 import { type Connection, type PostgresClient, PostgresDatabase } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
 import { queryContext } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
@@ -8,6 +7,7 @@ import {
   GuardedPostgresSession,
   observedQuery,
   type ParallelDispatchGuard,
+  querySite,
 } from './guarded-session.ts';
 import { compilePreparedQuery, EMPTY_RELATIONS, SHARED_DIALECT } from './prepared-query.ts';
 
@@ -39,35 +39,24 @@ export function createGuardedDrizzleDatabase(
     statement?: string,
   ): Promise<T> {
     guard.assertActive();
+    const baseCtx = trackMeta ? queryContext(guard, sqlText) : undefined;
+    if (baseCtx) guard.hooks?.query('beforeQuery', baseCtx);
+    const start = baseCtx ? performance.now() : 0;
     guard.onInFlightDelta?.(1);
-    if (!trackMeta) {
-      try {
-        return await exec();
-      } catch (error) {
-        throw mapPostgresError(error, {
-          target: guard.target,
-          space: guard.space,
-          rlsContext: guard.rlsActive,
-        });
-      } finally {
-        guard.onInFlightDelta?.(-1);
-      }
-    }
-
-    const baseCtx = queryContext(guard, sqlText);
-    guard.hooks?.query('beforeQuery', baseCtx);
-    const start = performance.now();
+    let answered = false;
     try {
+      if (!baseCtx) return await exec();
       const result = await observedQuery(client, guard, baseCtx, statement, exec);
+      answered = true;
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
-      guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapPostgresError(error, {
-        target: guard.target,
-        space: guard.space,
-        rlsContext: guard.rlsActive,
-      });
+      // From here on an error comes from a hook of the application.
+      if (answered) throw error;
+      if (baseCtx) {
+        guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
+      }
+      throw guard.errors.translate(error, querySite(guard));
     } finally {
       guard.onInFlightDelta?.(-1);
     }
@@ -182,6 +171,7 @@ export function createParallelDrizzleDatabase(
     allowPipeline: false,
     allowParallel: true,
     pool,
+    errors: guard.errors,
     onInFlightDelta: guard.onInFlightDelta,
     assertActive: guard.assertActive,
     runNested: () =>
@@ -202,19 +192,32 @@ export function createParallelDrizzleDatabase(
       if (guard.hooks && ctx) guard.hooks.query('beforeQuery', ctx);
       const start = trackMeta ? performance.now() : 0;
       guard.onInFlightDelta?.(1);
+      let answered = false;
       try {
         const mode = opts?.mode === 'array' ? 'array' as const : 'object' as const;
         const name = typeof opts?.name === 'string' ? opts.name : undefined;
         const shape = opts?.shape;
         let result: PostgresQueryResult<unknown>;
         if (pool.queryPipelined && !guard.telemetry && !guard.signal) {
-          result = await pool.queryPipelined(sqlText, params ?? [], { mode, name, shape });
+          result = await pool.queryPipelined(sqlText, params ?? [], {
+            mode,
+            name,
+            shape,
+            space: guard.space,
+          });
         } else {
           const client = await pool.acquire(guard.signal);
           let retire = false;
           try {
             const run = () =>
-              client.query(sqlText, params ?? [], { mode, name, shape, signal: guard.signal });
+              client.query(sqlText, params ?? [], {
+                mode,
+                name,
+                shape,
+                signal: guard.signal,
+                space: guard.space,
+                measured: true,
+              });
             result = guard.telemetry && ctx
               ? await observedQuery(client, fullGuard, ctx, sqlText, run)
               : await run();
@@ -228,19 +231,17 @@ export function createParallelDrizzleDatabase(
             pool.release(client);
           }
         }
+        answered = true;
         if (guard.hooks && ctx) {
           guard.hooks.query('afterQuery', { ...ctx, durationMs: performance.now() - start });
         }
         return result;
       } catch (error) {
+        if (answered) throw error;
         if (guard.hooks && ctx) {
           guard.hooks.query('onError', { ...ctx, durationMs: performance.now() - start });
         }
-        throw mapPostgresError(error, {
-          target: guard.target,
-          space: guard.space,
-          rlsContext: false,
-        });
+        throw guard.errors.translate(error, querySite(guard));
       } finally {
         guard.onInFlightDelta?.(-1);
       }

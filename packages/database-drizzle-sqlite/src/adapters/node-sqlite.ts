@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { DbError } from '@netscript/database/contracts';
-import { mapSqliteError } from '../domain/errors.ts';
-import type { SqliteConnectionPort } from '../ports/connection.ts';
+import type { CommitResult } from '@netscript/database/driver';
+import { createSqliteErrors, type SqliteErrors } from '../domain/errors.ts';
+import type { SqliteCallOptions, SqliteConnectionPort } from '../ports/connection.ts';
 
 function normalizeParam(value: unknown): SQLInputValue {
   if (value === null || value === undefined) return null;
@@ -32,43 +32,26 @@ function ensureParentDirSync(location: string): void {
   try {
     Deno.mkdirSync(dir, { recursive: true });
   } catch {
-    // Let DatabaseSync surface missing-directory or permission failures via mapSqliteError.
+    // Let DatabaseSync surface missing-directory or permission failures.
   }
 }
 
-function raceWithAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal | undefined,
-  target: string,
-): Promise<T> {
-  if (!signal) return work;
-  if (signal.aborted) {
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
+/** Wait for the lock until `signal` aborts, then reject with the reason of the signal. */
+function untilAborted(lock: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) return lock;
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    void lock.then(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    });
   });
+}
+
+function connectionClosed(): Error {
+  return Object.assign(new Error('The database is closed.'), { code: 'ERR_SQLITE_CLOSED' });
 }
 
 function isSqliteBusyError(error: unknown): boolean {
@@ -97,7 +80,9 @@ export function openNodeSqliteConnection(config: {
   readonly location: string;
   readonly busyTimeoutMs?: number;
   readonly readOnly?: boolean;
+  readonly errors?: SqliteErrors;
 }): SqliteConnectionPort {
+  const errors = config.errors ?? createSqliteErrors(config.target);
   let db: DatabaseSync;
   try {
     if (config.readOnly) {
@@ -145,7 +130,7 @@ export function openNodeSqliteConnection(config: {
       }
     }
   } catch (error) {
-    throw mapSqliteError(error, { target: config.target });
+    throw errors.translate(error, { phase: 'acquire' });
   }
 
   let closed = false;
@@ -153,10 +138,16 @@ export function openNodeSqliteConnection(config: {
   let queue: Promise<void> = Promise.resolve();
   const rawConnection = Object.freeze({ target: config.target });
 
-  function assertOpen(): void {
-    if (closed) {
-      throw new DbError('db.connection.unavailable', { target: config.target });
-    }
+  /** The one place where an error of a running statement gets its translation. */
+  function fail(error: unknown, options: SqliteCallOptions | undefined): Error {
+    const { phase = 'query', space, signal } = options ?? {};
+    return errors.translate(error, { phase, space, signal });
+  }
+
+  /** A statement starts only on an open connection and for a caller that still waits. */
+  function assertReady(options: SqliteCallOptions | undefined): void {
+    options?.signal?.throwIfAborted();
+    if (closed) throw connectionClosed();
   }
 
   type ArrayModeStatement = ReturnType<DatabaseSync['prepare']> & {
@@ -167,9 +158,10 @@ export function openNodeSqliteConnection(config: {
     sqlText: string,
     params: readonly unknown[],
     rowMode: 'array' | 'object' = 'array',
+    options?: SqliteCallOptions,
   ): unknown[] {
-    assertOpen();
     try {
+      assertReady(options);
       const stmt = db.prepare(sqlText) as ArrayModeStatement;
       if (rowMode === 'array') {
         if (typeof stmt.setReturnArrays === 'function') {
@@ -181,7 +173,7 @@ export function openNodeSqliteConnection(config: {
       }
       return stmt.all(...normalizeParams(params)) as unknown[];
     } catch (error) {
-      throw mapSqliteError(error, { target: config.target });
+      throw fail(error, options);
     }
   }
 
@@ -189,9 +181,10 @@ export function openNodeSqliteConnection(config: {
     sqlText: string,
     params: readonly unknown[],
     rowMode: 'array' | 'object' = 'array',
+    options?: SqliteCallOptions,
   ): unknown | undefined {
-    assertOpen();
     try {
+      assertReady(options);
       const stmt = db.prepare(sqlText) as ArrayModeStatement;
       if (rowMode === 'array') {
         if (typeof stmt.setReturnArrays === 'function') {
@@ -203,16 +196,17 @@ export function openNodeSqliteConnection(config: {
       }
       return stmt.get(...normalizeParams(params));
     } catch (error) {
-      throw mapSqliteError(error, { target: config.target });
+      throw fail(error, options);
     }
   }
 
   function directRun(
     sqlText: string,
     params: readonly unknown[],
+    options?: SqliteCallOptions,
   ): { readonly changes: number | bigint; readonly lastInsertRowid: number | bigint } {
-    assertOpen();
     try {
+      assertReady(options);
       const stmt = db.prepare(sqlText);
       const result = stmt.run(...normalizeParams(params));
       return {
@@ -220,42 +214,71 @@ export function openNodeSqliteConnection(config: {
         lastInsertRowid: result.lastInsertRowid,
       };
     } catch (error) {
-      throw mapSqliteError(error, { target: config.target });
+      throw fail(error, options);
     }
   }
 
-  function directExec(sqlText: string): void {
-    assertOpen();
+  function directExec(sqlText: string, options?: SqliteCallOptions): void {
     try {
+      assertReady(options);
       db.exec(sqlText);
     } catch (error) {
-      throw mapSqliteError(error, { target: config.target });
+      throw fail(error, options);
     }
   }
 
-  function enqueue<T>(
-    work: () => Promise<T>,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    if (signal?.aborted) {
-      return Promise.reject(new DbError('db.connection.timeout', { target: config.target }));
+  function directCommit(site: Omit<SqliteCallOptions, 'phase'> = {}): CommitResult {
+    try {
+      assertReady(site);
+    } catch (error) {
+      return errors.commitFailed('not_sent', error, site);
     }
-    const previous = queue;
-    let release!: () => void;
-    queue = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const run = previous.then(async () => {
+    try {
+      db.exec('COMMIT');
+      return { outcome: 'committed' };
+    } catch (error) {
+      let outcome: 'refused' | 'unknown' = 'refused';
       try {
-        if (signal?.aborted) {
-          throw new DbError('db.connection.timeout', { target: config.target });
-        }
-        return await raceWithAbort(work(), signal, config.target);
-      } finally {
-        release();
+        // SQLite confirms this only while the transaction is still open, so nothing was written.
+        db.exec('ROLLBACK');
+      } catch {
+        // SQLite ended the transaction itself.
+        outcome = 'unknown';
       }
-    });
-    return raceWithAbort(run, signal, config.target);
+      return errors.commitFailed(outcome, error, site);
+    } finally {
+      inTransaction = false;
+    }
+  }
+
+  function directClose(): void {
+    if (closed) return;
+    closed = true;
+    inTransaction = false;
+    try {
+      db.close();
+    } catch {
+      // Idempotent close.
+    }
+  }
+
+  /** Wait for the connection. The next caller gets it when `work` has ended. */
+  async function alone<T>(work: () => T | Promise<T>, options?: SqliteCallOptions): Promise<T> {
+    const previous = queue;
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    queue = previous.then(() => promise);
+    try {
+      await untilAborted(previous, options?.signal);
+    } catch (error) {
+      release();
+      const { signal, space } = options ?? {};
+      throw errors.translate(error, { phase: 'acquire', space, signal });
+    }
+    try {
+      return await work();
+    } finally {
+      release();
+    }
   }
 
   const exclusiveView: SqliteConnectionPort = {
@@ -269,48 +292,15 @@ export function openNodeSqliteConnection(config: {
     set inTransaction(value: boolean) {
       inTransaction = value;
     },
-    all(sqlText, params, rowMode, signal) {
-      if (signal?.aborted) {
-        return Promise.reject(new DbError('db.connection.timeout', { target: config.target }));
-      }
-      return Promise.resolve().then(() => directAll(sqlText, params, rowMode));
-    },
-    get(sqlText, params, rowMode, signal) {
-      if (signal?.aborted) {
-        return Promise.reject(new DbError('db.connection.timeout', { target: config.target }));
-      }
-      return Promise.resolve().then(() => directGet(sqlText, params, rowMode));
-    },
-    run(sqlText, params, signal) {
-      if (signal?.aborted) {
-        return Promise.reject(new DbError('db.connection.timeout', { target: config.target }));
-      }
-      return Promise.resolve().then(() => directRun(sqlText, params));
-    },
-    exec(sqlText, signal) {
-      if (signal?.aborted) {
-        return Promise.reject(new DbError('db.connection.timeout', { target: config.target }));
-      }
-      return Promise.resolve().then(() => directExec(sqlText));
-    },
-    withExclusive<T>(
-      work: (exclusive: SqliteConnectionPort) => Promise<T>,
-      signal?: AbortSignal,
-    ): Promise<T> {
-      return raceWithAbort(work(exclusiveView), signal, config.target);
-    },
-    close() {
-      if (!closed) {
-        closed = true;
-        inTransaction = false;
-        try {
-          db.close();
-        } catch {
-          // Idempotent close.
-        }
-      }
-      return Promise.resolve();
-    },
+    all: (sqlText, params, rowMode, options) =>
+      Promise.try(directAll, sqlText, params, rowMode, options),
+    get: (sqlText, params, rowMode, options) =>
+      Promise.try(directGet, sqlText, params, rowMode, options),
+    run: (sqlText, params, options) => Promise.try(directRun, sqlText, params, options),
+    exec: (sqlText, options) => Promise.try(directExec, sqlText, options),
+    commit: (options) => Promise.try(directCommit, options),
+    withExclusive: (work) => work(exclusiveView),
+    close: () => Promise.try(directClose),
   };
 
   return {
@@ -324,29 +314,14 @@ export function openNodeSqliteConnection(config: {
     set inTransaction(value: boolean) {
       inTransaction = value;
     },
-    all(sqlText, params, rowMode, signal) {
-      return enqueue(() => Promise.resolve(directAll(sqlText, params, rowMode)), signal);
-    },
-    get(sqlText, params, rowMode, signal) {
-      return enqueue(() => Promise.resolve(directGet(sqlText, params, rowMode)), signal);
-    },
-    run(sqlText, params, signal) {
-      return enqueue(() => Promise.resolve(directRun(sqlText, params)), signal);
-    },
-    exec(sqlText, signal) {
-      return enqueue(() => {
-        directExec(sqlText);
-        return Promise.resolve();
-      }, signal);
-    },
-    withExclusive<T>(
-      work: (exclusive: SqliteConnectionPort) => Promise<T>,
-      signal?: AbortSignal,
-    ): Promise<T> {
-      return enqueue(() => work(exclusiveView), signal);
-    },
-    close() {
-      return enqueue(() => exclusiveView.close());
-    },
+    all: (sqlText, params, rowMode, options) =>
+      alone(() => directAll(sqlText, params, rowMode, options), options),
+    get: (sqlText, params, rowMode, options) =>
+      alone(() => directGet(sqlText, params, rowMode, options), options),
+    run: (sqlText, params, options) => alone(() => directRun(sqlText, params, options), options),
+    exec: (sqlText, options) => alone(() => directExec(sqlText, options), options),
+    commit: (options) => alone(() => directCommit(options)),
+    withExclusive: (work, options) => alone(() => work(exclusiveView), options),
+    close: () => alone(directClose),
   };
 }

@@ -34,7 +34,8 @@ const webMax = limits.limitFor('web', 0); // 8
 | Subpath | Purpose |
 | --- | --- |
 | `.` | Narrow ports (`DbHealthPort`, `DbConnectionPort`, `TransactionPort`), `DbError` / `requireRow`, `allocateConnections`, `withTransaction`, and URI helpers |
-| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbRpcCode`, and `requireRow` |
+| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbDriverErrorMapper`, `DbRpcCode`, and `requireRow` |
+| `./driver` | For the authors of a database adapter: `createDriverErrors`, `settleTransaction`, `classifySqlstate`, and the classification of PostgreSQL errors |
 | `./ports` | Database kernel ports (`DbHealthPort`, `DbCapabilities`, `TransactionPort`, `MigrationPort`, `SeedPort`, `DbOperations`, `TransactionOptions`) |
 | `./ports/operations` | Narrow `DbOperations` contract for service-layer data access |
 | `./runtime` | Request-scoped database execution context helpers |
@@ -81,6 +82,10 @@ command tables outside the `search_path` of the connection. For the outbox of th
 `nsSagasSpace.namespace` from `@netscript/plugin-sagas/database/postgres`; its migrations also
 create the columns and indexes that `recovery: true` needs. A value that is not one PostgreSQL
 identifier throws a `TypeError` before the first query.
+
+`mapError` on `createPostgresCommandClient` replaces a `DbError` with an error of your application.
+It gets the raw driver error, the phase (`acquire`, `begin`, `query`, `transaction` or `commit`) and
+the default error.
 
 ## Aspire Connection Strings
 

@@ -1,10 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, settleTransaction } from '@netscript/database/driver';
 import type { DbTransactionHandle } from '@netscript/database/ports';
 import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapMssqlError } from '../domain/errors.ts';
+import type { MssqlErrors } from '../domain/errors.ts';
 import type { MssqlPoolPort, MssqlTransactionPort } from '../ports/pool.ts';
 import type { MssqlDatabaseHandle, MssqlRuntimeAdapters } from './types.ts';
 
@@ -15,6 +16,7 @@ export interface ActiveMssqlTarget {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly defaultOperation?: string;
+  readonly errors: MssqlErrors;
   readonly spacesById: Map<string, DbSpaceDescriptor>;
   connectedObserved: boolean;
   readonly activeByTx: WeakMap<
@@ -70,6 +72,7 @@ export function unwrapMssqlDrizzle<TDriverDb = unknown>(
     hooks: rt.hooks,
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
+    errors: rt.errors,
     assertActive: () => rt.scope.assertActive(tx, active.txPort.rawHandle, space.id),
     onAbort: () => {
       void active.txPort.retire();
@@ -104,123 +107,55 @@ export async function runMssqlTransaction<T>(
       throw new DbError('db.tx.context_mismatch', { target: rt.target, space: id });
     }
   }
+  const { signal, operationName } = options;
+  const space = spaceIds[0]!;
+  const location = { target: rt.target, space };
 
   const existing = rt.scope.current();
   if (existing) {
-    const parentActive = rt.activeByTx.get(existing);
-    if (!parentActive) throw new DbError('db.tx.context_mismatch', { target: rt.target });
-    const spName = `ns_sp_${existing.depth + 1}`;
-    return await rt.scope.run(
-      parentActive.txPort.rawHandle,
-      spaceIds,
-      async (nestedTx) => {
-        rt.activeByTx.set(nestedTx, {
-          txPort: parentActive.txPort,
-          operationName: options.operationName ?? parentActive.operationName,
-        });
-        try {
-          await parentActive.txPort.batch(`SAVE TRANSACTION ${spName}`, nestedTx.signal);
-        } catch (error) {
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
-        }
-        try {
-          return await work(nestedTx);
-        } catch (error) {
-          try {
-            await parentActive.txPort.batch(`ROLLBACK TRANSACTION ${spName}`);
-          } catch {
-            await parentActive.txPort.retire();
-          }
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
-        }
-      },
-      options.signal,
-    );
-  }
-
-  if (options.signal?.aborted) {
-    throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
-  }
-
-  const checkoutStart = performance.now();
-  let txPort: MssqlTransactionPort;
-  try {
-    await rt.pool.ensureConnected(options.signal);
-    if (!rt.connectedObserved) {
-      if (rt.hooks) {
-        await rt.hooks.observe('onConnect', { target: rt.target, space: spaceIds[0]! });
-      }
-      rt.connectedObserved = true;
-    }
-    txPort = await rt.pool.beginTransaction(options.signal);
-  } catch (error) {
-    throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
-  }
-  let committed = false;
-  let rolledBack = false;
-  try {
-    const result = await rt.scope.run(
-      txPort.rawHandle,
-      spaceIds,
-      async (tx) => {
-        rt.activeByTx.set(tx, { txPort, operationName: options.operationName });
-        let value: T;
-        try {
-          value = await work(tx);
-        } catch (error) {
-          if (txPort.active) {
-            try {
-              await txPort.rollback();
-              rolledBack = true;
-            } catch {
-              await txPort.retire();
-            }
-          }
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0] });
-        }
-
-        if (tx.signal.aborted || options.signal?.aborted) {
-          if (txPort.active) {
-            try {
-              await txPort.rollback();
-              rolledBack = true;
-            } catch {
-              await txPort.retire();
-            }
-          }
-          throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
-        }
-
-        try {
-          await txPort.commit(tx.signal);
-          committed = true;
-        } catch (error) {
-          await txPort.retire();
-          throw mapMssqlError(error, { target: rt.target, space: spaceIds[0], commitPhase: true });
-        }
-
-        return value;
-      },
-      options.signal,
-    );
-
-    if (committed && rt.hooks) {
-      await rt.hooks.observe('afterCommit', { target: rt.target, space: spaceIds[0]! });
-    }
-    return result;
-  } catch (error) {
-    if (!committed && !rolledBack && txPort.active) {
+    const parent = rt.activeByTx.get(existing);
+    if (!parent) throw new DbError('db.tx.context_mismatch', { target: rt.target });
+    const { txPort } = parent;
+    const savepoint = `ns_sp_${existing.depth + 1}`;
+    return await rt.scope.run(txPort.rawHandle, spaceIds, async (tx) => {
+      rt.activeByTx.set(tx, { txPort, operationName: operationName ?? parent.operationName });
+      const begin = { signal: tx.signal, phase: 'begin', space } as const;
+      await txPort.batch(`SAVE TRANSACTION ${savepoint}`, begin);
       try {
-        await txPort.rollback();
-        rolledBack = true;
-      } catch {
-        await txPort.retire();
+        return await work(tx);
+      } catch (error) {
+        try {
+          await txPort.batch(`ROLLBACK TRANSACTION ${savepoint}`);
+        } catch {
+          // Without a confirmed rollback, the outer transaction could commit half of this one.
+          await txPort.retire();
+        }
+        throw callbackError(error);
       }
-    }
-    if (rolledBack && rt.hooks) {
-      await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
-    }
-    throw error;
+    }, signal);
+  }
+
+  if (signal?.aborted) throw new DbError('db.connection.timeout', location);
+  const checkoutStart = performance.now();
+  await rt.pool.ensureConnected(signal);
+  if (!rt.connectedObserved) {
+    await rt.hooks?.observe('onConnect', location);
+    rt.connectedObserved = true;
+  }
+  const txPort = await rt.pool.beginTransaction({ signal, space });
+  try {
+    return await settleTransaction<T>({
+      signal,
+      run: (done) =>
+        rt.scope.run(txPort.rawHandle, spaceIds, async (tx) => {
+          rt.activeByTx.set(tx, { txPort, operationName });
+          return done(await work(tx));
+        }, signal),
+      commit: () => txPort.commit({ signal, space }),
+      rollback: () => txPort.rollback(),
+      retire: () => txPort.retire(),
+      observe: (phase) => Promise.resolve(rt.hooks?.observe(phase, location)),
+    });
   } finally {
     rt.telemetry?.useTime(performance.now() - checkoutStart);
   }

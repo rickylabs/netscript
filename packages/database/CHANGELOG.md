@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking:** an error that a transaction callback throws reaches the caller as the same object. A
+  transaction whose `COMMIT` PostgreSQL answers with a rollback rejects. `createPostgresCommandClient`
+  rejects with a `DbError` instead of the raw `postgres` error, and its `timeout` covers `COMMIT`.
+
+- Add the getters `sqlState` and `constraint` to `DbError`, the type `DbDriverErrorMapper` for the
+  option `mapError` of `createPostgresCommandClient` and `postgres()`, and the subpath
+  `@netscript/database/driver` for the authors of a database adapter. `classifySqlstate` is part of it.
+
 - Add `schema` to `PostgresCommandStoreOptions` and `bindPostgresCommandOutbox` for command tables
   outside the `search_path` of the connection. The stores check the name and quote it in every
   statement.

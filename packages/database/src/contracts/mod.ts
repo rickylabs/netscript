@@ -9,6 +9,7 @@
  * @module
  */
 export {
+  type DbDriverErrorMapper,
   DbError,
   type DbErrorCode,
   type DbErrorDetails,

@@ -1,6 +1,7 @@
 import type { MssqlConnectionSettings } from '@netscript/database/connection-strings/mssql';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import type { MssqlErrors } from '../domain/errors.ts';
 import type { MssqlPoolPort } from '../ports/pool.ts';
 
 /** Options supplied to `mssql(options)` for one SQL Server 2022+ target. */
@@ -166,6 +167,7 @@ export interface MssqlRuntimeAdapters<TDriverDb = unknown> {
     readonly settings: MssqlConnectionSettings;
     readonly max?: number;
     readonly requestTimeoutMs?: number;
+    readonly errors?: MssqlErrors;
   }): MssqlPoolPort;
   createGuardedDb(
     requestSource: object,
@@ -177,6 +179,7 @@ export interface MssqlRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly errors: MssqlErrors;
       assertActive(): void;
       onAbort?(): void;
       runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;

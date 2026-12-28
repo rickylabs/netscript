@@ -1,5 +1,6 @@
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import type { PostgresErrors } from '../domain/errors.ts';
 import type {
   CompiledPreparedQueryPort,
   PostgresClientPort,
@@ -28,6 +29,20 @@ export interface PostgresTargetOptions {
   readonly defaultOperation?: string;
   /** Optional tenant NOLOGIN role name. Defaults to `'netscript_app_tenant'`. */
   readonly tenantRole?: string;
+  /**
+   * Replace the error of a failed driver call with an error of the application. The function gets
+   * the raw driver error, for a decision that `sqlState` and `constraint` do not allow. Its
+   * contract is `DbDriverErrorMapper` from `@netscript/database/contracts`.
+   */
+  readonly mapError?: (
+    raw: unknown,
+    context: {
+      readonly phase: 'acquire' | 'begin' | 'query' | 'transaction' | 'commit';
+      readonly defaultError: InstanceType<
+        (typeof import('@netscript/database/contracts'))['DbError']
+      >;
+    },
+  ) => Error | undefined;
 }
 
 /** Validated immutable configuration for a PostgreSQL 18 target. */
@@ -198,6 +213,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
     readonly idleTimeoutMillis?: number;
     readonly acquireTimeoutMillis?: number;
     readonly telemetry?: DbInstrumentation;
+    readonly errors: PostgresErrors;
   }): PostgresPoolPort;
   createGuardedDb(
     client: PostgresClientPort,
@@ -215,6 +231,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly allowPipeline?: boolean;
       readonly allowParallel?: boolean;
       readonly pool?: PostgresPoolPort;
+      readonly errors: PostgresErrors;
       readonly onInFlightDelta?: (delta: number) => void;
       assertActive(): void;
       runNested<T>(work: () => Promise<T>): Promise<T>;
@@ -230,6 +247,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly errors: PostgresErrors;
       readonly onInFlightDelta?: (delta: number) => void;
       assertActive(): void;
     },

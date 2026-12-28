@@ -156,7 +156,8 @@ Deno.test({
             });
             throw new Error('rollback inner savepoint');
           }),
-        DbError,
+        Error,
+        'rollback inner savepoint',
       );
     });
 
@@ -177,7 +178,8 @@ Deno.test({
             throw new Error('rollback mssql d.transaction');
           })
         ),
-      DbError,
+      Error,
+      'rollback mssql d.transaction',
     );
     const afterDtx = (await db.spaces.orders.execute((d) =>
       d.select({ sku: jobsTable.sku }).from(jobsTable)

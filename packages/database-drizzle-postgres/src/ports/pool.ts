@@ -1,3 +1,4 @@
+import type { CommitResult } from '@netscript/database/driver';
 import type { DbQueryScope } from '@netscript/database-drizzle/telemetry';
 
 /** Row result returned by a physical PostgreSQL query. */
@@ -14,9 +15,21 @@ export interface PostgresQueryOptions {
   readonly shape?: unknown;
   readonly signal?: AbortSignal;
   readonly timeout?: number;
+  /** What the statement does for the caller. Defaults to `query`. */
+  readonly phase?: 'begin' | 'query';
+  readonly space?: string;
+  readonly rlsContext?: boolean;
+  /**
+   * Reject with the default error and do not call `mapError`, because the caller measures the call
+   * and translates its error afterwards, or keeps it to itself.
+   */
+  readonly measured?: boolean;
   /** Set for a migration: an exception that it raises itself keeps its text. */
   readonly migration?: boolean;
 }
+
+/** Signal and names for the end of a transaction. */
+export type PostgresEndOptions = Pick<PostgresQueryOptions, 'signal' | 'space' | 'rlsContext'>;
 
 /** Compiled space-scoped prepared query contract passed between `adapters/` and `application/`. */
 export interface CompiledPreparedQueryPort {
@@ -45,6 +58,16 @@ export interface PostgresClientPort {
     params?: readonly unknown[],
     options?: PostgresQueryOptions,
   ): Promise<PostgresQueryResult<Row>>;
+  /** Send `COMMIT` and describe what the server answered. Never rejects. */
+  commit(options?: PostgresEndOptions): Promise<CommitResult>;
+  /**
+   * Undo the transaction, or the part after a savepoint. Never rejects, so it cannot replace the
+   * error behind it. Resolves to `false` when the server did not confirm it. The caller then
+   * destroys the connection.
+   */
+  rollback(options?: { readonly signal?: AbortSignal; readonly savepoint?: string }): Promise<
+    boolean
+  >;
   /** Execute a parameterized query with Drizzle's per-connection instrumentation, when enabled. */
   runInstrumented<T>(
     operationName: string,
@@ -62,7 +85,10 @@ export interface PostgresPoolPort {
   /** Current pool size metrics snapshot. */
   poolCounts(): { readonly connections: number; readonly pendingRequests: number };
   /** Check out one dedicated physical connection. */
-  acquire(signal?: AbortSignal): Promise<PostgresClientPort>;
+  acquire(
+    signal?: AbortSignal,
+    options?: Pick<PostgresQueryOptions, 'measured'>,
+  ): Promise<PostgresClientPort>;
   /** Return a clean connection (or reclaim a destroyed connection) to the pool. */
   release(client: PostgresClientPort): void;
   /** Execute work on an independent connection outside any active transaction. */

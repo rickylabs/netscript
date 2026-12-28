@@ -1,5 +1,10 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  createDriverErrors,
+  type DriverErrors,
+  type DriverErrorSite,
+} from '@netscript/database/driver';
+import {
   ANCHORED_CHECK_TEXT,
   ANCHORED_FK_TEXT,
   ANCHORED_INPUT_TEXT,
@@ -13,6 +18,7 @@ import {
   DENO_CONNECTION_ERROR_NAMES,
   INVALID_INPUT_PRIMARY_CODES,
   LOCAL_ENGINE_PREFIX,
+  matchesSqliteFamily,
   REMOTE_CHECK_TEXT,
   REMOTE_CORRUPT_TEXT,
   REMOTE_DENIED_TEXT,
@@ -25,6 +31,9 @@ import {
   TIMEOUT_PRIMARY_CODES,
   UNAVAILABLE_CODES,
   UNAVAILABLE_PRIMARY_CODES,
+  UNCERTAIN_CODE,
+  UNCERTAIN_PRIMARY_CODES,
+  UNCERTAIN_TEXT,
   UNIQUE_ERRCODES,
 } from './error-codes.ts';
 
@@ -55,8 +64,37 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function matchesSqliteFamily(code: string, family: string): boolean {
-  return code === family || code.startsWith(family + '_');
+type TursoMode = NonNullable<ErrorContext['mode']>;
+
+/** The place where the raw errors of one Turso target become errors of NetScript. */
+export type TursoErrors = DriverErrors<DriverErrorSite>;
+
+/** Create the error boundary of one target. */
+export function createTursoErrors(target: string, mode: TursoMode): TursoErrors {
+  return createDriverErrors({
+    target,
+    classify: (raw, { space }) => mapTursoError(raw, { target, space, mode }),
+  });
+}
+
+/**
+ * Whether the engine answered a statement with an error that leaves the database as it was. A
+ * remote answer has a SQLite code. The local engine runs in this process and gives a message.
+ */
+export function isTursoRefusal(error: unknown, mode?: TursoMode): boolean {
+  let engine = false;
+  for (const entry of unwrapChain(error)) {
+    const code = readProp(entry, 'code');
+    const errcode = readProp(entry, 'errcode') ?? code;
+    if (typeof errcode === 'number' && errcode > 0) {
+      return !UNCERTAIN_PRIMARY_CODES.has(errcode & 0xff);
+    }
+    if (typeof code === 'string' && code.startsWith('SQLITE_')) return !UNCERTAIN_CODE.test(code);
+    const message = String(readProp(entry, 'message') ?? '');
+    if (UNCERTAIN_TEXT.test(message)) return false;
+    engine ||= mode === 'Local' || LOCAL_ENGINE_PREFIX.test(message);
+  }
+  return engine;
 }
 
 /**
@@ -82,6 +120,11 @@ export function mapTursoError(
     readonly mode?: 'Local' | 'Sync' | 'External';
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
+  const known = unwrapChain(error).find((entry) => entry instanceof DbError);
+  if (known instanceof DbError) return known;
+  if (context.commitPhase && !isTursoRefusal(error, context.mode)) {
+    return new DbError('db.tx.unknown_commit_outcome', registeredNames(context));
+  }
   return knownTursoError(error, context) ??
     new DbError('db.query.failed', registeredNames(context));
 }
@@ -97,17 +140,13 @@ function registeredNames(context: ErrorContext) {
 }
 
 /** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
-export function knownTursoError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+function knownTursoError(error: unknown, context: ErrorContext): DbError | undefined {
   const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
   const names = registeredNames(context);
 
   let sawTimeout = false;
   let sawUnavailable = false;
   let sawDenied = false;
-  let sawCorrupt = false;
   let hasStructuredCode = false;
 
   // Pass 1: classify by structured errcode, extended SQLite string code family, HTTP status, and error name.
@@ -136,9 +175,7 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     }
 
     // 1. SQL/binding faults (SQLITE_RANGE = 25) remain 500 db.query.failed.
-    if (primary === 25 || code === 'SQLITE_RANGE') {
-      return undefined;
-    }
+    if (primary === 25 || code === 'SQLITE_RANGE') return undefined;
 
     // 2. Constraints & explicit 400 allowlist.
     if (
@@ -194,13 +231,12 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       continue;
     }
 
-    // 4. Corruption (500 unless commitPhase).
+    // 4. Corruption (500).
     if (
       (primary !== undefined && CORRUPT_PRIMARY_CODES.has(primary)) ||
       matchesSqliteFamily(code, 'SQLITE_CORRUPT') ||
       code === 'SQLITE_NOTADB'
     ) {
-      sawCorrupt = true;
       continue;
     }
 
@@ -234,7 +270,7 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
   }
 
   // Pass 2: text may decide only when the error chain carries no structured code or HTTP status.
-  if (!hasStructuredCode && !sawDenied && !sawTimeout && !sawUnavailable && !sawCorrupt) {
+  if (!hasStructuredCode && !sawDenied && !sawTimeout && !sawUnavailable) {
     for (const entry of chain) {
       if (isDrizzleQueryWrapper(entry)) continue;
       const message = String(readProp(entry, 'message') ?? '');
@@ -264,7 +300,6 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
         continue;
       }
       if (REMOTE_CORRUPT_TEXT.test(message)) {
-        sawCorrupt = true;
         continue;
       }
       if (REMOTE_TIMEOUT_TEXT.test(message)) {
@@ -277,9 +312,6 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     }
   }
 
-  if (context.commitPhase && (sawTimeout || sawUnavailable || sawCorrupt)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawTimeout) return new DbError('db.connection.timeout', names);
   if (sawUnavailable) return new DbError('db.connection.unavailable', names);

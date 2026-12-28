@@ -1,10 +1,12 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError } from '@netscript/database/driver';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { mysqlCapabilities, resolveMysqlConnection } from '../domain/capabilities.ts';
-import { mapMysqlError } from '../domain/errors.ts';
+import { raceWithAbort } from '../domain/abort.ts';
+import { createMysqlErrors } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
 import {
@@ -45,43 +47,6 @@ export type {
   MysqlTargetConfig,
   MysqlTargetOptions,
 };
-
-function raceWithSignal<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-  onAbort: () => void,
-): Promise<T> {
-  if (signal.aborted) {
-    onAbort();
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) return;
-      settled = true;
-      onAbort();
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-    work.then(
-      (val) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        resolve(val);
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        reject(err);
-      },
-    );
-  });
-}
 
 /** Create a validated MySQL target configuration. */
 export function createMysqlTarget(options: MysqlTargetOptions): MysqlTargetConfig {
@@ -144,7 +109,8 @@ export function buildMysqlDatabaseDefinition<
       for (const name of targetNames) {
         const cfg = config.targets[name]!.options;
         const settings = resolveMysqlConnection(cfg.connection, name);
-        const pool = adapters.createPool({ target: name, settings, max: cfg.max });
+        const errors = createMysqlErrors(name);
+        const pool = adapters.createPool({ target: name, settings, max: cfg.max, errors });
         const spacesById = new Map<string, DbSpaceDescriptor>();
         for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
         targets.set(name, {
@@ -154,6 +120,7 @@ export function buildMysqlDatabaseDefinition<
           hooks: cfg.hooks,
           telemetry: bindMysqlTelemetry(cfg.telemetry),
           defaultOperation: cfg.defaultOperation,
+          errors,
           spacesById,
           connectedClients: new WeakSet(),
           activeByTx: new WeakMap(),
@@ -235,15 +202,10 @@ export function buildMysqlDatabaseDefinition<
           let retire = false;
           try {
             client = await rt.pool.acquire(signal);
-            await raceWithSignal(
-              client.query('SELECT 1 AS ok', [], signal),
-              signal,
-              primaryTarget,
-              () => {
-                retire = true;
-                if (client) void client.destroy();
-              },
-            );
+            await raceWithAbort(client.query('SELECT 1 AS ok', [], { signal }), signal, () => {
+              retire = true;
+              if (client) void client.destroy();
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -251,11 +213,11 @@ export function buildMysqlDatabaseDefinition<
             });
           } catch (error) {
             retire = true;
-            const mapped = mapMysqlError(error, { target: primaryTarget });
+            const { code } = rt.errors.record(error, { phase: 'query', signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
-              code: mapped.code === 'db.connection.timeout'
+              code: code === 'db.connection.timeout'
                 ? 'db.connection.timeout' as const
                 : 'db.connection.unavailable' as const,
               durationMs: performance.now() - start,
@@ -340,6 +302,7 @@ export function buildMysqlDatabaseDefinition<
                   hooks: rt.hooks,
                   telemetry: rt.telemetry,
                   operationName: execOpts?.operationName ?? rt.defaultOperation,
+                  errors: rt.errors,
                   assertActive: () => {
                     if (!live || signal.aborted || client.closed) {
                       throw new DbError('db.tx.context_mismatch', {
@@ -362,7 +325,10 @@ export function buildMysqlDatabaseDefinition<
                               operationName: execOpts?.operationName,
                             }),
                           ),
-                        { signal, operationName: execOpts?.operationName },
+                        {
+                          signal,
+                          operationName: execOpts?.operationName,
+                        },
                       );
                     }
                     return runMysqlTransactionOnClient(
@@ -375,15 +341,12 @@ export function buildMysqlDatabaseDefinition<
                             operationName: execOpts?.operationName,
                           }),
                         ),
-                      { signal, operationName: execOpts?.operationName },
-                    ).then(
-                      (res) => {
-                        if (res.retire) retire = true;
-                        return res.value;
-                      },
-                      (err) => {
-                        if (client.closed || client.inTransaction) retire = true;
-                        throw err;
+                      {
+                        signal,
+                        operationName: execOpts?.operationName,
+                        onRetire: () => {
+                          retire = true;
+                        },
                       },
                     );
                   },
@@ -398,7 +361,7 @@ export function buildMysqlDatabaseDefinition<
                 if (execOpts?.signal?.aborted || client.closed || client.inTransaction) {
                   retire = true;
                 }
-                throw mapMysqlError(error, { target: targetName, space: descriptor.id });
+                throw callbackError(error);
               } finally {
                 if (retire || execOpts?.signal?.aborted || client.closed || client.inTransaction) {
                   await client.destroy();

@@ -1,4 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError } from '@netscript/database/driver';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
@@ -9,11 +10,10 @@ import {
   type TursoMode,
   type TursoSyncHandle,
 } from '../domain/capabilities.ts';
-import { mapTursoError } from '../domain/errors.ts';
+import { createTursoErrors } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveTursoTarget,
-  raceTursoSignal,
   resolveTursoConnectArgs,
   RUNTIME_SYMBOL,
   runTursoTransaction,
@@ -143,9 +143,11 @@ export function buildTursoDatabaseDefinition<
         for (const name of targetNames) {
           const targetCfg = config.targets[name]!;
           const cfg = targetCfg.options;
-          const connection = await adapters.openConnection(
-            resolveTursoConnectArgs(name, targetCfg),
-          );
+          const errors = createTursoErrors(name, targetCfg.mode);
+          const connection = await adapters.openConnection({
+            ...resolveTursoConnectArgs(name, targetCfg),
+            errors,
+          });
           if (connection.sync) syncTargets[name] = connection.sync;
 
           const spacesById = new Map<string, DbSpaceDescriptor>();
@@ -157,6 +159,7 @@ export function buildTursoDatabaseDefinition<
             hooks: cfg.hooks,
             telemetry: bindTursoTelemetry(cfg.telemetry),
             defaultOperation: cfg.defaultOperation,
+            errors,
             spacesById,
             connectedObserved: false,
             activeByTx: new WeakMap(),
@@ -246,25 +249,18 @@ export function buildTursoDatabaseDefinition<
             ? AbortSignal.any([options.signal, timeoutController.signal])
             : timeoutController.signal;
           try {
-            await raceTursoSignal(
-              rt.connection.get('SELECT 1 AS ok', [], 'object', signal),
-              signal,
-              primaryTarget,
-            );
+            await rt.connection.get('SELECT 1 AS ok', [], 'object', { signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
               durationMs: performance.now() - start,
             });
           } catch (error) {
-            const mapped = mapTursoError(error, {
-              target: primaryTarget,
-              mode: rt.connection.mode,
-            });
+            const { code } = rt.errors.record(error, { phase: 'query', signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
-              code: mapped.code === 'db.connection.timeout'
+              code: code === 'db.connection.timeout'
                 ? 'db.connection.timeout' as const
                 : 'db.connection.unavailable' as const,
               durationMs: performance.now() - start,
@@ -342,6 +338,7 @@ export function buildTursoDatabaseDefinition<
                 hooks: rt.hooks,
                 telemetry: rt.telemetry,
                 operationName: execOpts?.operationName ?? rt.defaultOperation,
+                errors: rt.errors,
                 assertActive: () => {
                   if (!live || signal.aborted || rt.connection.closed) {
                     throw new DbError('db.tx.context_mismatch', {
@@ -366,11 +363,7 @@ export function buildTursoDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapTursoError(error, {
-                  target: targetName,
-                  space: descriptor.id,
-                  mode: rt.connection.mode,
-                });
+                throw callbackError(error);
               } finally {
                 live = false;
                 controller.abort();

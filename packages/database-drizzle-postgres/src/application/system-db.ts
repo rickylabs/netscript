@@ -1,11 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
+import { driverFailure, settleTransaction } from '@netscript/database/driver';
 import {
   freezeAllowedOperations,
   type SystemDbAuditEntry,
   type SystemDbRunOptions,
   validateSystemRunRequest,
 } from '../domain/audit.ts';
-import { mapPostgresError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import type { SystemDbAuditSink, SystemDbCapability } from '../ports/audit.ts';
 import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
@@ -64,45 +64,33 @@ export function buildSystemDbCapability(
         ...(validated.reason ? { reason: validated.reason } : {}),
       });
 
-      const client = await pool.acquire(runOptions.signal);
+      const { signal } = runOptions;
+      const client = await pool.acquire(signal);
       let retire = false;
-      let committed = false;
+      let open = false;
       let failureReason: string | undefined;
 
       try {
-        await client.query('BEGIN', [], { signal: runOptions.signal });
-        const result = await work(client);
-        let commitPhase = false;
-        try {
-          commitPhase = true;
-          await client.query('COMMIT', [], { signal: runOptions.signal });
-          committed = true;
-        } catch (error) {
-          retire = true;
-          const mapped = mapPostgresError(error, { target, commitPhase });
-          failureReason = mapped.code;
-          throw mapped;
-        }
-        return result;
-      } catch (error) {
-        const mapped = mapPostgresError(error, { target });
-        failureReason = failureReason ?? mapped.code;
-        if (!committed) {
-          if (runOptions.signal?.aborted || client.closed) {
+        return await settleTransaction<T>({
+          signal,
+          async run(done) {
+            await client.query('BEGIN', [], { signal, phase: 'begin' });
+            open = true;
+            return done(await work(client));
+          },
+          commit: () => client.commit({ signal }),
+          rollback: async () => open && await client.rollback({ signal }),
+          retire() {
             retire = true;
-          } else {
-            try {
-              await client.query('ROLLBACK');
-            } catch {
-              retire = true;
-            }
-          }
-        }
-        throw mapped;
+          },
+        });
+      } catch (error) {
+        // An error of the application can hold anything, so the entry has only a code.
+        failureReason = driverFailure(error)?.defaultError.code ??
+          (error instanceof DbError ? error.code : 'db.query.failed');
+        throw error;
       } finally {
-        if (retire || runOptions.signal?.aborted || client.closed || client.inTransaction) {
-          await client.destroy();
-        }
+        if (retire || client.closed || client.inTransaction) await client.destroy();
         pool.release(client);
 
         try {
@@ -111,7 +99,7 @@ export function buildSystemDbCapability(
             target,
             operation: validated.operation,
             actor: validated.actor,
-            outcome: committed ? 'committed' : 'failed',
+            outcome: failureReason ? 'failed' : 'committed',
             timestamp: new Date().toISOString(),
             ...(failureReason
               ? { reason: failureReason }
@@ -120,9 +108,7 @@ export function buildSystemDbCapability(
               : {}),
           }));
         } catch {
-          if (committed) {
-            // Preserve the committed outcome; do not throw over a committed write.
-          }
+          // The transaction has ended. A missing entry must not change its result.
         }
       }
     },

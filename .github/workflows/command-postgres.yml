@@ -119,6 +119,7 @@ jobs:
             packages/database-drizzle-postgres/tests/command-outbox-do-block_live_test.ts \
             packages/database-drizzle-postgres/tests/adopted-names_live_test.ts \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
+            packages/database-drizzle-postgres/tests/error_boundary_live_test.ts \
             packages/database-drizzle-postgres/tests/concurrent-index_live_test.ts \
             packages/database-drizzle-postgres/tests/concurrent-index-recovery_live_test.ts \
             packages/database-drizzle-postgres/tests/migration-refusal_live_test.ts \

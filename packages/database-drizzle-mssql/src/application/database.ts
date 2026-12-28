@@ -1,10 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError } from '@netscript/database/driver';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { mssqlCapabilities, resolveMssqlConnection } from '../domain/capabilities.ts';
-import { mapMssqlError } from '../domain/errors.ts';
+import { createMssqlErrors } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveMssqlTarget,
@@ -106,11 +107,13 @@ export function buildMssqlDatabaseDefinition<
         for (const name of targetNames) {
           const cfg = config.targets[name]!.options;
           const settings = resolveMssqlConnection(cfg.connection, name);
+          const errors = createMssqlErrors(name);
           const pool = adapters.createPool({
             target: name,
             settings,
             max: cfg.max,
             requestTimeoutMs: cfg.requestTimeoutMs,
+            errors,
           });
           const spacesById = new Map<string, DbSpaceDescriptor>();
           for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
@@ -121,6 +124,7 @@ export function buildMssqlDatabaseDefinition<
             hooks: cfg.hooks,
             telemetry: bindMssqlTelemetry(cfg.telemetry),
             defaultOperation: cfg.defaultOperation,
+            errors,
             spacesById,
             connectedObserved: false,
             activeByTx: new WeakMap(),
@@ -207,18 +211,18 @@ export function buildMssqlDatabaseDefinition<
               throw new DbError('db.connection.timeout', { target: primaryTarget });
             }
             await rt.pool.ensureConnected(signal);
-            await rt.pool.query('SELECT 1 AS ok', undefined, signal);
+            await rt.pool.query('SELECT 1 AS ok', undefined, { signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
               durationMs: performance.now() - start,
             });
           } catch (error) {
-            const mapped = mapMssqlError(error, { target: primaryTarget });
+            const { code } = rt.errors.record(error, { phase: 'query', signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
-              code: mapped.code === 'db.connection.timeout'
+              code: code === 'db.connection.timeout'
                 ? 'db.connection.timeout' as const
                 : 'db.connection.unavailable' as const,
               durationMs: performance.now() - start,
@@ -297,6 +301,7 @@ export function buildMssqlDatabaseDefinition<
                 hooks: rt.hooks,
                 telemetry: rt.telemetry,
                 operationName: execOpts?.operationName ?? rt.defaultOperation,
+                errors: rt.errors,
                 assertActive: () => {
                   if (!live || signal.aborted || rt.pool.closed) {
                     throw new DbError(
@@ -321,7 +326,7 @@ export function buildMssqlDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapMssqlError(error, { target: targetName, space: descriptor.id });
+                throw callbackError(error);
               } finally {
                 live = false;
                 controller.abort();

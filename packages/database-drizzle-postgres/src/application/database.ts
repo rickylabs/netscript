@@ -1,9 +1,10 @@
 import { DbError } from '@netscript/database/contracts';
+import { driverFailure } from '@netscript/database/driver';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import { postgresCapabilities, resolvePostgresConnection } from '../domain/capabilities.ts';
-import { mapPostgresError } from '../domain/errors.ts';
+import { createPostgresErrors } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import { TENANT_ROLE_NAME } from '../domain/principals.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -42,6 +43,9 @@ export function createPostgresTarget(options: PostgresTargetOptions): PostgresTa
   }
   if (typeof options.connection !== 'string' && typeof options.connection !== 'function') {
     throw new TypeError('PostgreSQL target requires a connection string or resolver.');
+  }
+  if (options.mapError !== undefined && typeof options.mapError !== 'function') {
+    throw new TypeError('PostgreSQL target mapError must be a function.');
   }
   return Object.freeze({ dialect: 'postgres' as const, options: Object.freeze({ ...options }) });
 }
@@ -96,6 +100,7 @@ export function buildPostgresDatabaseDefinition<
       for (const name of targetNames) {
         const cfg = config.targets[name]!.options;
         const url = resolvePostgresConnection(cfg.connection, name);
+        const errors = createPostgresErrors(name, cfg.mapError);
         const pool = adapters.createPool({
           target: name,
           url,
@@ -103,6 +108,7 @@ export function buildPostgresDatabaseDefinition<
           idleTimeoutMillis: cfg.idleTimeoutMillis,
           acquireTimeoutMillis: cfg.acquireTimeoutMillis,
           telemetry: cfg.telemetry,
+          errors,
         });
         const spacesById = new Map<string, DbSpaceDescriptor>();
         for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
@@ -115,6 +121,7 @@ export function buildPostgresDatabaseDefinition<
           telemetry: cfg.telemetry,
           defaultOperation: cfg.defaultOperation,
           tenantRole: cfg.tenantRole ?? TENANT_ROLE_NAME,
+          errors,
           spacesById,
           connectedClients: new WeakSet(),
           activeByTx: new WeakMap(),
@@ -195,8 +202,12 @@ export function buildPostgresDatabaseDefinition<
           let client: PostgresClientPort | undefined;
           let retire = false;
           try {
-            client = await rt.pool.acquire(signal);
-            await client.query('SELECT 1 AS ok', [], { signal, timeout: timeoutMs });
+            client = await rt.pool.acquire(signal, { measured: true });
+            await client.query('SELECT 1 AS ok', [], {
+              signal,
+              timeout: timeoutMs,
+              measured: true,
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -204,11 +215,10 @@ export function buildPostgresDatabaseDefinition<
             });
           } catch (error) {
             retire = true;
-            const mapped = mapPostgresError(error, { target: primaryTarget });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
-              code: mapped.code === 'db.connection.timeout'
+              code: driverFailure(error)?.defaultError.code === 'db.connection.timeout'
                 ? 'db.connection.timeout' as const
                 : 'db.connection.unavailable' as const,
               durationMs: performance.now() - start,

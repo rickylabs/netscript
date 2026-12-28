@@ -1,9 +1,12 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, driverFailure } from '@netscript/database/driver';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import { DrizzleQueryError, is } from 'drizzle-orm';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import type { Connection } from 'mysql2/promise';
-import { mapMysqlError } from '../domain/errors.ts';
+import { raceWithAbort } from '../domain/abort.ts';
+import type { MysqlErrors } from '../domain/errors.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
 
 const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
@@ -26,6 +29,7 @@ export interface MysqlDispatchGuard {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
+  readonly errors: MysqlErrors;
   assertActive(): void;
   onAbort?(): void;
   runNested<T>(work: (txDb: MySql2Database) => Promise<T>): Promise<T>;
@@ -57,44 +61,6 @@ function extractSqlString(arg: unknown): string {
   return '';
 }
 
-function raceWithAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-  space: string,
-  onAbort: () => void,
-): Promise<T> {
-  if (signal.aborted) {
-    onAbort();
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) return;
-      settled = true;
-      onAbort();
-      reject(new DbError('db.connection.timeout', { target, space }));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 /**
  * Wrap a checked-out `MysqlClientPort` in a lifetime-fenced `MySql2Database`
  * with hook dispatch, telemetry observation, abort racing, sanitized `DbError`
@@ -106,6 +72,15 @@ export function createGuardedMysqlDatabase(
 ): MySql2Database {
   const rawConn = client.rawConnection as Connection;
   const telemetry = bindMysqlTelemetry(guard.telemetry);
+  const { errors } = guard;
+  const site = { phase: 'query', space: guard.space, signal: guard.signal } as const;
+
+  /** Drizzle puts its own error around what the client below or a query hook threw. */
+  function translate(error: unknown): unknown {
+    return !driverFailure(error) && is(error, DrizzleQueryError)
+      ? callbackError(error.cause)
+      : errors.translate(error, site);
+  }
 
   async function dispatch<T>(sqlText: string, exec: () => Promise<T>): Promise<T> {
     guard.assertActive();
@@ -119,15 +94,16 @@ export function createGuardedMysqlDatabase(
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
     const run = () =>
-      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+      raceWithAbort(exec(), guard.signal, () => {
         guard.onAbort?.();
         void client.destroy();
       });
+    let result: T;
     try {
       const operationName = telemetry?.operation
         ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = telemetry && operationName
+      result = telemetry && operationName
         ? await telemetry.observe(
           operationName,
           {
@@ -141,17 +117,17 @@ export function createGuardedMysqlDatabase(
               return await run();
             } catch (error) {
               // The span of a failed query has the same DbError code that the caller gets.
-              throw mapMysqlError(error, { target: guard.target, space: guard.space });
+              throw errors.record(error, site);
             }
           },
         )
         : await run();
-      guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
-      return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapMysqlError(error, { target: guard.target, space: guard.space });
+      throw errors.translate(error, site);
     }
+    guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
+    return result;
   }
 
   const guardedConn = new Proxy(rawConn, {
@@ -190,9 +166,10 @@ export function createGuardedMysqlDatabase(
 
   const session = Reflect.get(db, 'session') as
     | {
-      prepareQuery: (
-        ...args: readonly unknown[]
-      ) => { execute: (...execArgs: readonly unknown[]) => Promise<unknown> };
+      prepareQuery: (...args: readonly unknown[]) => {
+        execute: (...execArgs: readonly unknown[]) => Promise<unknown>;
+        iterator: (...iterArgs: readonly unknown[]) => AsyncGenerator<unknown>;
+      };
     }
     | undefined;
   if (session && typeof session.prepareQuery === 'function') {
@@ -204,7 +181,16 @@ export function createGuardedMysqlDatabase(
         try {
           return await origExecute(...execArgs);
         } catch (error) {
-          throw mapMysqlError(error, { target: guard.target, space: guard.space });
+          throw translate(error);
+        }
+      };
+      const origIterator = prepared.iterator.bind(prepared);
+      // Drizzle reads the rows from the connection below this guard, while the caller consumes them.
+      prepared.iterator = async function* (...iterArgs: readonly unknown[]) {
+        try {
+          yield* origIterator(...iterArgs);
+        } catch (error) {
+          throw errors.translate(is(error, DrizzleQueryError) ? error.cause : error, site);
         }
       };
       return prepared;

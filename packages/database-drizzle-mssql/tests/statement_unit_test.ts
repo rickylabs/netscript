@@ -8,6 +8,7 @@ import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { int, mssqlSchema, varchar } from 'drizzle-orm/mssql-core';
 import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
+import { createMssqlErrors } from '../src/domain/errors.ts';
 
 const members = mssqlSchema('app').table('members', {
   id: int('id').primaryKey(),
@@ -37,6 +38,7 @@ const guard = {
   signal: new AbortController().signal,
   assertActive: () => {},
   runNested: () => Promise.reject(new Error('unused')),
+  errors: createMssqlErrors('main'),
 };
 const request = {
   input: () => request,

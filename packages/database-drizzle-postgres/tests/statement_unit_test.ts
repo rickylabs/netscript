@@ -9,6 +9,7 @@ import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { integer, pgSchema, varchar } from 'drizzle-orm/pg-core';
 import { createGuardedDrizzleDatabase } from '../src/adapters/guarded-connection.ts';
+import { createPostgresErrors } from '../src/domain/errors.ts';
 import { extractCollection } from '../src/domain/sql-meta.ts';
 
 const members = pgSchema('app').table('members', {
@@ -38,6 +39,7 @@ const guard = {
   rlsActive: true,
   txDepth: 1,
   signal: new AbortController().signal,
+  errors: createPostgresErrors('main'),
   assertActive: () => {},
   runNested: () => Promise.reject(new Error('unused')),
 };

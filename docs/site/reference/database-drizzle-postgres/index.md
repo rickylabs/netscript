@@ -56,7 +56,7 @@ and on RLS spaces with `db.capability.unsupported`.
 
 | Symbol | Purpose |
 | --- | --- |
-| `postgres`, `PostgresTargetOptions`, `PostgresTargetConfig` | Configure a PostgreSQL 18 target with connection source, pool limits, hooks, telemetry and tenant role. |
+| `postgres`, `PostgresTargetOptions`, `PostgresTargetConfig` | Configure a PostgreSQL 18 target with connection source, pool limits, hooks, telemetry, `mapError`, and tenant role. |
 | `fromAspire` | Read `ConnectionStrings__<target>` lazily and normalize URI or ADO.NET strings without leaking secrets. |
 | `defineDbSpace` | Re-exported helper that declares a validated space with schema, dependencies, views, extensions and migrations. |
 | `defineDatabase`, `PostgresDatabaseDefinition`, `PostgresDatabaseHandle` | Bind explicit targets and spaces at the composition root and open pooled connections on `connect()`. |
@@ -64,9 +64,56 @@ and on RLS spaces with `db.capability.unsupported`.
 | `PostgresSpaceHandle` | Per-space execution handle (`execute`, `pipeline`, `parallel`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `PostgresDatabase` for one authorized space inside an active transaction. |
 | `postgresCapabilities` | Static verified `DbCapabilities` record for the PostgreSQL 18 pure TypeScript transport. |
-| `mapPostgresError` | Map driver errors, SQLSTATE codes (constraints, data errors, outages, timeouts, schema faults and raised SQL exceptions) and lost commits into sanitized `DbError` instances without raw SQL or details. |
+| `mapPostgresError` | Map driver errors, SQLSTATE codes (constraints, data errors, outages, timeouts, schema faults and raised SQL exceptions) and lost commits into sanitized `DbError` instances carrying optional validated `sqlState` and `constraint` without raw SQL or details. |
 | `createSystemDbCapability`, `SystemDbCapability`, `SystemDbRunOptions` | Run allowlisted cross-tenant operations with mandatory non-empty actor and fail-closed durable auditing. |
 | `createPostgresAuditSink`, `SystemDbAuditSink`, `SystemDbAuditEntry` | Commit durable audit records out-of-band via `outsideTransaction` so entries survive callback rollbacks. |
+
+### Driver errors
+
+[Errors of a transaction](/reference/database/#errors-of-a-transaction) describes what
+`transaction()` rejects with. The same rules apply to `withSpaces()`, `pipeline()`, `parallel()` and
+to `run()` of a `SystemDbCapability`.
+
+- A callback that catches the error of a statement and returns a value rejects with
+  `db.query.failed`: PostgreSQL has aborted the transaction and answers `COMMIT` with a rollback.
+- `d.transaction(callback, config)` inside `execute()` applies `isolationLevel`, `accessMode`,
+  `deferrable` and `snapshot`. PostgreSQL refuses an option that a nested transaction cannot set.
+- When the server does not confirm a rollback, the adapter closes the connection. The caller still
+  gets the error of the callback.
+
+Set `mapError` to replace a `DbError` with an error of your application, for example to separate two
+triggers that raise the same SQLSTATE:
+
+```ts
+import { defineAppDatabase, fromAspire, postgres } from "@netscript/database-drizzle-postgres";
+import { ordersSpace } from "./spaces/orders.ts";
+
+class OrderClosedError extends Error {}
+
+export const database = defineAppDatabase({
+  target: postgres({
+    connection: fromAspire("main"),
+    mapError: (_raw, { defaultError }) =>
+      defaultError.constraint === "orders_closed"
+        ? new OrderClosedError("The order is closed.")
+        : undefined,
+  }),
+  space: ordersSpace,
+});
+```
+
+NetScript calls the function once for each failure, with the raw error of the driver and a context:
+
+| Field | Value |
+| --- | --- |
+| `phase` | `acquire`, `begin`, `query`, `transaction` or `commit`. `transaction` is the deadline of a command transaction. |
+| `defaultError` | The `DbError` that the caller gets without the function. It has the `sqlState` and the `constraint`, and it is frozen. |
+
+The function is synchronous. The caller gets `defaultError` when the function returns nothing, a
+promise, a value that is no `Error` or an error that carries the raw one, and when it throws. After
+an unknown `COMMIT`, a `DbError` with `retryable: true` does not replace `defaultError` either. Spans
+and metrics record the code of `defaultError`. `checkHealth()` returns a code in its report and does
+not call the function.
 
 ## Migrations
 

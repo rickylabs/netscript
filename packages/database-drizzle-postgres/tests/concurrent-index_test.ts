@@ -42,6 +42,12 @@ function connect(fail: (sql: string, params: readonly unknown[]) => void, built 
         : [];
       return Promise.resolve({ rows: rows as readonly Row[], rowCount: rows.length });
     },
+    commit: () =>
+      client.query('COMMIT').then(
+        () => ({ outcome: 'committed' }),
+        (error) => ({ outcome: 'unknown', error }),
+      ),
+    rollback: () => client.query('ROLLBACK').then(() => true, () => false),
     runInstrumented: (_name, _scope, work) => Promise.resolve(work()),
     destroy() {
       closed = true;

@@ -1,10 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError } from '@netscript/database/driver';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { resolveSqliteLocation, sqliteCapabilities } from '../domain/capabilities.ts';
-import { mapSqliteError } from '../domain/errors.ts';
+import { createSqliteErrors } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveSqliteTarget,
@@ -43,40 +44,6 @@ export type {
   SqliteTargetConfig,
   SqliteTargetOptions,
 };
-
-function raceWithSignal<T>(
-  work: Promise<T>,
-  signal: AbortSignal,
-  target: string,
-): Promise<T> {
-  if (signal.aborted) {
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
-  });
-}
 
 /** Create a validated SQLite target configuration. */
 export function createSqliteTarget(options: SqliteTargetOptions): SqliteTargetConfig {
@@ -139,11 +106,13 @@ export function buildSqliteDatabaseDefinition<
       for (const name of targetNames) {
         const cfg = config.targets[name]!.options;
         const location = resolveSqliteLocation(cfg.connection, name);
+        const errors = createSqliteErrors(name);
         const connection = adapters.openConnection({
           target: name,
           location,
           busyTimeoutMs: cfg.busyTimeoutMs,
           readOnly: cfg.readOnly,
+          errors,
         });
         const spacesById = new Map<string, DbSpaceDescriptor>();
         for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
@@ -154,6 +123,7 @@ export function buildSqliteDatabaseDefinition<
           hooks: cfg.hooks,
           telemetry: bindSqliteTelemetry(cfg.telemetry),
           defaultOperation: cfg.defaultOperation,
+          errors,
           spacesById,
           connectedObserved: false,
           activeByTx: new WeakMap(),
@@ -232,25 +202,18 @@ export function buildSqliteDatabaseDefinition<
             ? AbortSignal.any([options.signal, timeoutController.signal])
             : timeoutController.signal;
           try {
-            if (signal.aborted) {
-              throw new DbError('db.connection.timeout', { target: primaryTarget });
-            }
-            await raceWithSignal(
-              rt.connection.get('SELECT 1 AS ok', [], 'object', signal),
-              signal,
-              primaryTarget,
-            );
+            await rt.connection.get('SELECT 1 AS ok', [], 'object', { signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
               durationMs: performance.now() - start,
             });
           } catch (error) {
-            const mapped = mapSqliteError(error, { target: primaryTarget });
+            const { code } = rt.errors.record(error, { phase: 'query', signal });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
-              code: mapped.code === 'db.connection.timeout'
+              code: code === 'db.connection.timeout'
                 ? 'db.connection.timeout' as const
                 : 'db.connection.unavailable' as const,
               durationMs: performance.now() - start,
@@ -328,6 +291,7 @@ export function buildSqliteDatabaseDefinition<
                 hooks: rt.hooks,
                 telemetry: rt.telemetry,
                 operationName: execOpts?.operationName ?? rt.defaultOperation,
+                errors: rt.errors,
                 assertActive: () => {
                   if (!live || signal.aborted || rt.connection.closed) {
                     throw new DbError('db.tx.context_mismatch', {
@@ -352,7 +316,7 @@ export function buildSqliteDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapSqliteError(error, { target: targetName, space: descriptor.id });
+                throw callbackError(error);
               } finally {
                 live = false;
                 controller.abort();

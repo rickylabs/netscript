@@ -1,4 +1,4 @@
-import { DbError } from '@netscript/database/contracts';
+import { settleTransaction } from '@netscript/database/driver';
 import type {
   ExtensionInstall,
   ExtensionRequirement,
@@ -9,7 +9,7 @@ import type {
   MigrationStore,
 } from '@netscript/database-drizzle/migrations';
 import { resolvePostgresConnection } from '../domain/capabilities.ts';
-import { mapPostgresError, MigrationRaisedError } from '../domain/errors.ts';
+import { MigrationRaisedError } from '../domain/errors.ts';
 import {
   advisoryLockKeys,
   extensionVersion,
@@ -270,6 +270,35 @@ export function createPostgresMigrationStore(
         await acquireMigrationLock(client, [lockKey1, lockKey2], target, signal);
         lockHeld = true;
 
+        /** Without an answer to `COMMIT` the caller has to look at the journal. */
+        const inTransaction = async (
+          run: () => Promise<void>,
+          stepSignal?: AbortSignal,
+        ): Promise<void> => {
+          let sent = false;
+          try {
+            await settleTransaction<void>({
+              signal: stepSignal,
+              async run(done) {
+                await client.query('BEGIN', [], { signal: stepSignal });
+                done(await run());
+              },
+              async commit() {
+                const result = await client.commit({ signal: stepSignal });
+                sent = result.outcome !== 'not_sent';
+                return result;
+              },
+              rollback: () => client.rollback({ signal: stepSignal }),
+              retire() {
+                retire = true;
+              },
+            });
+          } catch (error) {
+            if (!sent) checkAborted(stepSignal);
+            throw error;
+          }
+        };
+
         const session: MigrationSession = {
           inspect(namespace: string): Promise<MigrationState> {
             return inspectWithClient(client, namespace, options.matchesCatalog);
@@ -282,9 +311,7 @@ export function createPostgresMigrationStore(
             const extName = quoteIdent(ext.name, 'extension');
             const schemaIdent = quoteIdent(ext.schema, 'schema');
             const verLit = quoteLiteral(extensionVersion(ext.version));
-            let commitPhase = false;
-            try {
-              await client.query('BEGIN', [], { signal: stepSignal });
+            await inTransaction(async () => {
               await client.query('SET LOCAL search_path = pg_catalog', [], { signal: stepSignal });
               if (ext.schema !== 'public') {
                 await client.query(`CREATE SCHEMA IF NOT EXISTS ${schemaIdent}`, [], {
@@ -296,24 +323,7 @@ export function createPostgresMigrationStore(
                 [],
                 { signal: stepSignal },
               );
-              commitPhase = true;
-              await client.query('COMMIT', [], { signal: stepSignal });
-            } catch (error) {
-              if (commitPhase) {
-                retire = true;
-                throw mapPostgresError(error, { target, commitPhase: true });
-              }
-              try {
-                await client.query('ROLLBACK');
-              } catch {
-                retire = true;
-              }
-              if (stepSignal?.aborted) {
-                retire = true;
-                throw new DOMException('Migration cancelled.', 'AbortError');
-              }
-              throw mapPostgresError(error, { target });
-            }
+            }, stepSignal);
           },
           async commit(
             step: MigrationStep,
@@ -330,41 +340,21 @@ export function createPostgresMigrationStore(
                 signal: stepSignal,
               });
             }
-            let commitPhase = false;
-            try {
-              await client.query('BEGIN', [], { signal: stepSignal });
+            await inTransaction(async () => {
               await openJournal(client, step.namespace, stepSignal);
               for (const stmt of step.statements) {
                 checkAborted(stepSignal);
-                await client.query(stmt, [], { signal: stepSignal, migration: true });
+                try {
+                  await client.query(stmt, [], { signal: stepSignal, migration: true });
+                } catch (error) {
+                  if (!(error instanceof MigrationRaisedError)) throw error;
+                  throw new MigrationRaisedError(
+                    `Migration ${step.namespace}.${step.id} stopped. ${error.message}`,
+                  );
+                }
               }
               await recordStep(client, step, stepSignal);
-              commitPhase = true;
-              await client.query('COMMIT', [], { signal: stepSignal });
-            } catch (error) {
-              if (commitPhase) {
-                retire = true;
-                const mapped = mapPostgresError(error, { target, commitPhase: true });
-                throw mapped.code === 'db.tx.unknown_commit_outcome'
-                  ? mapped
-                  : new DbError('db.tx.unknown_commit_outcome', { target });
-              }
-              try {
-                await client.query('ROLLBACK');
-              } catch {
-                retire = true;
-              }
-              if (stepSignal?.aborted) {
-                retire = true;
-                throw new DOMException('Migration cancelled.', 'AbortError');
-              }
-              if (error instanceof MigrationRaisedError) {
-                throw new MigrationRaisedError(
-                  `Migration ${step.namespace}.${step.id} stopped. ${error.message}`,
-                );
-              }
-              throw mapPostgresError(error, { target });
-            }
+            }, stepSignal);
           },
         };
 

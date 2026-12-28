@@ -1,5 +1,6 @@
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import type { SqliteErrors } from '../domain/errors.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
 
 /** Options supplied to `sqlite(options)` for one SQLite target. */
@@ -165,6 +166,7 @@ export interface SqliteRuntimeAdapters<TDriverDb = unknown> {
     readonly location: string;
     readonly busyTimeoutMs?: number;
     readonly readOnly?: boolean;
+    readonly errors?: SqliteErrors;
   }): SqliteConnectionPort;
   createGuardedDb(
     connection: SqliteConnectionPort,
@@ -176,6 +178,7 @@ export interface SqliteRuntimeAdapters<TDriverDb = unknown> {
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly errors: SqliteErrors;
       assertActive(): void;
       runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;
     },

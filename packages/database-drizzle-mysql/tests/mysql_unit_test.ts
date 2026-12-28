@@ -10,10 +10,12 @@ import {
   mapMysqlError,
   mysql,
   mysqlCapabilities,
+  unwrapDrizzle,
 } from '../mod.ts';
 import { createGuardedMysqlDatabase } from '../src/adapters/guarded-connection.ts';
 import { buildMysqlDatabaseDefinition } from '../src/application/database.ts';
 import { parseMysqlConnection } from '../src/domain/capabilities.ts';
+import { createMysqlErrors } from '../src/domain/errors.ts';
 import type { MysqlClientPort, MysqlPoolPort } from '../src/ports/pool.ts';
 
 Deno.test('mysqlCapabilities reports exact MySQL capability profile', () => {
@@ -262,17 +264,20 @@ Deno.test('MySQL sanitizes transaction control errors, aborts stalled checkHealt
       },
       query(sqlText) {
         if (failStartTx && sqlText === 'START TRANSACTION') {
-          return Promise.reject(
-            Object.assign(new Error("Access denied for user 'svc'@'10.0.0.9'"), {
-              code: 'ER_ACCESS_DENIED_ERROR',
-              errno: 1045,
-            }),
-          );
+          const error = Object.assign(new Error("Access denied for user 'svc'@'10.0.0.9'"), {
+            code: 'ER_ACCESS_DENIED_ERROR',
+            errno: 1045,
+          });
+          return Promise.reject(createMysqlErrors('main').translate(error, { phase: 'begin' }));
         }
         if (hangHealth && sqlText.includes('SELECT 1')) {
           return new Promise(() => {});
         }
         return Promise.resolve([{ ok: 1 }] as never);
+      },
+      commit() {
+        inTransaction = false;
+        return Promise.resolve({ outcome: 'committed' });
       },
       destroy() {
         if (!closed) {
@@ -407,6 +412,7 @@ Deno.test('MySQL adapter binds db.system.name=mysql on spans and metrics when in
         closed: false,
         inTransaction: false,
         query: () => Promise.resolve([]),
+        commit: () => Promise.resolve({ outcome: 'committed' }),
         destroy: () => Promise.resolve(),
       }),
     release() {},
@@ -435,4 +441,128 @@ Deno.test('MySQL adapter binds db.system.name=mysql on spans and metrics when in
     ['db.client.connection.use_time', 'mysql'],
   ]);
   await telemetry.shutdown();
+});
+
+Deno.test('MySQL preserves application callback errors across rollback (even if rollback fails) while mapping driver errors', async () => {
+  const space = defineDbSpace('orders', { schema: {} });
+  class OrderConflictError extends Error {
+    readonly kind = 'conflict';
+  }
+
+  let failRollback = false;
+  let failQuery = false;
+  let destroyedCount = 0;
+  const queries: string[] = [];
+
+  const makeClient = (): MysqlClientPort => {
+    let closed = false;
+    let inTransaction = false;
+    const rawConn = {
+      query: (_sql: unknown) => {
+        if (failQuery) {
+          return Promise.reject(
+            Object.assign(new Error('Duplicate entry'), {
+              code: 'ER_DUP_ENTRY',
+              errno: 1062,
+              sqlState: '23000',
+            }),
+          );
+        }
+        return Promise.resolve([[{ ok: 1 }], []]);
+      },
+      execute: (_sql: unknown) => Promise.resolve([[{ ok: 1 }], []]),
+    };
+    return {
+      rawConnection: rawConn,
+      get closed() {
+        return closed;
+      },
+      get inTransaction() {
+        return inTransaction;
+      },
+      set inTransaction(v: boolean) {
+        inTransaction = v;
+      },
+      query(sqlText) {
+        queries.push(sqlText);
+        if (failRollback && sqlText === 'ROLLBACK') {
+          return Promise.reject(new Error('socket closed during rollback'));
+        }
+        return Promise.resolve([{ ok: 1 }] as never);
+      },
+      commit() {
+        inTransaction = false;
+        return Promise.resolve({ outcome: 'committed' });
+      },
+      destroy() {
+        if (!closed) {
+          closed = true;
+          inTransaction = false;
+          destroyedCount++;
+        }
+        return Promise.resolve();
+      },
+    };
+  };
+
+  const def = buildMysqlDatabaseDefinition(
+    {
+      targets: { main: mysql({ connection: 'mysql://root:pw@127.0.0.1:3306/app' }) },
+      spaces: { main: [space] },
+    },
+    {
+      createPool: () => ({
+        acquire: () => Promise.resolve(makeClient()),
+        release() {},
+        end: () => Promise.resolve(),
+      }),
+      createGuardedDb: createGuardedMysqlDatabase,
+    },
+  );
+
+  await using db = await def.connect();
+
+  // Application error passes through db.transaction and space.execute as the exact same object.
+  const domainErr = Object.assign(new OrderConflictError('Connection lost: business conflict'), {
+    code: 'ER_DUP_ENTRY',
+  });
+  const caughtTx = await assertRejects(
+    () => db.transaction(() => Promise.reject(domainErr)),
+  );
+  assertEquals(caughtTx === domainErr, true);
+  assertEquals(caughtTx instanceof OrderConflictError, true);
+  assertEquals(queries.includes('ROLLBACK'), true);
+
+  const caughtExec = await assertRejects(
+    () => db.spaces.orders.execute(() => Promise.reject(domainErr)),
+  );
+  assertEquals(caughtExec === domainErr, true);
+
+  // When ROLLBACK itself fails, the connection is retired and caller still gets its own error.
+  failRollback = true;
+  const destroyedBefore = destroyedCount;
+  const caughtRbFail = await assertRejects(
+    () => db.transaction(() => Promise.reject(domainErr)),
+  );
+  assertEquals(caughtRbFail === domainErr, true);
+  assertEquals(destroyedCount, destroyedBefore + 1);
+  failRollback = false;
+
+  // Driver error caught and rethrown by callback remains mapped to DbError (with sqlState).
+  failQuery = true;
+  const caughtDriver = await assertRejects(
+    () =>
+      db.transaction(async (tx) => {
+        const d = unwrapDrizzle(db, space, tx);
+        try {
+          await d.execute(sql`INSERT INTO orders__items VALUES (1)`);
+        } catch (err) {
+          throw err;
+        }
+      }),
+    DbError,
+  );
+  assertEquals(caughtDriver.code, 'db.constraint.unique');
+  assertEquals(caughtDriver.sqlState, '23000');
+  failQuery = false;
 });

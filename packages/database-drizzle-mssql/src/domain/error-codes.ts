@@ -69,6 +69,23 @@ export const TRANSIENT_SERVER_NUMBERS: ReadonlySet<number> = new Set([
   49920,
 ]);
 
+/** The server sends one of these when it ends the session, whatever it was doing for it. */
+export const SESSION_END_NUMBERS: ReadonlySet<number> = new Set([
+  20,
+  64,
+  233,
+  596,
+  983,
+  6005,
+  10053,
+  10054,
+  10060,
+  17142,
+  40197,
+  40540,
+  40613,
+]);
+
 export const TIMEOUT_CODES: ReadonlySet<string> = new Set([
   'ETIMEOUT',
   'ETIMEDOUT',

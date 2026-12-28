@@ -93,7 +93,7 @@ Deno.test('live SQLite: migrations, RETURNING, sqliteView, json_each tags, async
   );
   assertEquals(dupErr.code, 'db.constraint.unique');
 
-  // Async transaction rollback on thrown callback leaves zero rows.
+  // Async transaction rollback on thrown callback leaves zero rows and preserves caller error.
   await assertRejects(
     () =>
       db.transaction(async (tx) => {
@@ -102,7 +102,8 @@ Deno.test('live SQLite: migrations, RETURNING, sqliteView, json_each tags, async
         await new Promise((r) => setTimeout(r, 5));
         throw new Error('force rollback');
       }),
-    DbError,
+    Error,
+    'force rollback',
   );
   const afterRollback = await db.spaces.orders.execute((d) =>
     d.select().from(itemsTable).where(eq(itemsTable.sku, 'sku-rolled-back'))
@@ -122,7 +123,8 @@ Deno.test('live SQLite: migrations, RETURNING, sqliteView, json_each tags, async
           await inner.insert(itemsTable).values({ sku: 'sku-inner-fail', qty: 3 });
           throw new Error('inner fail');
         }),
-      DbError,
+      Error,
+      'inner fail',
     );
   });
   const outerRows = await db.spaces.orders.execute((d) =>

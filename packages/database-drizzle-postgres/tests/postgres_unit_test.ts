@@ -43,6 +43,7 @@ import {
   stX,
   stY,
 } from '../src/extensions/mod.ts';
+import { createPostgresErrors } from '../src/domain/errors.ts';
 import type { PostgresClientPort, PostgresPoolPort } from '../src/ports/pool.ts';
 import {
   buildPrincipalProvisioningSql,
@@ -477,6 +478,8 @@ Deno.test('pipeline() and parallel() refuse inside active transaction and on RLS
       queryCount++;
       return Promise.resolve({ rows: [] as Row[], rowCount: 0 });
     },
+    commit: () => Promise.resolve({ outcome: 'committed' }),
+    rollback: () => Promise.resolve(true),
     runInstrumented: (_op, _meta, work) => Promise.resolve(work()),
     destroy: () => Promise.resolve(),
   };
@@ -575,6 +578,14 @@ Deno.test('SystemDbCapability enforces allowlist, non-empty actor, fail-closed a
       executedQueries.push(sqlText);
       return Promise.resolve({ rows: [{ ok: 1 } as unknown as Row], rowCount: 1 });
     },
+    commit: () => {
+      executedQueries.push('COMMIT');
+      return Promise.resolve({ outcome: 'committed' });
+    },
+    rollback: () => {
+      executedQueries.push('ROLLBACK');
+      return Promise.resolve(true);
+    },
     runInstrumented: (_op, _meta, work) => Promise.resolve(work()),
     destroy: () => Promise.resolve(),
   };
@@ -651,14 +662,15 @@ Deno.test('SystemDbCapability enforces allowlist, non-empty actor, fail-closed a
 
   // (d) Callback failure rolls back AND still records 'started' + 'failed' audit entries
   sinkShouldFail = false;
-  await assertRejects(
+  const boom = Object.assign(new Error('boom'), { code: '40001' });
+  const caught = await assertRejects(
     () =>
       cap.run(
         { operation: 'sagas.dispatch', actor: 'svc-saga', reason: 'outbox-poll' },
-        () => Promise.reject(Object.assign(new Error('boom'), { code: '40001' })),
+        () => Promise.reject(boom),
       ),
-    DbError,
   );
+  assert(caught === boom);
   assertEquals(entries.map((e) => e.outcome), ['started', 'failed']);
   assertEquals(entries[0].operation, 'sagas.dispatch');
   assertEquals(entries[0].actor, 'svc-saga');
@@ -947,6 +959,8 @@ Deno.test('shared PgDialect reuse, guarded d.batch()/pipeline()/parallel(), spac
         rowCount: number | null;
         command?: string | null;
       }>,
+    commit: () => Promise.resolve({ outcome: 'committed' }),
+    rollback: () => Promise.resolve(true),
     runInstrumented: (_op, _meta, work) => Promise.resolve(work()),
     destroy: () => {
       destroyCount++;
@@ -994,6 +1008,7 @@ Deno.test('shared PgDialect reuse, guarded d.batch()/pipeline()/parallel(), spac
     space: 'plain',
     rlsActive: false,
     txDepth: 0,
+    errors: createPostgresErrors('main'),
     assertActive: () => {},
     runNested: () => Promise.reject(new Error('unused')),
   });
@@ -1002,6 +1017,7 @@ Deno.test('shared PgDialect reuse, guarded d.batch()/pipeline()/parallel(), spac
     space: 'plain',
     rlsActive: false,
     txDepth: 0,
+    errors: createPostgresErrors('main'),
     assertActive: () => {},
     runNested: () => Promise.reject(new Error('unused')),
   });

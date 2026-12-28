@@ -1,54 +1,15 @@
 import type { MssqlConnectionSettings } from '@netscript/database/connection-strings/mssql';
 import { DbError } from '@netscript/database/contracts';
+import type { CommitResult } from '@netscript/database/driver';
 import mssql from 'mssql';
-import { mapMssqlError } from '../domain/errors.ts';
-import type { MssqlPoolPort, MssqlTransactionPort } from '../ports/pool.ts';
-
-function raceWithSignal<T>(
-  work: Promise<T>,
-  signal: AbortSignal | undefined,
-  target: string,
-  onAbort?: () => void,
-): Promise<T> {
-  if (!signal) return work;
-  if (signal.aborted) {
-    try {
-      onAbort?.();
-    } catch {
-      // Best-effort abort cleanup.
-    }
-    work.catch(() => {});
-    return Promise.reject(new DbError('db.connection.timeout', { target }));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) return;
-      settled = true;
-      try {
-        onAbort?.();
-      } catch {
-        // Best-effort abort cleanup.
-      }
-      reject(new DbError('db.connection.timeout', { target }));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-    work.then(
-      (val) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        resolve(val);
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', handleAbort);
-        reject(err);
-      },
-    );
-  });
-}
+import { raceWithAbort } from '../domain/abort.ts';
+import {
+  createMssqlErrors,
+  isMssqlRefusal,
+  isMssqlUnsent,
+  type MssqlErrors,
+} from '../domain/errors.ts';
+import type { MssqlPoolPort, MssqlQueryOptions, MssqlTransactionPort } from '../ports/pool.ts';
 
 function forceCloseAcquiredConnection(tx: mssql.Transaction): void {
   try {
@@ -71,7 +32,9 @@ export function createMssqlPool(config: {
   readonly max?: number;
   readonly min?: number;
   readonly requestTimeoutMs?: number;
+  readonly errors?: MssqlErrors;
 }): MssqlPoolPort {
+  const errors = config.errors ?? createMssqlErrors(config.target);
   const requestTimeout = Math.max(1000, Math.floor(config.requestTimeoutMs ?? 30_000));
   const pool = new mssql.ConnectionPool({
     server: config.settings.server,
@@ -101,9 +64,13 @@ export function createMssqlPool(config: {
     const pending = connectPromise ??
       (connectPromise = pool.connect().catch((error: unknown) => {
         connectPromise = undefined;
-        throw mapMssqlError(error, { target: config.target });
+        throw error;
       }));
-    await raceWithSignal(pending, signal, config.target);
+    try {
+      await raceWithAbort(pending, signal, () => {});
+    } catch (error) {
+      throw errors.translate(error, { phase: 'acquire', signal });
+    }
   }
 
   return {
@@ -115,8 +82,9 @@ export function createMssqlPool(config: {
     async query<T = Record<string, unknown>>(
       sqlText: string,
       params?: Readonly<Record<string, unknown>>,
-      signal?: AbortSignal,
+      options: MssqlQueryOptions = {},
     ): Promise<readonly T[]> {
+      const { signal, space, phase = 'query' } = options;
       await ensureConnected(signal);
       const req = pool.request();
       if (params) {
@@ -125,155 +93,28 @@ export function createMssqlPool(config: {
         }
       }
       try {
-        const res = await raceWithSignal<mssql.IResult<T>>(
-          req.query<T>(sqlText),
-          signal,
-          config.target,
-          () => {
-            try {
-              req.cancel();
-            } catch {
-              // Ignore cancel errors on already-closed requests.
-            }
-          },
-        );
+        const res = await raceWithAbort<mssql.IResult<T>>(req.query<T>(sqlText), signal, () => {
+          try {
+            req.cancel();
+          } catch {
+            // Ignore cancel errors on already-closed requests.
+          }
+        });
         return (res.recordset ?? []) as T[];
       } catch (error) {
-        throw mapMssqlError(error, { target: config.target });
+        throw errors.translate(error, { phase, space, signal });
       }
     },
-    async beginTransaction(signal?: AbortSignal): Promise<MssqlTransactionPort> {
+    async beginTransaction(options: MssqlQueryOptions = {}): Promise<MssqlTransactionPort> {
+      const { signal, space } = options;
       await ensureConnected(signal);
       const tx = new mssql.Transaction(pool);
       try {
-        await raceWithSignal(tx.begin(), signal, config.target, () => {
-          forceCloseAcquiredConnection(tx);
-        });
+        await raceWithAbort(tx.begin(), signal, () => forceCloseAcquiredConnection(tx));
       } catch (error) {
-        throw mapMssqlError(error, { target: config.target });
+        throw errors.translate(error, { phase: 'begin', space, signal });
       }
-
-      let active = true;
-      let retired = false;
-      let activeRequest: mssql.Request | undefined;
-      let chain: Promise<void> = Promise.resolve();
-
-      function serialize<R>(work: () => Promise<R>): Promise<R> {
-        const next = chain.then(work, work);
-        chain = next.then(() => undefined, () => undefined);
-        return next;
-      }
-
-      function retireSync(): void {
-        if (retired) return;
-        retired = true;
-        active = false;
-        try {
-          activeRequest?.cancel();
-        } catch {
-          // Ignore cancel error during forced retire.
-        }
-        forceCloseAcquiredConnection(tx);
-        // Release tarn resource reference without returning a live open transaction.
-        void tx.rollback().catch(() => {});
-      }
-
-      // Serialized request facade preventing concurrent `EREQINPROG` inside `Promise.all`
-      // on a single TDS transaction connection.
-      const serializedHandle: Pick<mssql.Transaction, 'request'> = {
-        request(): mssql.Request {
-          const rawReq = tx.request();
-          return new Proxy(rawReq, {
-            get(targetObj, prop, receiver) {
-              if (prop === 'query' || prop === 'batch') {
-                return (...args: readonly unknown[]) =>
-                  serialize(async () => {
-                    if (!active || retired) {
-                      throw new DbError('db.tx.context_mismatch', { target: config.target });
-                    }
-                    activeRequest = targetObj;
-                    try {
-                      return await (
-                        Reflect.get(targetObj, prop) as (
-                          ...a: readonly unknown[]
-                        ) => Promise<unknown>
-                      ).apply(targetObj, [...args]);
-                    } finally {
-                      if (activeRequest === targetObj) activeRequest = undefined;
-                    }
-                  });
-              }
-              const value = Reflect.get(targetObj, prop, receiver);
-              return typeof value === 'function' ? value.bind(targetObj) : value;
-            },
-          });
-        },
-      };
-
-      return {
-        rawHandle: serializedHandle,
-        get active() {
-          return active && !retired;
-        },
-        async batch<T = Record<string, unknown>>(
-          sqlText: string,
-          opSignal?: AbortSignal,
-        ): Promise<readonly T[]> {
-          return await serialize(async () => {
-            if (!active || retired) {
-              throw new DbError('db.tx.context_mismatch', { target: config.target });
-            }
-            const req = tx.request();
-            activeRequest = req;
-            try {
-              const res = await raceWithSignal<mssql.IResult<T>>(
-                req.batch<T>(sqlText),
-                opSignal,
-                config.target,
-                () => retireSync(),
-              );
-              return (res.recordset ?? []) as T[];
-            } catch (error) {
-              throw mapMssqlError(error, { target: config.target });
-            } finally {
-              if (activeRequest === req) activeRequest = undefined;
-            }
-          });
-        },
-        async commit(opSignal?: AbortSignal): Promise<void> {
-          await serialize(async () => {
-            if (!active || retired) return;
-            try {
-              await raceWithSignal(
-                tx.commit(),
-                opSignal,
-                config.target,
-                () => retireSync(),
-              );
-              active = false;
-            } catch (error) {
-              retireSync();
-              throw mapMssqlError(error, { target: config.target, commitPhase: true });
-            }
-          });
-        },
-        async rollback(): Promise<void> {
-          await serialize(async () => {
-            if (!active || retired) return;
-            try {
-              await tx.rollback();
-              active = false;
-            } catch (error) {
-              retireSync();
-              throw mapMssqlError(error, { target: config.target });
-            }
-          });
-        },
-        retire(): Promise<void> {
-          retireSync();
-          return Promise.resolve();
-        },
-      };
+      return adaptMssqlTransaction(tx, config.target, errors);
     },
     async close(): Promise<void> {
       if (closed) return;
@@ -285,6 +126,138 @@ export function createMssqlPool(config: {
           // Idempotent close.
         }
       }
+    },
+  };
+}
+
+/** Bind the port to a transaction that has begun. */
+export function adaptMssqlTransaction(
+  tx: mssql.Transaction,
+  target: string,
+  errors: MssqlErrors,
+): MssqlTransactionPort {
+  let active = true;
+  let retired = false;
+  let activeRequest: mssql.Request | undefined;
+  let chain: Promise<void> = Promise.resolve();
+
+  function serialize<R>(work: () => Promise<R>): Promise<R> {
+    const next = chain.then(work, work);
+    chain = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  function retireSync(): void {
+    if (retired) return;
+    retired = true;
+    active = false;
+    try {
+      activeRequest?.cancel();
+    } catch {
+      // Ignore cancel error during forced retire.
+    }
+    forceCloseAcquiredConnection(tx);
+    // Release tarn resource reference without returning a live open transaction.
+    void tx.rollback().catch(() => {});
+  }
+
+  // Serialized request facade preventing concurrent `EREQINPROG` inside `Promise.all`
+  // on a single TDS transaction connection.
+  const serializedHandle: Pick<mssql.Transaction, 'request'> = {
+    request(): mssql.Request {
+      const rawReq = tx.request();
+      return new Proxy(rawReq, {
+        get(targetObj, prop, receiver) {
+          if (prop === 'query' || prop === 'batch') {
+            return (...args: readonly unknown[]) =>
+              serialize(async () => {
+                if (!active || retired) throw ended();
+                activeRequest = targetObj;
+                try {
+                  return await (
+                    Reflect.get(targetObj, prop) as (
+                      ...a: readonly unknown[]
+                    ) => Promise<unknown>
+                  ).apply(targetObj, [...args]);
+                } finally {
+                  if (activeRequest === targetObj) activeRequest = undefined;
+                }
+              });
+          }
+          const value = Reflect.get(targetObj, prop, receiver);
+          return typeof value === 'function' ? value.bind(targetObj) : value;
+        },
+      });
+    },
+  };
+
+  function ended(): DbError {
+    return new DbError('db.tx.context_mismatch', { target });
+  }
+
+  return {
+    rawHandle: serializedHandle,
+    get active() {
+      return active && !retired;
+    },
+    async batch<T = Record<string, unknown>>(
+      sqlText: string,
+      options: MssqlQueryOptions = {},
+    ): Promise<readonly T[]> {
+      const { signal, space, phase = 'query' } = options;
+      return await serialize(async () => {
+        if (!active || retired) throw ended();
+        const req = tx.request();
+        activeRequest = req;
+        try {
+          const res = await raceWithAbort<mssql.IResult<T>>(
+            req.batch<T>(sqlText),
+            signal,
+            retireSync,
+          );
+          return (res.recordset ?? []) as T[];
+        } catch (error) {
+          throw errors.translate(error, { phase, space, signal });
+        } finally {
+          if (activeRequest === req) activeRequest = undefined;
+        }
+      });
+    },
+    async commit(site: Omit<MssqlQueryOptions, 'phase'> = {}): Promise<CommitResult> {
+      const { signal } = site;
+      return await serialize(async () => {
+        if (!active || retired || signal?.aborted) {
+          const reason = signal?.aborted ? signal.reason : ended();
+          return errors.commitFailed('not_sent', reason, site);
+        }
+        try {
+          await raceWithAbort(tx.commit(), signal, retireSync);
+          active = false;
+          return { outcome: 'committed' } as const;
+        } catch (error) {
+          if (isMssqlUnsent(error)) return errors.commitFailed('not_sent', error, site);
+          retireSync();
+          const outcome = isMssqlRefusal(error) ? 'refused' : 'unknown';
+          return errors.commitFailed(outcome, error, site);
+        }
+      });
+    },
+    async rollback(): Promise<boolean> {
+      return await serialize(async () => {
+        if (!active || retired) return false;
+        try {
+          await tx.rollback();
+          active = false;
+          return true;
+        } catch {
+          retireSync();
+          return false;
+        }
+      });
+    },
+    retire(): Promise<void> {
+      retireSync();
+      return Promise.resolve();
     },
   };
 }

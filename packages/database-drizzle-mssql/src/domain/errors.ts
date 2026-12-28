@@ -1,13 +1,30 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  createDriverErrors,
+  type DriverErrors,
+  type DriverErrorSite,
+} from '@netscript/database/driver';
+import {
   CONNECTION_CODES,
   DENIED_NUMBERS,
   DENO_CONNECTION_ERROR_NAMES,
   INVALID_INPUT_NUMBERS,
   SERIALIZATION_NUMBERS,
+  SESSION_END_NUMBERS,
   TIMEOUT_CODES,
   TRANSIENT_SERVER_NUMBERS,
 } from './error-codes.ts';
+
+/** The place where the raw errors of one SQL Server target become errors of NetScript. */
+export type MssqlErrors = DriverErrors<DriverErrorSite>;
+
+/** Create the error boundary of one target. Each connection of the target uses the same one. */
+export function createMssqlErrors(target: string): MssqlErrors {
+  return createDriverErrors({
+    target,
+    classify: (raw, { space }) => mapMssqlError(raw, { target, space }),
+  });
+}
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -50,6 +67,29 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
 }
 
 /**
+ * Whether the server answered a statement with an error and keeps the session. After `COMMIT` this
+ * means that nothing was written. The driver itself reports `EABORT` for a transaction that the
+ * server rolled back before. A severity of 20 or more ends the session.
+ */
+export function isMssqlRefusal(error: unknown): boolean {
+  return unwrapChain(error).some((entry) => {
+    if (readProp(entry, 'code') === 'EABORT') return true;
+    const number = readServerNumber(entry);
+    const severity = readProp(entry, 'class');
+    return number !== undefined && number > 0 && !SESSION_END_NUMBERS.has(number) &&
+      !(typeof severity === 'number' && severity >= 20);
+  });
+}
+
+/** Whether the driver refused to send a statement, because another one still runs. */
+export function isMssqlUnsent(error: unknown): boolean {
+  return unwrapChain(error).some((entry) => {
+    const code = readProp(entry, 'code');
+    return code === 'EREQINPROG' || code === 'ENOTBEGUN';
+  });
+}
+
+/**
  * Map a `mssql` (`tedious`) or Drizzle failure into a sanitized `DbError`.
  * Raw SQL, parameter values, credentials and server addresses are never copied.
  *
@@ -71,6 +111,12 @@ export function mapMssqlError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
+  for (const entry of unwrapChain(error)) {
+    if (entry instanceof DbError) return entry;
+  }
+  if (context.commitPhase && !isMssqlRefusal(error)) {
+    return new DbError('db.tx.unknown_commit_outcome', registeredNames(context));
+  }
   return knownMssqlError(error, context) ??
     new DbError('db.query.failed', registeredNames(context));
 }
@@ -86,11 +132,8 @@ function registeredNames(context: ErrorContext) {
 }
 
 /** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
-export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+function knownMssqlError(error: unknown, context: ErrorContext): DbError | undefined {
   const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
   const names = registeredNames(context);
 
   let sawTimeout = false;
@@ -197,9 +240,6 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
     }
   }
 
-  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawTimeout) return new DbError('db.connection.timeout', names);
   if (sawConnectionLost) return new DbError('db.connection.unavailable', names);

@@ -16,7 +16,7 @@ import {
   appendPostgresCommandOutbox,
   completePostgresCommandReceipt,
 } from './postgres-command-rows.ts';
-import { postgresCommandCode, postgresCommandFailure } from './postgres-command-errors.ts';
+import { isPostgresCommandFailure, postgresCommandFailure } from './postgres-command-errors.ts';
 import { postgresCommandTables } from './postgres-command-tables.ts';
 
 /** Explicit finite transaction timeout; network connections remain consumer-owned. */
@@ -270,7 +270,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
       } catch (cause) {
         if (cause instanceof BusyRollback && busyResult) return busyResult.value;
         if (callbackError?.cause === cause) {
-          if (postgresCommandCode(cause)) throw postgresCommandFailure(cause, 'business');
+          if (isPostgresCommandFailure(cause)) throw postgresCommandFailure(cause, 'business');
           throw cause;
         }
         if (cause instanceof CommandStoreError) throw cause;

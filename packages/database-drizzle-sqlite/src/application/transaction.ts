@@ -1,10 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError, settleTransaction } from '@netscript/database/driver';
 import type { DbTransactionHandle } from '@netscript/database/ports';
 import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { mapSqliteError } from '../domain/errors.ts';
+import type { SqliteErrors } from '../domain/errors.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
 import type { SqliteDatabaseHandle, SqliteRuntimeAdapters } from './types.ts';
 
@@ -15,6 +16,7 @@ export interface ActiveSqliteTarget {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly defaultOperation?: string;
+  readonly errors: SqliteErrors;
   readonly spacesById: Map<string, DbSpaceDescriptor>;
   connectedObserved: boolean;
   readonly activeByTx: WeakMap<
@@ -70,6 +72,7 @@ export function unwrapSqliteDrizzle<TDriverDb = unknown>(
     hooks: rt.hooks,
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
+    errors: rt.errors,
     assertActive: () => rt.scope.assertActive(tx, active.exclusive.rawConnection, space.id),
     runNested: <T>(nestedWork: (txDb: TDriverDb) => Promise<T>): Promise<T> =>
       runSqliteTransaction(
@@ -102,127 +105,69 @@ export async function runSqliteTransaction<T>(
     }
   }
 
+  const { signal, operationName } = options;
+  const space = spaceIds[0]!;
+  const location = { target: rt.target, space };
+
   const existing = rt.scope.current();
   if (existing) {
-    const parentActive = rt.activeByTx.get(existing);
-    if (!parentActive) throw new DbError('db.tx.context_mismatch', { target: rt.target });
-    const spName = `ns_sp_${existing.depth + 1}`;
-    return await rt.scope.run(
-      parentActive.exclusive.rawConnection,
-      spaceIds,
-      async (nestedTx) => {
-        rt.activeByTx.set(nestedTx, {
-          exclusive: parentActive.exclusive,
-          operationName: options.operationName ?? parentActive.operationName,
-        });
-        let savepointCreated = false;
+    const parent = rt.activeByTx.get(existing);
+    if (!parent) throw new DbError('db.tx.context_mismatch', { target: rt.target });
+    const { exclusive } = parent;
+    const savepoint = `ns_sp_${existing.depth + 1}`;
+    return await rt.scope.run(exclusive.rawConnection, spaceIds, async (tx) => {
+      rt.activeByTx.set(tx, { exclusive, operationName: operationName ?? parent.operationName });
+      const begin = { signal: tx.signal, phase: 'begin', space } as const;
+      await exclusive.exec(`SAVEPOINT ${savepoint}`, begin);
+      try {
+        const value = await work(tx);
+        await exclusive.exec(`RELEASE SAVEPOINT ${savepoint}`, { signal: tx.signal, space });
+        return value;
+      } catch (error) {
         try {
-          await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
-          savepointCreated = true;
-          const result = await work(nestedTx);
-          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
-          return result;
-        } catch (error) {
-          if (savepointCreated) {
-            try {
-              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-            } catch {
-              // Preserve the originating failure.
-            }
-          }
-          throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+          await exclusive.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+          await exclusive.exec(`RELEASE SAVEPOINT ${savepoint}`);
+        } catch {
+          // Preserve the originating failure.
         }
-      },
-      options.signal,
-    );
+        throw callbackError(error);
+      }
+    }, signal);
   }
 
   const checkoutStart = performance.now();
   return await rt.connection.withExclusive(async (exclusive) => {
-    let committed = false;
-    let rolledBack = false;
     try {
-      if (!rt.connectedObserved) {
-        if (rt.hooks) {
-          await rt.hooks.observe('onConnect', { target: rt.target, space: spaceIds[0]! });
-        }
-        rt.connectedObserved = true;
-      }
-      const value = await rt.scope.run(
-        exclusive.rawConnection,
-        spaceIds,
-        async (tx) => {
-          rt.activeByTx.set(tx, { exclusive, operationName: options.operationName });
-          try {
-            await exclusive.exec('BEGIN IMMEDIATE', tx.signal);
-          } catch (error) {
-            throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+      return await settleTransaction<T>({
+        signal,
+        async run(done) {
+          if (!rt.connectedObserved) {
+            await rt.hooks?.observe('onConnect', location);
+            rt.connectedObserved = true;
           }
-          exclusive.inTransaction = true;
-          let outcome: T;
-          try {
-            outcome = await work(tx);
-          } catch (error) {
-            if (exclusive.inTransaction) {
-              try {
-                await exclusive.exec('ROLLBACK');
-                rolledBack = true;
-              } finally {
-                exclusive.inTransaction = false;
-              }
-            }
-            throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
-          }
-
-          if (tx.signal.aborted || options.signal?.aborted) {
-            if (exclusive.inTransaction) {
-              try {
-                await exclusive.exec('ROLLBACK');
-                rolledBack = true;
-              } finally {
-                exclusive.inTransaction = false;
-              }
-            }
-            throw new DbError('db.connection.timeout', { target: rt.target, space: spaceIds[0] });
-          }
-
-          try {
-            await exclusive.exec('COMMIT', tx.signal);
-            exclusive.inTransaction = false;
-            committed = true;
-          } catch (error) {
-            exclusive.inTransaction = false;
-            throw mapSqliteError(error, {
-              target: rt.target,
-              space: spaceIds[0],
-              commitPhase: true,
-            });
-          }
-          return outcome;
+          return await rt.scope.run(exclusive.rawConnection, spaceIds, async (tx) => {
+            rt.activeByTx.set(tx, { exclusive, operationName });
+            await exclusive.exec('BEGIN IMMEDIATE', { signal: tx.signal, phase: 'begin', space });
+            exclusive.inTransaction = true;
+            return done(await work(tx));
+          }, signal);
         },
-        options.signal,
-      );
-
-      if (committed && rt.hooks) {
-        await rt.hooks.observe('afterCommit', { target: rt.target, space: spaceIds[0]! });
-      }
-      return value;
-    } catch (error) {
-      if (!committed && !rolledBack && exclusive.inTransaction) {
-        try {
-          await exclusive.exec('ROLLBACK');
-          rolledBack = true;
-        } finally {
-          exclusive.inTransaction = false;
-        }
-      }
-      if (rolledBack && rt.hooks) {
-        await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
-      }
-      throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+        commit: () => exclusive.commit({ signal, space }),
+        async rollback() {
+          if (!exclusive.inTransaction) return false;
+          try {
+            await exclusive.exec('ROLLBACK');
+            return true;
+          } catch {
+            return false;
+          } finally {
+            exclusive.inTransaction = false;
+          }
+        },
+        observe: (phase) => Promise.resolve(rt.hooks?.observe(phase, location)),
+      });
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }
-  }, options.signal);
+  }, { signal, space });
 }

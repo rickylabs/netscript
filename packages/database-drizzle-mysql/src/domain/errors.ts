@@ -1,5 +1,10 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  createDriverErrors,
+  type DriverErrors,
+  type DriverErrorSite,
+} from '@netscript/database/driver';
+import {
   CHECK_CODES,
   CHECK_ERRNOS,
   CONNECTION_CODES,
@@ -14,12 +19,24 @@ import {
   INVALID_INPUT_SQLSTATES,
   QUERY_FAILED_CODES,
   QUERY_FAILED_ERRNOS,
+  SESSION_END_ERRNOS,
   SQLSTATE_PATTERN,
   TIMEOUT_CODES,
   TIMEOUT_ERRNOS,
   UNIQUE_CODES,
   UNIQUE_ERRNOS,
 } from './error-codes.ts';
+
+/** The place where the raw errors of one MySQL target become errors of NetScript. */
+export type MysqlErrors = DriverErrors<DriverErrorSite>;
+
+/** Create the error boundary of one target. Each connection of the target uses the same one. */
+export function createMysqlErrors(target: string): MysqlErrors {
+  return createDriverErrors({
+    target,
+    classify: (raw, { space }) => mapMysqlError(raw, { target, space }),
+  });
+}
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -49,6 +66,18 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
 }
 
 /**
+ * Whether the server answered a statement with an error and keeps the session. After `COMMIT` this
+ * means that nothing was written. The numbers from 2000 to 2999 belong to clients.
+ */
+export function isMysqlRefusal(error: unknown): boolean {
+  return unwrapChain(error).some((entry) => {
+    const errno = readProp(entry, 'errno');
+    return typeof errno === 'number' && errno >= 1000 && (errno < 2000 || errno >= 3000) &&
+      !SESSION_END_ERRNOS.has(errno);
+  });
+}
+
+/**
  * Map a `mysql2` or Drizzle failure into a sanitized `DbError`.
  * Raw SQL, parameter values, credentials and server addresses are never copied.
  *
@@ -70,28 +99,41 @@ export function mapMysqlError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
-  return knownMysqlError(error, context) ??
-    new DbError('db.query.failed', registeredNames(context));
-}
-
-type ErrorContext = NonNullable<Parameters<typeof mapMysqlError>[1]>;
-
-function registeredNames(context: ErrorContext) {
-  return {
-    ...(context.target ? { target: context.target } : {}),
-    ...(context.space ? { space: context.space } : {}),
-    ...(context.entity ? { entity: context.entity } : {}),
-  };
-}
-
-/** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
-export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbError | undefined {
   const chain = unwrapChain(error);
   for (const entry of chain) {
     if (entry instanceof DbError) return entry;
   }
-  const names = registeredNames(context);
+  let sqlState: string | undefined;
+  for (const entry of chain) {
+    const rawSqlState = readProp(entry, 'sqlState');
+    if (typeof rawSqlState === 'string' && SQLSTATE_PATTERN.test(rawSqlState)) {
+      sqlState = rawSqlState;
+      break;
+    }
+  }
+  if (context.commitPhase && !isMysqlRefusal(error)) {
+    return new DbError('db.tx.unknown_commit_outcome', registeredNames(context, sqlState));
+  }
+  return knownMysqlError(error, context) ??
+    new DbError('db.query.failed', registeredNames(context, sqlState));
+}
 
+type ErrorContext = NonNullable<Parameters<typeof mapMysqlError>[1]>;
+
+function registeredNames(context: ErrorContext, sqlState?: string) {
+  return {
+    ...(context.target ? { target: context.target } : {}),
+    ...(context.space ? { space: context.space } : {}),
+    ...(context.entity ? { entity: context.entity } : {}),
+    ...(sqlState ? { sqlState } : {}),
+  };
+}
+
+/** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
+function knownMysqlError(error: unknown, context: ErrorContext): DbError | undefined {
+  const chain = unwrapChain(error);
+
+  let firstSqlState: string | undefined;
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
@@ -114,6 +156,7 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     const sqlState = typeof rawSqlState === 'string' && SQLSTATE_PATTERN.test(rawSqlState)
       ? rawSqlState
       : '';
+    if (sqlState !== '' && firstSqlState === undefined) firstSqlState = sqlState;
     if (code !== '' || errno !== undefined || sqlState !== '') {
       hasAnyCode = true;
     }
@@ -123,15 +166,17 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
       return undefined;
     }
 
+    const details = registeredNames(context, firstSqlState);
+
     // 2. Explicit constraint violations.
     if (UNIQUE_CODES.has(code) || (errno !== undefined && UNIQUE_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.unique', names);
+      return new DbError('db.constraint.unique', details);
     }
     if (FOREIGN_KEY_CODES.has(code) || (errno !== undefined && FOREIGN_KEY_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.foreign_key', names);
+      return new DbError('db.constraint.foreign_key', details);
     }
     if (CHECK_CODES.has(code) || (errno !== undefined && CHECK_ERRNOS.has(errno))) {
-      return new DbError('db.constraint.check', names);
+      return new DbError('db.constraint.check', details);
     }
 
     // 3. Explicit 400 allowlist for invalid supplied values (never whole class 22).
@@ -140,20 +185,20 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
       (errno !== undefined && INVALID_INPUT_ERRNOS.has(errno)) ||
       INVALID_INPUT_SQLSTATES.has(sqlState)
     ) {
-      return new DbError('db.query.invalid_input', names);
+      return new DbError('db.query.invalid_input', details);
     }
 
     // 4. Remaining SQLSTATE 23xxx integrity fallback (after explicit SQL bugs like 1052).
     if (sqlState.startsWith('23')) {
-      return new DbError('db.constraint.check', names);
+      return new DbError('db.constraint.check', details);
     }
 
     // 5. Transaction conflicts.
     if (code === 'ER_LOCK_DEADLOCK' || errno === 1213) {
-      return new DbError('db.tx.deadlock_detected', names);
+      return new DbError('db.tx.deadlock_detected', details);
     }
     if (code === 'ER_CHECKREAD' || errno === 1020 || sqlState === '40001') {
-      return new DbError('db.tx.serialization_failure', names);
+      return new DbError('db.tx.serialization_failure', details);
     }
 
     // 6. Access / authentication denials.
@@ -201,9 +246,7 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     }
   }
 
-  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
-    return new DbError('db.tx.unknown_commit_outcome', names);
-  }
+  const names = registeredNames(context, firstSqlState);
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawTimeout) return new DbError('db.connection.timeout', names);
   if (sawConnectionLost) return new DbError('db.connection.unavailable', names);

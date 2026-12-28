@@ -82,7 +82,7 @@ Deno.test('live Turso Local: migrations, RETURNING, sqliteView, json_each, rollb
   );
   assertEquals(dupErr.code, 'db.constraint.unique');
 
-  // Async rollback on throw.
+  // Async rollback on throw preserves caller error.
   await assertRejects(
     () =>
       db.transaction(async (tx) => {
@@ -90,7 +90,8 @@ Deno.test('live Turso Local: migrations, RETURNING, sqliteView, json_each, rollb
         await d.insert(itemsTable).values({ sku: 'rolled-back', qty: 7 });
         throw new Error('force rollback');
       }),
-    DbError,
+    Error,
+    'force rollback',
   );
   const missing = await db.spaces.orders.execute((d) =>
     d.select().from(itemsTable).where(eq(itemsTable.sku, 'rolled-back'))
@@ -142,7 +143,8 @@ Deno.test('live Turso Local: migrations, RETURNING, sqliteView, json_each, rollb
           throw new Error('rollback turso d.transaction');
         })
       ),
-    DbError,
+    Error,
+    'rollback turso d.transaction',
   );
   const afterDtx = await db.spaces.orders.execute((d) =>
     d.select({ count: sql<number>`COUNT(*)` }).from(itemsTable)

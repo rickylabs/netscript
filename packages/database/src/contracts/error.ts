@@ -36,6 +36,28 @@ export interface DbErrorDetails {
   readonly nextAction: string;
 }
 
+/**
+ * Replace the error of a failed driver call with an error of the application.
+ *
+ * NetScript calls the function once for each failure, before it discards the raw driver error.
+ * The return value counts only when it is an `Error` that is not the raw error and does not carry
+ * it, as a `cause` or in the `errors` of an `AggregateError`. In every other case the caller gets
+ * `defaultError`: when the function returns nothing, a promise or the raw error, and when it
+ * throws. After an unknown `COMMIT` a retryable `DbError` does not count either.
+ */
+export type DbDriverErrorMapper = (
+  raw: unknown,
+  context: {
+    /**
+     * What failed. `acquire` is the wait for a connection, `transaction` the deadline of the
+     * whole transaction.
+     */
+    readonly phase: 'acquire' | 'begin' | 'query' | 'transaction' | 'commit';
+    /** The error that the caller gets without a replacement. It is frozen. */
+    readonly defaultError: DbError;
+  },
+) => Error | undefined;
+
 /** RPC status names for the public database error mapping. */
 export type DbRpcCode =
   | 'NOT_FOUND'
@@ -91,6 +113,16 @@ const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
   ],
 };
 
+// Kept outside the error, where no serializer finds it.
+const serverReports = new WeakMap<
+  object,
+  { readonly sqlState?: string; readonly constraint?: string }
+>();
+
+function accepted(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined;
+}
+
 /** A database failure with a fixed message, HTTP status and RPC code. */
 export class DbError extends Error implements DbErrorDetails {
   /** Stable failure code. */
@@ -113,8 +145,17 @@ export class DbError extends Error implements DbErrorDetails {
   /** Registered entity name. */
   readonly entity?: string;
 
-  /** Pass logical names only. Driver errors and queries are never accepted as messages. */
-  constructor(code: DbErrorCode, names: { target?: string; space?: string; entity?: string } = {}) {
+  /** Pass logical names and identifiers of the server only. Driver messages and queries are never accepted. */
+  constructor(
+    code: DbErrorCode,
+    names: {
+      target?: string;
+      space?: string;
+      entity?: string;
+      sqlState?: string;
+      constraint?: string;
+    } = {},
+  ) {
     if (typeof code !== 'string' || !Object.hasOwn(failures, code)) {
       throw new TypeError('Unknown database error code.');
     }
@@ -132,6 +173,22 @@ export class DbError extends Error implements DbErrorDetails {
         this[key] = value;
       }
     }
+    const sqlState = accepted(names.sqlState, /^[0-9A-Z]{5}$/);
+    const constraint = accepted(names.constraint, /^[a-zA-Z_][a-zA-Z0-9_$.-]{0,127}$/);
+    if (sqlState || constraint) serverReports.set(this, { sqlState, constraint });
+  }
+
+  /**
+   * SQLSTATE that the database server reported, for decisions on the server. It is no property of
+   * the object itself, so a copy, a log or a response does not contain it.
+   */
+  get sqlState(): string | undefined {
+    return serverReports.get(this)?.sqlState;
+  }
+
+  /** Name of the violated constraint, for decisions on the server. It is hidden like `sqlState`. */
+  get constraint(): string | undefined {
+    return serverReports.get(this)?.constraint;
   }
 }
 

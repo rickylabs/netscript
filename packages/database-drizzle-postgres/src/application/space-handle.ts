@@ -1,6 +1,6 @@
 import { DbError } from '@netscript/database/contracts';
+import { callbackError } from '@netscript/database/driver';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
-import { mapPostgresError } from '../domain/errors.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
 import { queryContext } from '../domain/sql-meta.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -62,6 +62,7 @@ export function buildPostgresSpaceHandle<
         operationName: execOpts?.operationName ?? rt.defaultOperation,
         allowPipeline,
         allowParallel: false,
+        errors: rt.errors,
         onInFlightDelta: (delta: number) => {
           inFlight += delta;
         },
@@ -77,17 +78,12 @@ export function buildPostgresSpaceHandle<
           if (rt.scope.current()) {
             return runTargetTransaction(rt, [descriptor.id], () => nested(), { signal });
           }
-          return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), { signal })
-            .then(
-              (res) => {
-                if (res.retire) retire = true;
-                return res.value;
-              },
-              (err) => {
-                if (client.closed || client.inTransaction) retire = true;
-                throw err;
-              },
-            );
+          return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), {
+            signal,
+            onRetire: () => {
+              retire = true;
+            },
+          });
         },
       });
       try {
@@ -100,7 +96,7 @@ export function buildPostgresSpaceHandle<
       if (signal?.aborted || client.closed || client.inTransaction) {
         retire = true;
       }
-      throw mapPostgresError(error, { target: targetName, space: descriptor.id });
+      throw callbackError(error);
     } finally {
       if (retire || signal?.aborted || client.closed || client.inTransaction) {
         await client.destroy();
@@ -176,6 +172,7 @@ export function buildPostgresSpaceHandle<
         hooks: rt.hooks,
         telemetry: rt.telemetry,
         operationName: rt.defaultOperation,
+        errors: rt.errors,
         assertActive: () => {
           if (!live) {
             throw new DbError('db.tx.context_mismatch', {
@@ -188,7 +185,7 @@ export function buildPostgresSpaceHandle<
       try {
         return await work(parallelDb);
       } catch (error) {
-        throw mapPostgresError(error, { target: targetName, space: descriptor.id });
+        throw callbackError(error);
       } finally {
         live = false;
       }
@@ -224,13 +221,20 @@ export function buildPostgresSpaceHandle<
       ): Promise<Awaited<ReturnType<TPrepared['execute']>>> => {
         if (rt.hooks && baseCtx) rt.hooks.query('beforeQuery', baseCtx);
         const start = trackMeta ? performance.now() : 0;
+        const site = () =>
+          ({ phase: 'query', space: descriptor.id, rlsContext: rlsActive, signal }) as const;
+        const measured = rt.telemetry?.operation !== undefined && telemetryOpName !== undefined;
         const execQuery = () =>
           client.query(compiled.sql, queryParams, {
             mode: queryMode,
             name: compiled.name,
             shape: compiled.shape,
+            space: descriptor.id,
+            rlsContext: rlsActive,
+            measured,
             ...(signal ? { signal } : {}),
           });
+        let answered = false;
         try {
           const scope = {
             rlsActive,
@@ -239,40 +243,25 @@ export function buildPostgresSpaceHandle<
             dialect: 'postgres',
           } as const;
           let raw;
-          if (rt.telemetry?.operation) {
-            raw = telemetryOpName
-              ? await rt.telemetry.observe(telemetryOpName, scope, async () => {
-                try {
-                  return await execQuery();
-                } catch (error) {
-                  const context = {
-                    target: targetName,
-                    space: descriptor.id,
-                    rlsContext: rlsActive,
-                  };
-                  throw mapPostgresError(error, context);
-                }
-              })
-              : await execQuery();
-          } else if (operationName && rt.telemetry) {
+          if (measured) {
+            raw = await rt.telemetry!.observe(telemetryOpName!, scope, execQuery);
+          } else if (operationName && rt.telemetry && !rt.telemetry.operation) {
             raw = await client.runInstrumented(operationName, scope, execQuery);
           } else {
             raw = await execQuery();
           }
           const mapped = compiled.mapResult(raw) as Awaited<ReturnType<TPrepared['execute']>>;
+          answered = true;
           if (rt.hooks && baseCtx) {
             rt.hooks.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
           }
           return mapped;
         } catch (error) {
+          if (answered) throw error;
           if (rt.hooks && baseCtx) {
             rt.hooks.query('onError', { ...baseCtx, durationMs: performance.now() - start });
           }
-          throw mapPostgresError(error, {
-            target: targetName,
-            space: descriptor.id,
-            rlsContext: rlsActive,
-          });
+          throw rt.errors.translate(error, site());
         }
       };
 
@@ -333,10 +322,12 @@ export function buildPostgresSpaceHandle<
                 mode: queryMode,
                 name: compiled.name,
                 shape: compiled.shape,
+                space: descriptor.id,
               });
               return compiled.mapResult(raw) as Awaited<ReturnType<TPrepared['execute']>>;
             } catch (error) {
-              throw mapPostgresError(error, { target: targetName, space: descriptor.id });
+              // The rows can also fail to map.
+              throw rt.errors.translate(error, { phase: 'query', space: descriptor.id });
             }
           }
           const checkoutStart = performance.now();
@@ -360,7 +351,7 @@ export function buildPostgresSpaceHandle<
             );
           } catch (error) {
             if (signal?.aborted || client.closed || client.inTransaction) retire = true;
-            throw mapPostgresError(error, { target: targetName, space: descriptor.id });
+            throw error;
           } finally {
             if (retire || signal?.aborted || client.closed || client.inTransaction) {
               await client.destroy();

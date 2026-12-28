@@ -1,7 +1,7 @@
 import type { DbErrorCode } from '@netscript/database/contracts';
+import { classifySqlstate } from '@netscript/database/driver';
 import { identifier, physicalName, quotedName } from '../domain/order.ts';
 import type { SpaceDialect } from '../domain/space.ts';
-import { classifySqlstate } from '../application/classify-sqlstate.ts';
 
 /** Trusted registration for one logical query shape. */
 export interface DbOperation {
@@ -147,11 +147,10 @@ function classifyEntry(entry: unknown): string | undefined {
     if (typeof code === 'string') {
       const direct = failures.get(code);
       if (direct) return direct;
-      const routine: unknown = Object.getOwnPropertyDescriptor(entry, 'routine')?.value;
-      return classifySqlstate(
-        code,
-        typeof routine === 'string' ? { routine } : undefined,
-      );
+      return classifySqlstate(code, {
+        routine: Object.getOwnPropertyDescriptor(entry, 'routine')?.value,
+        severity: Object.getOwnPropertyDescriptor(entry, 'severity')?.value,
+      });
     }
   } catch {
     // Inaccessible driver metadata carries no usable classification.

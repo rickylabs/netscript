@@ -26,11 +26,20 @@ interface Frame {
   readonly connection: object;
   readonly identity: DbExecutionContext | undefined;
   readonly handle: DbTransactionHandle;
+  readonly signal?: AbortSignal;
+  readonly parent?: Frame;
   child?: Promise<void>;
 }
 
 // Ports sharing a pool must not activate the same physical checkout concurrently.
 const leaves = new WeakMap<object, Frame>();
+
+/** Whether a caller gave up. The signal of a handle aborts at the end of its callback as well. */
+function abandoned(frame: Frame | undefined): boolean {
+  if (!frame) return false;
+  const { signal, parent } = frame;
+  return (signal !== parent?.handle.signal && signal?.aborted === true) || abandoned(parent);
+}
 
 function mismatch(): never {
   throw new DbError('db.tx.context_mismatch');
@@ -59,9 +68,13 @@ export function createTransactionScope(target: string): DbTransactionScope {
   function resolve(tx: DbTransactionHandle): Frame {
     const frame = frames.get(tx);
     if (
-      !frame || tx !== transactions.getStore() || tx.signal.aborted ||
+      !frame || tx !== transactions.getStore() ||
       frame.identity !== currentDbExecutionContext() || leaves.get(frame.connection) !== frame
     ) {
+      mismatch();
+    }
+    if (tx.signal.aborted) {
+      if (abandoned(frame)) throw new DbError('db.connection.timeout', { target });
       mismatch();
     }
     return frame;
@@ -112,7 +125,7 @@ export function createTransactionScope(target: string): DbTransactionScope {
       depth: parent ? parent.handle.depth + 1 : 0,
       signal: AbortSignal.any(signals),
     });
-    const frame: Frame = { connection, identity, handle };
+    const frame: Frame = { connection, identity, handle, signal, parent };
     const drained = Promise.withResolvers<void>();
     if (parent) parent.child = drained.promise;
     frames.set(handle, frame);

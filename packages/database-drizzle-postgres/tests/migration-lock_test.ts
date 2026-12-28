@@ -16,6 +16,8 @@ function waiting(free: () => boolean, onSettings: () => void = () => {}): Postgr
       const rows: readonly unknown[] = sql.includes('try_advisory') ? [{ locked: free() }] : [];
       return Promise.resolve({ rows: rows as readonly Row[], rowCount: rows.length });
     },
+    commit: () => Promise.resolve({ outcome: 'committed' }),
+    rollback: () => Promise.resolve(true),
     runInstrumented: (_name, _scope, work) => Promise.resolve(work()),
     destroy: () => Promise.resolve(),
   };
