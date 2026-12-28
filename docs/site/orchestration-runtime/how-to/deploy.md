@@ -32,7 +32,7 @@ For listener sharing, database pool sizing, container builds and tracing checks,
 You need a working, type-checked workspace. If you haven't built one, start with the
 [Quickstart](/quickstart/) and the [Storefront tutorial](/tutorials/storefront/). The
 [Aspire explanation](/explanation/aspire/) covers why the AppHost lives in its own `aspire/` folder
-and how it provisions Postgres and Redis.
+and how it provisions Postgres and Garnet.
 
 ## The mental model: three layers
 
@@ -40,7 +40,7 @@ A NetScript deployment has three layers, and you choose how much of each you kee
 
 | Layer | In development | In production |
 | --- | --- | --- |
-| Backing services | Aspire provisions Postgres (recommended; `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and Redis (the default `--cache-backend`; `garnet` and `deno-kv` are alternatives) as containers. `sqlite` and local `turso` are file-backed and have no container. | You bring your own: a managed database and a managed Redis-compatible cache. |
+| Backing services | Aspire provisions Postgres (recommended; `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and uses Garnet as the default cache container. Set `--cache-backend redis` for a Redis container or `--cache-backend deno-kv` for app-local KV. `sqlite` and local `turso` are file-backed and have no container. | You bring your own: a managed database and a managed Redis-compatible cache. |
 | NetScript processes | Each API service, plugin service, background processor and the Fresh app is one Deno process with an entrypoint, a port and an explicit permission set, all declared in `appsettings.json`. | The same processes, started by Aspire or by your own supervisor. |
 | Orchestration | Aspire's AppHost wires the graph together. | Keep Aspire, which can publish a deployment manifest, or drop it and run each process yourself. |
 
@@ -62,8 +62,8 @@ first-party plugins installed, the graph looks like this:
 | `auth-api` | plugin, optional | Joins the graph when you add the auth plugin. An oRPC service with six endpoints under `/api/v1/auth/{signin,callback,signout,sessions/revoke,session,me}`, backed by one backend selected with `NETSCRIPT_AUTH_BACKEND` (default `kv-oauth`). |
 | `workers` / `sagas` | background processor | Generated entrypoints `workers/runtime.ts` and `sagas/runtime.ts`. Watch mode and telemetry on. Workers runtime pool via `WORKERS_CONCURRENCY`; sagas via `SAGA_CONCURRENCY`. |
 | `triggers` | background processor | Entrypoint `src/runtime/trigger-processor.ts`. Concurrency 10 via `TRIGGER_CONCURRENCY`. |
-| `dashboard` | app | Fresh frontend. References service `users`. |
-| `main` / `redis` | infrastructure | `Mode=Container` in development. `PrimaryDatabase=main`, `PrimaryCache=redis` (the default; `garnet` via `--cache-backend garnet`). |
+| `my-app-web` | app | Fresh frontend. References service `users`. |
+| `main` / `garnet` | infrastructure | `Mode=Container` in development. `PrimaryDatabase=main`, `PrimaryCache=garnet` by default. |
 
 Each entry carries what a deploy needs: `Runtime`, `Port`, `Entrypoint`, `Workdir`,
 `RequiresDb`/`RequiresKv`, the Deno `Permissions` array, the concurrency environment variable and
@@ -133,7 +133,7 @@ A service runs on its own server by default. `NETSCRIPT_UNIFIED_SERVICES` puts s
 web app instead, so you deploy one process. Set it when you build the app:
 
 ```bash
-NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build
+NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/my-app-web build
 ```
 
 - The value is a list of service names from `appsettings.json`, separated by commas. Only enabled
@@ -151,7 +151,7 @@ service of a new project is public, so set its access rules before you deploy it
 Start the built app with the environment variables of the service:
 
 ```bash
-SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/dashboard start
+SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/my-app-web start
 ```
 
 For PostgreSQL, set `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL` for Drizzle CLI
@@ -159,7 +159,7 @@ configs) and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because a rel
 in the folder where the app runs. Without `DB_PROVIDER`, the service checks for a MySQL server
 when it starts.
 
-To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. If
+To deploy the app, copy `apps/my-app-web/.output` and run `deno task start` in the copied folder. If
 you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-server` or
 `bun run start` for `bun`. The folder contains the packages the app needs. Build on the same operating system and processor type as the
 server, because some packages contain native code. An app with the AI chat route also loads the
@@ -185,7 +185,7 @@ Nitro serves them, validate the caller's session in a wrapper around `app.fetch(
 entrypoint contract.
 
 If your project has an older `start` task without `--node-modules-dir=manual`, add the flag in
-`apps/dashboard/deno.json`. Without it, the built app does not find the packages of the service.
+`apps/my-app-web/deno.json`. Without it, the built app does not find the packages of the service.
 
 ### Run the workspace from source
 
@@ -226,8 +226,7 @@ Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the 
 
 ## Step 3: Provision backing services
 
-In production, provision Postgres and Redis as durable, managed resources instead of Aspire
-containers, and pass their connection details to NetScript through environment variables.
+In production, provision managed Postgres and a Redis-compatible cache, and pass their connection details to NetScript through environment variables.
 `fromAspire('main')` reads `ConnectionStrings__main`, and the scaffolded
 `database/postgres/drizzle.config.ts` resolves `ConnectionStrings__main`, then `MAIN_URI`, then
 `DATABASE_URL` before normalizing engine-specific connection strings with
@@ -235,7 +234,7 @@ containers, and pass their connection details to NetScript through environment v
 
 {{ comp.apiTable({ caption: "Production environment a NetScript deployment expects", rows: [
   { name: "ConnectionStrings__main", type: "string (url)", desc: "Primary Postgres connection read by <code>fromAspire('main')</code> and <code>drizzle.config.ts</code>. Drizzle CLI config also accepts <code>MAIN_URI</code> and <code>DATABASE_URL</code> as fallbacks." },
-  { name: "REDIS_URI / cache url", type: "string", desc: "Redis-compatible cache endpoint for the <code>redis</code> KV/cache resource (the default backend). With <code>--cache-backend garnet</code> the key is <code>GARNET_URI</code> for the <code>garnet</code> resource (managed Redis or Garnet in prod)." },
+  { name: "GARNET_URI / REDIS_URI", type: "string", desc: "Cache endpoint. Use <code>GARNET_URI</code> for the default <code>garnet</code> resource or <code>REDIS_URI</code> when you scaffold with <code>--cache-backend redis</code>." },
   { name: "NETSCRIPT_UNIFIED_SERVICES", type: "string (list)", desc: "Read when you build the web app. Services to put into the app, separated by commas. See <a href=\"#build-a-service-into-the-web-app\">Build a service into the web app</a>." },
   { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite | turso", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },
   { name: "PORT", type: "number", desc: "Per-process listen port. Each service reads it and falls back to its default (assigned dynamically per project at scaffold time)." },
@@ -247,8 +246,8 @@ containers, and pass their connection details to NetScript through environment v
   { name: "TRIGGER_CONCURRENCY", type: "number", desc: "Triggers background processor concurrency (default 10)." }
 ] }) }}
 
-The `Otel.HttpEndpoint`, `Databases.main`, `Cache.redis` (or `Cache.garnet` with
-`--cache-backend garnet`) and per-process `ConcurrencyEnvVar` values in `appsettings.json` list
+The `Otel.HttpEndpoint`, `Databases.main`, `Cache.garnet` (or `Cache.redis` with
+`--cache-backend redis`) and per-process `ConcurrencyEnvVar` values in `appsettings.json` list
 every setting to externalize. Treat that file as the contract between your infrastructure and the
 NetScript processes.
 
@@ -264,12 +263,12 @@ Pick based on whether your target understands Aspire:
   {
     label: "Keep Aspire",
     lang: "bash",
-    code: "# The AppHost is a native Deno TypeScript project under aspire/ (apphost.mts + aspire/deno.json).\n# Locally it provisions Postgres + Redis and wires every process with addDenoApp.\ncd aspire\naspire restore   # one-time: restore the Aspire 17 TypeScript SDK modules\naspire start       # boots the full graph; dashboard at the URL Aspire prints\n\n# Aspire 17 can publish/deploy target artifacts from the same AppHost.\nnetscript deploy kubernetes plan --project-root .\nnetscript deploy kubernetes up --project-root ."
+    code: "# The AppHost is a native Deno TypeScript project under aspire/ (apphost.mts + aspire/deno.json).\n# Locally it provisions Postgres and Garnet and wires every process with addDenoApp.\ncd aspire\naspire restore   # one-time: restore the Aspire 17 TypeScript SDK modules\naspire start       # boots the full graph; dashboard at the URL Aspire prints\n\n# Aspire 17 can publish/deploy target artifacts from the same AppHost.\nnetscript deploy kubernetes plan --project-root .\nnetscript deploy kubernetes up --project-root ."
   },
   {
     label: "Drop Aspire (--no-aspire)",
     lang: "bash",
-    code: "# Scaffold without the orchestration layer, then run processes yourself.\nnetscript init my-app --no-aspire\n\n# You now own provisioning Postgres + a cache, and starting each process.\n# Bring-your-own-supervisor: systemd, a container per process, or a PaaS.\n# Start the Fresh app directly during dev:\ndeno task --cwd apps/dashboard dev"
+    code: "# Scaffold without the orchestration layer, then run processes yourself.\nnetscript init my-app --no-aspire\ncd my-app\n\n# You now own provisioning Postgres + a cache, and starting each process.\n# Bring-your-own-supervisor: systemd, a container per process, or a PaaS.\n# Start the Fresh app directly during dev:\ndeno task --cwd apps/my-app-web dev"
   }
 ] }) }}
 

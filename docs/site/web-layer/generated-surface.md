@@ -10,7 +10,7 @@ order: 7
 This page tells you which files in a scaffolded Fresh app you own and which are regenerated from
 route files. A file the CLI created is not necessarily generator-owned: `ui:add page` output has no
 generated header banner, so use the roles below to decide what to edit. Paths are relative to the
-Fresh app root, such as `apps/dashboard/`.
+Fresh app root, such as `apps/my-app-web/`.
 
 | Surface                                       | Role and ownership                                                                                                                                           | How to change it                                                                                                                                       |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -33,7 +33,7 @@ With `routeManifest` enabled in `createNetScriptVitePlugin`, the plugin writes t
 modules on initialization and build, and refreshes them on route changes while the dev server runs.
 After a move, run the app's configured Vite build or dev task; a standalone `deno check` does not
 refresh these modules. To refresh them without a Vite build, run
-`netscript generate routes --app dashboard`; `--project-root <app-root>` selects an explicit
+`netscript generate routes --app my-app-web`; `--project-root <app-root>` selects an explicit
 application.
 
 The plugin also manages the route-binding seams described in

@@ -9,7 +9,7 @@ next: { label: "Build", href: "/how-to/" }
 # Run the dashboard under Aspire
 
 Run the entire graph as one system under a single `aspire start`: the `orders` service, Fresh
-dashboard, durable-streams runtime, Postgres and Redis. One command boots the graph in dependency order
+dashboard, durable-streams runtime, Postgres and Garnet. One command boots the graph in dependency order
 and resolves every cross-reference into injected environment variables, without a compose file,
 container manifest or service-discovery config.
 
@@ -29,7 +29,7 @@ booted from a single command and visible in the Aspire dashboard at the URL Aspi
 
 {{ comp callout { type: "warning", title: "Aspire runs the local topology, not production" } }}
 <code>aspire start</code> turns one command into a complete, observable, correctly wired stack on
-<strong>one machine</strong>. The Postgres and Redis it starts are throwaway Docker containers,
+<strong>one machine</strong>. The Postgres and Garnet it starts are throwaway Docker containers,
 <strong>not</strong> your production database or cache. For a remote target, point processes at
 managed infrastructure and let your platform own the lifecycle; see the
 <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> recipe and the <code>--no-aspire</code> path
@@ -85,9 +85,9 @@ brings up for this track:
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard: live resource list, console logs, structured logs and traces. The generated local profile allows anonymous access." },
     { name: "postgres", type: "Container", desc: "Provisioned via Docker for the orders service; reachable while Aspire is up." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs the KV-backed query layer from chapter 3." },
+    { name: "garnet", type: "Container (cache)", desc: "Garnet is the default Redis-compatible cache. Backs the KV-backed query layer from chapter 3." },
     { name: "orders", type: "allocated endpoint", desc: "Your oRPC service (defineService). RPC at /api/rpc/*, OpenAPI at /api/v1/orders/*." },
-    { name: "dashboard (Fresh app)", type: "allocated port", desc: "Your Fresh frontend: the live dashboard you built in chapters 4–5. Read its port from the dashboard resource list." },
+    { name: "my-dashboard-web", type: "allocated port", desc: "Your Fresh frontend: the live dashboard you built in chapters 4–5. Read its port from the dashboard resource list." },
     { name: "streams", type: "allocated port", desc: "Durable-streams producer runtime, present once the sagas plugin is installed. Feeds useLiveQuery." }
   ]
 }) }}
@@ -99,7 +99,7 @@ Read the service, plugin and app endpoints from the Aspire resource list or
 
 ## Step 3: Open the live dashboard
 
-Find the `dashboard` resource in the Aspire resource list, open its endpoint, and append the orders
+Find the `my-dashboard-web` resource in the Aspire resource list, open its endpoint, and append the orders
 route you built:
 
 ```text
@@ -144,18 +144,18 @@ curl "$SERVICE_URL/health"      # orders service URL from Aspire
 curl <streams-endpoint>/health         # streams runtime (if sagas installed)
 ```
 
-Both return healthy responses, and the dashboard at the URL Aspire prints lists `postgres`, `redis`, `orders`,
-the Fresh `dashboard` and `streams`, all running.
+Both return healthy responses, and the dashboard at the URL Aspire prints lists `postgres`, `garnet`, `orders`,
+the Fresh `my-dashboard-web` and `streams`, all running.
 
 - [ ] `aspire restore` then `aspire start` boots the graph without errors.
 - [ ] The dashboard at the URL Aspire prints lists every resource healthy.
-- [ ] The `dashboard` app's endpoint (from the resource list) + `/dashboard/orders/` renders the
+- [ ] The `my-dashboard-web` app's endpoint (from the resource list) + `/dashboard/orders/` renders the
       live table.
 - [ ] The typed orders query is visible in the dashboard traces.
 
 {{ comp callout { type: "tip", title: "If aspire start won't boot" } }}
 <ul>
-<li><strong>Docker isn't running.</strong> Aspire provisions Postgres and Redis through Docker. Start
+<li><strong>Docker isn't running.</strong> Aspire provisions Postgres and Garnet through Docker. Start
 Docker, or take the <code>--no-aspire</code> path with your own infrastructure.</li>
 <li><strong>Wrong directory.</strong> <code>aspire restore</code> and <code>aspire start</code> run
 from inside <code>aspire/</code>; <code>netscript db</code> commands run from the workspace root.</li>
@@ -169,7 +169,7 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 ## What you built
 
 The complete `my-dashboard/` graph runs under one `aspire start`: the service, the Fresh app,
-durable streams, Postgres and Redis, wired automatically and observable in the dashboard at the URL
+durable streams, Postgres and Garnet, wired automatically and observable in the dashboard at the URL
 Aspire prints. One contract carries from the database to a cache-first page and a server-pushed live
 view.
 

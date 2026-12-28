@@ -27,7 +27,7 @@ window global. {{ /comp }}
 From the workspace root, copy the app-owned desktop controls into the dashboard:
 
 ```bash
-netscript ui:add desktop --app dashboard
+netscript ui:add desktop --app my-app-web
 ```
 
 The collection installs tray/menu, dialog, notification, window-chrome, update-prompt, and

@@ -32,7 +32,7 @@ You need:
 - **[Deno](https://deno.com/) 2.x** on your `PATH`. Check with `deno --version`.
 - The **[Aspire CLI](https://aspire.dev)**. Check with `aspire --version`. Aspire provisions your
   database and cache locally, so you don't wire up Docker by hand.
-- **Docker** running, so Aspire can start the Postgres and Redis containers. Check with
+- **Docker** running, so Aspire can start the Postgres and Garnet containers. Check with
   `docker info`.
 
 Install the NetScript CLI from JSR once, then confirm it:
@@ -135,7 +135,7 @@ aspire restore   # once per machine: restores the Aspire SDK modules into .aspir
 aspire start       # starts the AppHost and every declared resource
 ```
 
-`aspire start` brings up Postgres, the Redis cache, the workers API and processor, and the
+`aspire start` brings up Postgres, the Garnet cache, the workers API and processor, and the
 triggers API and processor, then prints the allocated URL for the
 **Aspire dashboard**:
 
@@ -172,16 +172,16 @@ Leave `aspire start` running in this terminal. It is your control plane for the 
 
 - [ ] `my-erp/` exists with `plugins/workers/` and `plugins/triggers/` on disk.
 - [ ] `netscript plugin list` shows both `workers` and `triggers`.
-- [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists `postgres`, `redis`, and both plugin APIs.
+- [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists `postgres`, `garnet`, and both plugin APIs.
 - [ ] `curl <workers-endpoint>/health` and `curl <triggers-endpoint>/health` both return healthy.
 - [ ] `deno task check` is clean.
 
 {{ comp callout { type: "tip", title: "If a check is not green" } }}
-Three checks cover most first-run problems: (1) is <code>aspire start</code> still up, with <code>postgres</code> and <code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A failed <code>curl</code> usually means a service is still starting; wait a few seconds and retry.
+Three checks cover most first-run problems: (1) is <code>aspire start</code> still up, with <code>postgres</code> and <code>garnet</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A failed <code>curl</code> usually means a service is still starting; wait a few seconds and retry.
 {{ /comp }}
 
 ## What you built
 
-`my-erp/` has the **workers** and **triggers** plugins installed and the stack (Postgres, Redis,
+`my-erp/` has the **workers** and **triggers** plugins installed and the stack (Postgres, Garnet,
 both plugin APIs and their background processors) running under one `aspire start`. The next step
 provides the SAP export for ingestion.

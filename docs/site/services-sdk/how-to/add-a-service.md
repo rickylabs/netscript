@@ -339,7 +339,7 @@ netscript contract inspect users
 
 For live discovery, call `list_api_services`, select the users resource, then call
 `list_service_operations` and `get_operation_schema`. In app code use the generated
-`apps/dashboard/lib/users.ts` client and query factories. The SDK handles discovery and transport;
+`apps/my-app-web/lib/users.ts` client and query factories. The SDK handles discovery and transport;
 call `usersClient.list` with the input the inspected contract declares.
 
 The generated CRUD service returns `{ data, pagination }` from `list`. Its public liveness probe

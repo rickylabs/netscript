@@ -9,7 +9,7 @@ next: { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-s
 # Scaffold the storefront
 
 Create `my-shop/` with the `netscript` CLI, inspect the generated workspace, and bring it up under
-[Aspire](/explanation/aspire/): Postgres, the Redis cache and an example service running together
+[Aspire](/explanation/aspire/): Postgres, the Garnet cache and an example service running together
 behind one dashboard.
 
 {{ comp.learningPath({ steps: [
@@ -26,7 +26,7 @@ behind one dashboard.
 
 A NetScript workspace named `my-shop/` with a shared `contracts/` workspace, a `products` service, a
 Fresh app and a Postgres database. At the end it boots under one `aspire start`, the Aspire dashboard
-is live at the URL Aspire prints, and Postgres and Redis report healthy.
+is live at the URL Aspire prints, and Postgres and Garnet report healthy.
 
 ## Before you begin
 
@@ -35,7 +35,7 @@ You need a working local toolchain:
 - **[Deno](https://deno.com/) 2.x** on your `PATH`. Check with `deno --version`.
 - The **[Aspire CLI](https://aspire.dev)**. Check with `aspire --version`. NetScript uses Aspire to
   provision your database and cache locally, so you never wire up Docker containers by hand.
-- **Docker** running, so Aspire can start the Postgres and Redis containers. `docker info` prints
+- **Docker** running, so Aspire can start the Postgres and Garnet containers. `docker info` prints
   engine details, not a connection error.
 
 Install the NetScript CLI from JSR:
@@ -103,7 +103,7 @@ file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
 
 {{ comp.fileTree({ items: [
   { name: "my-shop/", children: [
-    { name: "apps/dashboard/", comment: "Fresh frontend (defineFreshApp)" },
+    { name: "apps/my-shop-web/", comment: "Fresh frontend (defineFreshApp)" },
     { name: "contracts/", comment: "Shared oRPC contracts, versioned under versions/v1/" },
     { name: "services/products/", comment: "The example oRPC service (src/main.ts, router.ts, routers/)" },
     { name: "plugins/", comment: "Plugin registry + manifests: empty until chapter 4" },
@@ -128,7 +128,7 @@ What each piece is for:
 - **`services/products/`**: a working oRPC service. `src/main.ts` calls `defineService(...)` and
   handlers live under `src/routers/`. You read it as a typed catalog in
   [chapter 2](/tutorials/storefront/02-catalog-service/).
-- **`apps/dashboard/`**: a Fresh app wired to consume contracts, powered by the
+- **`apps/my-shop-web/`**: a Fresh app wired to consume contracts, powered by the
   [`@netscript/fresh`](/web-layer/fresh-ui/) meta-framework. You add the storefront page in
   [chapter 6](/tutorials/storefront/06-storefront-ui/).
 - **`plugins/`**: where background capabilities (workers, sagas, triggers, streams) register. Empty
@@ -138,7 +138,7 @@ What each piece is for:
   initialize it in Step 4.
 - **`tests/`**: the workspace-level test suite. Extend it as you add handlers and contracts.
 - **`aspire/`**: the orchestrator. `aspire start` reads `apphost.mts` and starts every resource your
-  app declares: Postgres, the Redis cache and your services.
+  app declares: Postgres, the Garnet cache and your services.
 - **`appsettings.json`**: the infrastructure manifest Aspire reads: which services, databases and
   persistent resources to provision.
 - **`netscript.config.ts`**: declares paths, plugins, logging and database wiring with
@@ -162,7 +162,7 @@ deno task aspire:start   # starts the AppHost and every declared resource
 ```
 
 `deno task aspire:start` is the wrapper the CLI's printed next steps recommend: it sets a 300-second
-cold-start budget while container images download on the first run. It brings up Postgres, the Redis
+cold-start budget while container images download on the first run. It brings up Postgres, the Garnet
 cache and your `products` service, then prints the allocated URL for the **Aspire
 dashboard**.
 
@@ -217,7 +217,7 @@ box below is ticked: on an unverified base, every later failure looks like a bug
 
 - [ ] `netscript --help` lists the public command groups (`agent`, `config`, `contract`, `db`, `deploy`, `generate`, `init`, `marketplace`, `plugin`, `service`, `ui:*`).
 - [ ] `my-shop/` exists with `contracts/`, `services/products/`, `database/`, `plugins/`, `aspire/`, and `tests/`.
-- [ ] `aspire start` is up; its printed dashboard URL (or MCP `list_api_services`) shows `products`, `postgres`, and `redis`
+- [ ] `aspire start` is up; its printed dashboard URL (or MCP `list_api_services`) shows `products`, `postgres`, and `garnet`
       healthy.
 - [ ] `netscript db init --name init` succeeded and the initial migration exists.
 - [ ] `curl "$SERVICE_URL/health"` returns healthy JSON.
@@ -227,7 +227,7 @@ box below is ticked: on an unverified base, every later failure looks like a bug
 
 {{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
-<code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
+<code>garnet</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
 (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it
 found <code>apphost.mts</code>? Under heavy system load, <code>aspire restore</code> or
 <code>start</code> can time out with <code>Failed to prepare: A task was canceled</code>; re-running
@@ -238,5 +238,5 @@ the start command usually succeeds. Without a browser, inspect failures with the
 ## What you built
 
 `my-shop/` is a NetScript workspace with a shared `contracts/` workspace, a `products` service, a
-Fresh app, and a Postgres database plus Redis cache, all orchestrated by Aspire and visible in one
+Fresh app, and a Postgres database plus a Garnet cache, all orchestrated by Aspire and visible in one
 dashboard. The next step reads the `products` service as a typed catalog and adds a typed 404.

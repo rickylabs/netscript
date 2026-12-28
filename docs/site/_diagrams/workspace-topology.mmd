@@ -1,6 +1,6 @@
 flowchart TB
   accTitle: A workspace with every first-party plugin
-  host(["Aspire AppHost<br/>dashboard at the URL Aspire prints<br/>provisions Postgres and Redis (KV)"])
+  host(["Aspire AppHost<br/>dashboard at the URL Aspire prints<br/>provisions Postgres and Garnet (KV)"])
   users(["users<br/>example service, oRPC contract<br/><code>/api/rpc/*</code>"])
   subgraph plugins["Plugin services (oRPC)"]
     workers(["workers<br/>jobs and tasks"])
@@ -24,7 +24,7 @@ flowchart TB
     aspire["<code>aspire</code>"]
   end
   streams(["streams<br/>durable-stream service (port), HTTP / SSE<br/>workers, auth and sagas mirror here"])
-  data[("Postgres / Redis<br/>relational and KV")]
+  data[("Postgres / Garnet<br/>relational and KV")]
   host -->|wires env, ports, resources| users
   host -->|wires env, ports, resources| plugins
   users -->|contracts: @orpc/contract and zod| packages

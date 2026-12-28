@@ -24,14 +24,14 @@ all attach to this app.
 ## What you will build
 
 A `my-workspace/` directory with a typed `workspace` service on its own port, a Postgres database,
-and the Aspire orchestration that provisions Postgres and the Redis cache. At the end, the Aspire
+and the Aspire orchestration that provisions Postgres and the Garnet cache. At the end, the Aspire
 dashboard at the URL Aspire prints shows the service, database and cache running, and
 `deno task check` passes.
 
 ## Before you begin
 
 You need **[Deno](https://deno.com/) 2.x**, the **[Aspire CLI](https://aspire.dev)**, and **Docker**
-running, because Aspire starts the Postgres and Redis containers. Check all three:
+running, because Aspire starts the Postgres and Garnet containers. Check all three:
 
 ```sh
 deno --version     # Deno 2.x
@@ -96,7 +96,7 @@ running a health probe; no fixed service port is required.
 
 {{ comp.fileTree({ items: [
   { name: "my-workspace/", children: [
-    { name: "apps/dashboard/", comment: "Fresh frontend (defineFreshApp)" },
+    { name: "apps/my-workspace-web/", comment: "Fresh frontend (defineFreshApp)" },
     { name: "contracts/", comment: "Shared oRPC + Zod contracts, versioned under versions/v1/" },
     { name: "services/workspace/", comment: "The example oRPC service (src/main.ts, router.ts), guarded in chapter 5" },
     { name: "plugins/", comment: "Plugin registry (empty until you add the auth plugin in chapter 2)" },
@@ -129,7 +129,7 @@ aspire restore   # once per machine: restores the Aspire SDK modules
 aspire start       # starts the AppHost and every declared resource
 ```
 
-`aspire start` brings up Postgres, Redis and your `workspace` service, then prints the **Aspire
+`aspire start` brings up Postgres, Garnet and your `workspace` service, then prints the **Aspire
 dashboard** URL. The generated local profile allows anonymous dashboard access. Open the dashboard:
 
 ```text
@@ -160,13 +160,13 @@ deno task check
 
 - [ ] `netscript --help` lists the public command groups.
 - [ ] `my-workspace/` exists with `services/workspace/`, `plugins/`, `database/`, and `aspire/`.
-- [ ] `aspire start` is up; `postgres` and `redis` are green in the dashboard at the URL Aspire prints.
+- [ ] `aspire start` is up; `postgres` and `garnet` are green in the dashboard at the URL Aspire prints.
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` passes.
 
 {{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
-<code>redis</code> healthy in the dashboard? (2) is Docker running (<code>docker info</code>)? (3) did
+<code>garnet</code> healthy in the dashboard? (2) is Docker running (<code>docker info</code>)? (3) did
 you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A
 failed <code>curl</code> usually means the service is still starting: wait a few seconds and retry.
 {{ /comp }}
@@ -174,6 +174,6 @@ failed <code>curl</code> usually means the service is still starting: wait a few
 ## What you built
 
 `my-workspace/` is a NetScript workspace with a typed `workspace` service at its allocated endpoint,
-shared contracts, a Postgres database and a Redis cache, all orchestrated by Aspire and visible in
+shared contracts, a Postgres database and a Garnet cache, all orchestrated by Aspire and visible in
 one dashboard. The service still answers anyone. The next step adds an identity layer so the app can
 tell a team member from a stranger.

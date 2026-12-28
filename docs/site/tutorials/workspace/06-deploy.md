@@ -8,7 +8,7 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the team workspace under Aspire
 
-Run the team workspace as one system under one `aspire start`: Postgres, Redis cache, `workspace`,
+Run the team workspace as one system under one `aspire start`: Postgres, Garnet, `workspace`,
 `auth-api` at its allocated endpoint, Workers API and every background processor, wired together and
 visible in one dashboard. `netscript init` generated the AppHost in chapter 1; `auth`, then `workers`,
 added its service and processor to the resource graph, without hand-written orchestration.
@@ -31,7 +31,7 @@ topology, with the exact port each resource bound, from one pane.
 
 {{ comp callout { type: "warning", title: "Aspire runs the local topology, not production" } }}
 <code>aspire start</code> turns <code>git clone</code> plus one command into a complete, observable,
-correctly wired stack on <strong>one machine</strong>. The Postgres and Redis it starts are throwaway
+correctly wired stack on <strong>one machine</strong>. The Postgres and Garnet it starts are throwaway
 Docker containers, <strong>not</strong> your production database or cache, and the
 <code>kv-oauth</code> session store and auth credentials here are local development values. For a
 remote target, point processes at managed infrastructure and let your platform own the lifecycle;
@@ -82,7 +82,7 @@ it brings up:
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint; framework spans (job dispatch/execution, scheduler runs) land here automatically." },
     { name: "main", type: "Container (Postgres)", desc: "The primary datasource from chapter 1. Chapter 2 uses kv-oauth sessions in KV and adds no auth SQL tables." },
     { name: "workspace (second db)", type: "Container", desc: "The isolated workspace datasource from chapter 3, provisioned alongside the primary." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads and the kv-oauth session store." },
+    { name: "garnet", type: "Container (cache)", desc: "Garnet is the default Redis-compatible cache. Backs KV/queue workloads and the kv-oauth session store." },
     { name: "workspace (service)", type: "allocated endpoint", desc: "Your guarded oRPC service from chapter 5: /api/workspace/{workspace}/members requires a scoped principal, /health stays public." },
     { name: "auth-api", type: "allocated endpoint", desc: "The auth plugin's service from chapter 2: /api/v1/auth/* (signin, callback, signout, sessions/revoke, session, me)." },
     { name: "workers-api", type: "allocated port", desc: "The Workers API from chapter 4. It triggers and inspects the provision-member job." },
@@ -126,14 +126,14 @@ Use `list_api_services` → `list_service_operations` → `get_operation_schema`
 without `workspace:read` returns 403; a member with that scope receives the members list.
 
 - [ ] `aspire restore` and `aspire start` succeed from inside `aspire/`.
-- [ ] The dashboard at the URL Aspire prints lists `main`, `workspace` (db), `redis`, `workspace` (service), `auth-api`, and `workers-api`: all green.
+- [ ] The dashboard at the URL Aspire prints lists `main`, `workspace` (db), `garnet`, `workspace` (service), `auth-api`, and `workers-api`: all green.
 - [ ] Aspire reports the auth service ready at its allocated endpoint.
 - [ ] The workspace app handler returns 401 without a session, and an authorized typed members call returns data.
 - [ ] `ns-workers show-job provision-member --json` confirms the registered job, and executions show its result.
 
 {{ comp callout { type: "tip", title: "If aspire start won't boot" } }}
 <ul>
-<li><strong>Docker isn't running.</strong> Aspire provisions Postgres, Redis and the second workspace
+<li><strong>Docker isn't running.</strong> Aspire provisions Postgres, Garnet and the second workspace
 database through Docker.</li>
 <li><strong>Wrong directory.</strong> <code>aspire restore</code> and <code>aspire start</code> run
 from inside <code>aspire/</code>; <code>netscript db</code> commands run from the workspace root.</li>
@@ -147,7 +147,7 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 ## What you built
 
 The complete authenticated team-workspace backend runs locally as one orchestrated system: Postgres,
-an isolated workspace database, Redis, the guarded `workspace` service, the `auth-api` service at
+an isolated workspace database, Garnet, the guarded `workspace` service, the `auth-api` service at
 its allocated endpoint, and the Workers API with its processor, all in one Aspire resource graph.
 The track adds a pluggable auth backend, a session, team data in its own datasource, off-path
 provisioning and a route-authz seam that fails closed. The app is single-tenant by design, with org

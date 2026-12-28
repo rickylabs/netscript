@@ -17,6 +17,51 @@ On an oRPC contract, replace `.route({ method, path })` with
 on the procedure. The service builder still accepts `.route()` for custom HTTP handlers.
 Check any middleware that imports Hono types against Hono 5.
 
+Wrap access requirements in `accessMeta()`. Keep the authentication mode, scopes, and roles
+from the original procedure.
+
+**Before**
+
+```ts
+import { baseContract } from '@netscript/contracts';
+
+const readOrder = baseContract.meta({
+  access: { authentication: 'required', authorization: { scopes: ['orders:read'] } },
+});
+```
+
+**After**
+
+```ts
+import { accessMeta, baseContract } from '@netscript/contracts';
+
+const readOrder = baseContract.meta(accessMeta({
+  authentication: 'required',
+  authorization: { scopes: ['orders:read'] },
+}));
+```
+
+Pass `defineContractErrors(...).definitions` to `.errors()` for errors that declare an HTTP status.
+Keep the message and data schema on each entry if the original error declares them. Use
+`errorStatusMap` from the same result if a standalone HTTP handler needs the statuses.
+
+**Before**
+
+```ts
+import { baseContract } from '@netscript/contracts';
+
+const createOrder = baseContract.errors({ ORDER_CONFLICT: { status: 409 } });
+```
+
+**After**
+
+```ts
+import { baseContract, defineContractErrors } from '@netscript/contracts';
+
+const orderErrors = defineContractErrors({ ORDER_CONFLICT: { status: 409 } });
+const createOrder = baseContract.errors(orderErrors.definitions);
+```
+
 For a client call wrapped in `safe()`, test `result.isSuccess` before reading `result.data`.
 On failure, `result.isDefined` distinguishes errors declared by the contract. If you destructure
 the tuple, its third element is the declared error value. Use
@@ -25,9 +70,42 @@ with the [SDK error handling guide](/services-sdk/how-to/handle-sdk-errors/).
 
 ## Fresh 3 web runtime
 
-For a Fresh 2 dashboard, run `netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run`.
-Review the import and route changes, then repeat the command without `--dry-run`. Page routes
-export `handlers`. Middleware keeps `handler`.
+Run the migrations in this order for each Fresh app. Replace `apps/my-app-web` with the path to
+the app you are upgrading. Preview and review each migration, then repeat it without
+`--dry-run` before moving to the next command.
+
+```sh
+netscript ui:migrate variants --project-root apps/my-app-web --dry-run
+netscript ui:migrate fresh3 --project-root apps/my-app-web --dry-run
+netscript ui:migrate preact11 --project-root apps/my-app-web --dry-run
+netscript ui:migrate charts --project-root apps/my-app-web --dry-run
+```
+
+- **`variants`** converts legacy modifier classes in copied components and CSS to data
+  attributes. Run it before `preact11` changes the sidebar links that the variant edits match.
+  If a customized component overlaps a source edit, the command reports the component and
+  writes nothing. Merge the variant attributes and CSS selectors into your copy, then rerun it.
+- **`fresh3`** updates the Vite config, Fresh imports and route exports for Nitro. Page routes
+  export `handlers`. Middleware keeps `handler`. It rewrites supported patterns in customized
+  files. If it reports an ambiguous edit or a Fresh API that needs a manual replacement, it
+  writes nothing. Resolve the reported sites and rerun it.
+- **`preact11`** raises the Preact pins and rewrites JSX type imports, ref initializers, and
+  sidebar link roles. It applies those edits inside customized components. If a computed role,
+  spread props on a list-item link, or a JSX type augmentation needs a manual edit, the command
+  reports it and writes nothing. Edit the reported site and rerun it.
+- **`charts`** migrates chart callers after the runtime and component edits. Use the file and
+  line in its output to review calls that need a manual conversion.
+
+In tests that build a Fresh app by hand, replace `new App()` imported from `fresh` with
+`defineFreshApp({ fsRoutes: false })`. The `fresh3` migration reports legacy `App` imports in
+tests and stops before writing. Keep the routes that each test registers explicitly.
+
+```ts
+import { defineFreshApp } from '@netscript/fresh/server';
+
+const app = defineFreshApp({ fsRoutes: false });
+app.get('/health', () => new Response('ok'));
+```
 
 Build the app with Vite and start the Nitro server from `.output/server/index.mjs`. Check a page
 request and an island interaction against that build. The
@@ -45,11 +123,11 @@ from `@netscript/fresh/query/ssr`.
 
 ## Charts
 
-Run `netscript ui:migrate charts --project-root apps/dashboard --dry-run`, then apply the reviewed
-changes without `--dry-run`. The command adds [`@netscript/charts`](/reference/charts/) and
-converts horizontal bars to `Ranking`, columns and single series to `OverTime`, and rings to
-`Share`. Review the file and line for each call the command skipped. Keep the copied components
-and stylesheets until you have moved their remaining callers.
+`netscript ui:migrate charts` adds [`@netscript/charts`](/reference/charts/) and converts horizontal
+bars to `Ranking`, columns and single series to `OverTime`, and rings to `Share`. It leaves your
+copied chart components and stylesheets in place. Review callers of customized copies, since
+the command matches imports and JSX props. Convert the reported calls by hand and keep the copied
+files until you have moved their remaining callers.
 
 ## Theme Builder
 
