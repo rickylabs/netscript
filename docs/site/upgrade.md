@@ -38,9 +38,9 @@ It ignored both before. If a service in your map already sets one of them, check
   `credentials`, `retryAfter` or `requestCompression`. These options require HTTP.
 
 A nested part of a client, such as `client.rooms`, follows the cache policy of the whole client.
-`createQueryFactory()` and `createServiceQueryUtils()` reject it when the client has a `direct-only`
-contribution or a cookie source. With a `partitioned` contribution, its keys now contain the
-partition, so entries stored under the old keys load again.
+`createQueryFactory()` rejects it when the client has a `direct-only` contribution, a `cookieJar` or
+`credentials: 'include'`. With a `partitioned` contribution, its keys now contain the partition, so
+entries stored under the old keys load again.
 
 ## Fresh 3 web runtime
 
