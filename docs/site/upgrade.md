@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, stream readers, A2UI formats, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, stream readers, A2UI formats, the sagas API, charts and themes on the next channel.
 ---
 
 # Upgrade
@@ -383,6 +383,35 @@ checks change, so review code that reads them:
 Compile one of your saved blocks and compare the messages with the ones you stored. The
 [design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
 lists every change with its migration.
+
+## Sagas API {#sagas-api}
+
+- **Live events:** `subscribe` sends `messageType`, `correlationId` and `correlationKey` in
+  `event.data`, over REST and RPC. Every other field of `data` stays in the service, including
+  `payload`, `headers` and fields that your own code appended. If a subscriber reads one of them, start
+  the API with `startSagasService` from `@netscript/plugin-sagas/service` and pass a
+  [`streamAuthorizer`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
+  that returns `{ allow: true, event }` with these fields. The stream ends with 401 when the principal
+  of the subscriber expires: sign in again and reconnect with `Last-Event-ID`. Save the id of a
+  heartbeat like the id of an event.
+- **Correlation:** `publish` uses `correlationKey` to select the saga instance and returns it in the
+  answer. Before, it ignored the field. This affects clients that send a `correlationKey` other than
+  their `correlationId`, clients that send only a `correlationKey`, and
+  `sagas publish --correlation-key`. To keep the previous instance, remove `correlationKey` from the
+  request. No change is needed for clients that send only `correlationId`, or for sagas whose
+  `.correlate(...)` returns a key.
+- **Concurrency:** `concurrencyKey` of a request selects the slot of a saga that declares
+  `.concurrency({ limit, key })`. Before, `key(message)` always selected it. To keep `key(message)`,
+  remove `concurrencyKey` from the request. If your host uses `SagaEngine` without the saga runtime,
+  the same applies to `send(target, payload, { concurrencyKey })`.
+- **Acceptance:** `publish` answers 200 when the runtime accepted the message and the write of the
+  stream event has ended, within 5 seconds in total. A failed write no longer changes the answer.
+  Remove code that publishes again because an event is missing from the stream. Retry only a request
+  that ended without a 2xx answer, with the same `idempotencyKey`. To notice lost events, alert on the
+  log line `was accepted, but its stream event was not written` or on the span event
+  `event.write_failed`.
+
+See [Keys of a published message](/durable-workflows/sagas/#keys-of-a-published-message).
 
 ## Database error classification
 

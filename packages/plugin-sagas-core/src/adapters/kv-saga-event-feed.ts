@@ -14,9 +14,12 @@ export type SagaEventFeedEntry = Readonly<{
   event: SagaSSEEvent;
 }>;
 
-/** Ready barrier followed by ordered journal entries. Ready never advances a data cursor. */
+/**
+ * Ready barrier followed by ordered journal entries. A live subscription starts at the `id` of
+ * its ready item. The item has no `id` before a replay or while the journal is empty.
+ */
 export type SagaEventFeedItem =
-  | Readonly<{ type: 'ready' }>
+  | Readonly<{ type: 'ready'; id?: string }>
   | (SagaEventFeedEntry & Readonly<{ type: 'event' }>);
 
 /** Cancellation for an append; abort does not undo an already committed write. */
@@ -132,7 +135,7 @@ export class KvSagaEventFeed {
         sequence: initial?.sequence ?? 0,
       };
       validateCursor(cursor, initial);
-      yield { type: 'ready' };
+      yield !requested && initial ? { type: 'ready', id: id(initial) } : { type: 'ready' };
       while (!signal.aborted) {
         // Capture before IO/yields: a concurrent wake must survive a slow reader.
         const wake = pump.token();

@@ -164,7 +164,7 @@ runtime registers.
   caption: "Primary saga types (@netscript/plugin-sagas-core)",
   rows: [
     { name: "SagaState", type: "Readonly<Record<string, unknown>>", desc: "Base state shape every saga's typed state must extend. Your State type is intersected with this." },
-    { name: "SagaMessage<T, P>", type: "{ type, payload, correlationKey?, idempotencyKey?, concurrencyKey?, occurredAt?, traceparent? }", desc: "The event or command delivered to a handler. `type` discriminates; `payload` is your typed body." },
+    { name: "SagaMessage<T, P>", type: "{ type, payload, correlationKey?, correlationId?, idempotencyKey?, concurrencyKey?, occurredAt?, traceparent? }", desc: "The event or command delivered to a handler. `type` discriminates; `payload` is your typed body." },
     { name: "SagaContext<S, M>", type: "{ sagaId, instanceId, correlationKey, state, message, attempt, now, traceparent? }", desc: "Read-only handler context. `now` is the injected clock; `attempt` is the retry count; trace fields carry W3C context." },
     { name: "SagaHandler<S, M>", type: "(saga, event, context) => readonly CascadedMessage[]", desc: "A synchronous handler: it mutates saga.state and RETURNS an effect ledger. No async, no direct I/O." },
     { name: "SagaDefinition<Id, S, M>", type: "Readonly<{ id, durability, initialState, handlers, compensations, correlations, retry?, concurrency?, schedule? }>", desc: "The frozen definition build() produces. Registered into the runtime and into KV under ['saga','registry', id]." },
@@ -205,6 +205,35 @@ For every handled message, the native engine resolves one durable instance key i
 The transport-level message `id` is never an instance key. Distinct message ids can therefore
 resume the same workflow, while two concurrent messages whose extractor returns different business
 keys are persisted as separate saga instances.
+
+### Keys of a published message
+
+`POST /api/v1/sagas/publish` and `createSagaPublisher(...)` carry four keys to the engine. `send(...)`
+accepts `idempotencyKey` and `concurrencyKey`.
+
+| Key | Used for | When it is absent |
+| --- | --- | --- |
+| `correlationKey` | Selects the saga instance, in the order above. | The API uses `correlationId`. Without both, the engine uses the default key. |
+| `correlationId` | Names the flow on spans, on events of the stream and on commands to workers. | The runtime uses `correlationKey`, then the key of the instance. |
+| `concurrencyKey` | Selects the slot of a saga that declares `.concurrency({ limit, key })`. | The runtime calls `key(message)`. Without `key`, all messages of the saga share one slot. |
+| `idempotencyKey` | The engine stores it with the transition it caused. A later message with the same key for the same instance starts no second run. | Each message runs. |
+
+Publish with both correlation fields if the flow has an identifier of its own, for example the
+order `order-1042` within the request `request-7f3a`:
+
+```json
+{
+  "type": "PaymentCaptured",
+  "payload": { "orderId": "order-1042", "paymentId": "payment-88" },
+  "correlationKey": "order-1042",
+  "correlationId": "request-7f3a",
+  "concurrencyKey": "order-1042",
+  "idempotencyKey": "payment-88-captured"
+}
+```
+
+`GET /api/v1/sagas/instances/{sagaName}/{correlationId}` reads an instance by its correlation key,
+here `order-1042`. A client that sends only `correlationId` uses one value for both.
 
 ### Config-time companion
 
@@ -348,7 +377,9 @@ boundary.
 The HTTP response acknowledges a durable enqueue, not the saga transition. The background saga
 runner consumes that queue, persists engine state, and updates the `saga_instances` read model.
 Queue or provider failures and the publish deadline return a non-2xx response; the endpoint never
-treats an indefinitely pending publish as success.
+treats an indefinitely pending publish as success. After the enqueue the answer is the acceptance,
+even if the service cannot write the event for the
+[live stream](#access-to-the-event-stream).
 
 {{ comp.apiTable({
   caption: "createSagaPublisher(options): HttpSagaPublisherOptions",
@@ -430,10 +461,38 @@ routes; {{ comp.xref({ key: "ref:sagas" }) }} has the full generated surface.
     { name: "GET /health/live", type: "liveness", desc: "Liveness probe for the sagas API service." },
     { name: "GET /api/v1/sagas/sagas", type: "registry", desc: "List the saga definitions registered into KV (id, name, topic, handled message types, enabled)." },
     { name: "GET /api/v1/sagas/instances", type: "instances", desc: "List running and completed saga instances. Inspect one with /instances/{sagaName}/{correlationId}." },
-    { name: "POST /api/v1/sagas/publish", type: "publish", desc: "Durably enqueue a saga message for the background runner. Returns non-2xx when enqueue fails or exceeds the publish deadline." },
+    { name: "POST /api/v1/sagas/publish", type: "publish", desc: "Durably enqueue a saga message for the background runner, with its correlation, concurrency and idempotency keys. Returns non-2xx when enqueue fails or exceeds the publish deadline." },
     { name: "GET /api/v1/sagas/subscribe", type: "stream (SSE)", desc: "Retained API publish notifications with stable event ids and Last-Event-ID replay, backed by fixed-key KV watch." }
   ]
 }) }}
+
+## Access to the event stream
+
+`GET /api/v1/sagas/subscribe` sends the metadata of each event: `type`, `timestamp`, `sagaName`,
+`correlationId`, `correlationKey` and `data.messageType`. Payloads and headers stay in the service.
+Pass a `streamAuthorizer` to
+[`startSagasService`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
+to choose who subscribes, which events each subscriber receives and what they contain.
+
+The service calls `authorize({ principal, sagaName, event, signal })` once before the stream opens,
+without an `event`, and again for each event, including replayed ones. The hook has 5 seconds for
+each decision. `signal` ends when that time is over or the subscriber disconnects; pass it to the
+I/O of the hook.
+
+| Decision | Before the stream opens | For an event |
+| --- | --- | --- |
+| `{ allow: true }` | The stream opens. | The event is sent without payload and headers. |
+| `{ allow: true, event }` | The stream opens. | The returned event is sent as it is. |
+| `{ allow: false, reason }` | 401 without a principal, 403 with one. `data.reason` carries the reason. | The event is withheld and the stream continues. |
+| `authorize` throws, exceeds 5 seconds or returns another value | 503 with `data.reason` set to `unavailable`. | The stream ends with `SERVICE_UNAVAILABLE`. The event is not sent. |
+
+`principal` is the caller that the authentication policy verified when the connection started. An app
+that takes rights away during a connection checks that inside `authorize()`. With or without a hook,
+the stream ends with `UNAUTHORIZED` at the first event after `principal.claims.exp`.
+
+A withheld event counts toward the 256 events that the journal retains. After every 64 events that
+the hook withholds or `sagaName` filters out, the service sends a heartbeat with the current id and no
+data, so the subscriber can resume from there.
 
 ## Resuming the API event feed
 
@@ -441,11 +500,12 @@ The subscribe endpoint delivers the API's publish notifications. Its default wri
 `saga:message_received`; the feed does not introduce additional runtime lifecycle publishers.
 Each client has its own cursor, so a slow client does not consume another client's history.
 Successful journal commits define publish order across API instances. Each data event has a stable
-`epoch:sequence` id; treat it as an opaque cursor. The initial connected heartbeat has no id.
+`epoch:sequence` id; treat it as an opaque cursor.
 
-Without `Last-Event-ID`, the subscription starts live after its readiness barrier. Reconnect with
-the last data event's id in that header to replay every later retained matching event, then follow
-new events. The backend retains the latest **256 events** in a fixed ring plus one head key, for
+Without `Last-Event-ID`, the subscription starts live after its readiness barrier. The first heartbeat
+of a live subscription carries the id at which it starts, unless the journal is empty. Reconnect with
+the last received id in that header, from an event or a heartbeat, to replay every later retained
+matching event, then follow new events. The first heartbeat of a replay has no id. The backend retains the latest **256 events** in a fixed ring plus one head key, for
 **at most 257 journal keys**. There is no time-based expiry or background pruning; per-event size
 limits and durability follow the configured KV. Idle readers watch the fixed head and never scan
 the keyspace. The `sagaName` filter advances over the same global history, rather than reserving a
@@ -459,20 +519,27 @@ Handle the native oRPC terminal SSE error frame:
 | Code | Status in the error frame | Meaning and recovery |
 | --- | --- | --- |
 | `BAD_REQUEST` | 400 | Malformed cursor or a position ahead of the journal. Correct or clear the cursor. |
+| `UNAUTHORIZED` | 401 | The principal expired. `data.reason` is `expired-token`. Sign in again and reconnect from the last received id. |
 | `CONFLICT` | 409 | `data.reason` is `history-lost`; known bounds are `oldestId` and `latestId`. Refresh application state, clear the old cursor and reconnect live. |
-| `SERVICE_UNAVAILABLE` | 503 | Backend/watch failure, corrupt history or exhausted write contention. Recover the backend and retry from the last received data id. |
+| `SERVICE_UNAVAILABLE` | 503 | Backend/watch failure, corrupt history or exhausted write contention. Recover the backend and retry from the last received id. |
 
 The streaming HTTP response may already be 200 when an error frame arrives. An SSE or oRPC client
 must handle that frame and close the failed iterator, in addition to handling network errors.
-Heartbeats do not replace the last data cursor. A client that has never received a data id has no
+A heartbeat without an id does not replace the cursor. A client that has never received an id has no
 replay position and reconnects live. Cancellation closes only that subscription; the application
 continues to own KV.
 
-Observation and runtime acceptance are separate commits. API publication first accepts runtime
-work, then appends its notification. A journal failure or request cancellation can therefore report
-failure after work was accepted. Use the application's idempotency key when retrying runtime work;
-an uncertain append/retry may still create another notification. Stable event ids let clients
-deduplicate replay across reconnects. KV persistence governs history across API restarts.
+The queue that accepts a message and the journal that holds its event are separate stores, so the
+two writes are separate commits. The API enqueues first and appends the event second, both within
+the publish deadline of 5 seconds. If the append fails, the caller still receives the acceptance and the
+event is missing from the stream. The service logs `was accepted, but its stream event was not
+written` with the cause, and adds the span event `event.write_failed` with `error.type` to the span
+of the request. The saga runs in both cases.
+
+If a request ends without an answer, retry it with the same `idempotencyKey`. The runner stores the
+key in the same commit as the state of the saga, on KV and on a database, so the retry starts no
+second run. It can append a second event. Stable event ids let clients deduplicate replay across
+reconnects. KV persistence governs history across API restarts.
 
 The journal uses the versioned `['saga', 'event-feed', 'v1']` prefix. During upgrade, drain old API
 instances and clear saved legacy numeric cursors before subscribing again. The old random-key

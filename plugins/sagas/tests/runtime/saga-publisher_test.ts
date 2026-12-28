@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
-import { SagasError } from '@netscript/plugin-sagas-core/domain';
+import { type SagaCorrelationKey, SagasError } from '@netscript/plugin-sagas-core/domain';
 import { publishSagaOrThrow } from '@netscript/plugin-sagas-core/integration/publisher';
 import { createSagaPublisher } from '../../src/runtime/saga-publisher.ts';
 
@@ -211,4 +211,31 @@ Deno.test('saga publisher prefers an Aspire service reference', async () => {
   const result = await publisher.publish(message);
   assertEquals(result.published, true);
   assertEquals(requestedUrl, 'https://sagas.internal/api/v1/sagas/publish');
+});
+
+Deno.test('saga publisher sends the keys of the message and lets the options override them', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const publisher = createSagaPublisher({
+    baseUrl: 'https://sagas.internal',
+    fetcher: async (input, init) => {
+      const { correlationId, correlationKey, concurrencyKey } = await new Request(input, init)
+        .json();
+      bodies.push({ correlationId, correlationKey, concurrencyKey });
+      return Response.json({ published: true, messageType: 'seat.reserved' });
+    },
+  });
+  const seat = {
+    type: 'seat.reserved',
+    payload: { seat: 1 },
+    correlationKey: 'booking-1' as SagaCorrelationKey,
+    concurrencyKey: 'venue-1',
+  };
+
+  await publisher.publish(seat);
+  await publisher.publish({ ...seat, correlationId: 'request-9' }, { concurrencyKey: 'venue-2' });
+
+  assertEquals(bodies, [
+    { correlationId: 'booking-1', correlationKey: 'booking-1', concurrencyKey: 'venue-1' },
+    { correlationId: 'request-9', correlationKey: 'booking-1', concurrencyKey: 'venue-2' },
+  ]);
 });

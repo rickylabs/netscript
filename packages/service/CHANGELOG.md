@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Export `validatePrincipalExpiry` and `PrincipalExpiryValidation` from `./auth`, for code that
+  checks `claims.exp` of a principal after the request started, such as a stream.
+
 - Added `bindCommand` for authenticated procedures, including command projections, explicit
   idempotency key encoding and bounded cache invalidation after commit and replay. Executors
   accept `transactionTimeoutMs` and retain the five-second default for direct callers.
