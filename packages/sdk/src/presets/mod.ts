@@ -110,6 +110,9 @@ export type {
   ProcedureInputFromNode,
   ProcedureMetaFromNode,
   ProcedureOutputFromNode,
+  SdkClientHttpMethod,
+  SdkClientTransportPolicy,
+  SdkClientTransportPolicyMethodOptions,
   ServiceClient,
   ServiceClientArgs,
   ServiceClientContext,
@@ -119,4 +122,5 @@ export type {
   ServiceClientTransport,
   ServiceRequestOptions,
   ServiceRequestRest,
+  ServiceUrlResolver,
 } from '../ports/service-client.ts';

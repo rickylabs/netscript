@@ -271,6 +271,79 @@ instead passes `initialData` and `cachedAt` for its single query. Each path send
 Use the same `id` on the script and the boundary, or keep the default
 `__netscript_query_state__`. A direct `state` prop takes precedence.
 
+## Queries of a signed-in user
+
+`createQueryFactory()` rejects a client whose answers belong to one user: a client with a
+`direct-only` contribution, a `cookieJar` or `credentials: 'include'`. `createDirectQueryFactory()`
+builds `queryOptions`, `mutationOptions` and `clientKey` for it. The query function always calls the
+service, also in an app where `defineFreshApp()` has registered the server cache.
+
+The loader reads with the session of the request. Its client has a `direct-only` contribution that
+takes the access token from the call context:
+
+```ts
+import { ordersContract } from '@my-app/contracts';
+import { dehydrateQueryClient } from '@netscript/fresh/query';
+import { withSsrQueryClient } from '@netscript/fresh/query/ssr';
+import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
+import { createServiceClient } from '@netscript/sdk/client';
+import { createDirectQueryFactory } from '@netscript/sdk/query';
+
+const bearer = createBearerSdkClientContribution<{ accessToken?: string }>({
+  context: { accessToken: 'optional' },
+  resolveCredential: ({ context }) => context.accessToken,
+  responseCache: { mode: 'direct-only' },
+  unmarked: 'required',
+});
+const client = createServiceClient({
+  contract: ordersContract,
+  serviceName: 'orders',
+  contributions: [bearer] as const,
+});
+
+export async function loadOrders(userId: string, accessToken: string, signal: AbortSignal) {
+  const orders = createDirectQueryFactory('orders', ordersContract, client, { scope: userId });
+  return await withSsrQueryClient({ signal }, async (queryClient) => {
+    await queryClient.prefetchQuery(
+      orders.list.queryOptions({ limit: 20, offset: 0 }, { context: { accessToken } }),
+    );
+    return dehydrateQueryClient(queryClient);
+  });
+}
+```
+
+The island uses the session cookie of the browser, with a client that has
+[`credentials: 'include'`](/reference/sdk/#browser-cookies-for-a-service-on-another-origin):
+
+```tsx
+import { ordersContract } from '@my-app/contracts';
+import { useQuery } from '@netscript/fresh/query';
+import { createServiceClient } from '@netscript/sdk/client';
+import { createDirectQueryFactory } from '@netscript/sdk/query';
+
+const client = createServiceClient({
+  contract: ordersContract,
+  serviceName: 'orders',
+  transportPolicy: { credentials: 'include' },
+});
+
+export function OrdersStatus({ userId }: { userId: string }) {
+  const orders = createDirectQueryFactory('orders', ordersContract, client, { scope: userId });
+  const query = useQuery(orders.list.queryOptions({ limit: 20, offset: 0 }));
+
+  return <p>{query.status}</p>;
+}
+```
+
+Both sides pass the same resource name, scope and input, so the island finds the hydrated entry under
+the same key. The key of another user never matches it. The access token is in neither the key nor
+the snapshot, because it travels in the call context.
+
+- Use a stable user or account id as the scope. It is written into the page.
+- Send the page with `Cache-Control: private, no-store`. Its HTML holds the answers of one user.
+- Call `queryClient.clear()` when the user signs out or another user signs in. A new scope hides the
+  previous entries, and `clear()` removes them from memory.
+
 ## The bootstrap call that makes server caching work
 
 `getCachedEntry` reads through `getCacheProvider()`, which returns `null` until something registers a

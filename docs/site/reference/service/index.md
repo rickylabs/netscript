@@ -311,11 +311,25 @@ denies all cross-origin access. Invalid environment entries fail configuration. 
 with `credentials: true` fail before the listener starts.
 
 Generated CLI/Aspire helpers supply the enabled web apps' allocated HTTP endpoint origins to every
-service and plugin service resource. This generated value overrides a declared resource environment
-value; a workspace without enabled web apps supplies an empty allowlist. Independent services must
-configure their launch environment themselves. Origins outside the allowlist receive no
-`Access-Control-Allow-Origin` header. CORS controls browser response access; it does not authenticate
-callers.
+service and plugin service resource. The list starts with the web apps in the order of
+`appsettings.json`, followed by the origins that the service or plugin declares itself:
+
+```json
+{
+  "NetScript": {
+    "Services": {
+      "reports": {
+        "Environment": { "NETSCRIPT_CORS_ORIGINS": "https://partner.example" }
+      }
+    }
+  }
+}
+```
+
+Repeated and empty entries of the declared value are left out. Without an enabled web app the list
+holds only the declared origins. Independent services must configure their launch environment
+themselves. Origins outside the allowlist receive no `Access-Control-Allow-Origin` header. CORS
+controls browser response access; it does not authenticate callers.
 
 ### Listener bind address
 

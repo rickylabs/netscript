@@ -18,9 +18,11 @@ import type {
 import type {
   ContractLike,
   CreateServiceClientOptions,
+  SdkClientTransportPolicy,
   ServiceClient,
   ServiceClientContext,
   ServiceClientTransport,
+  ServiceUrlResolver,
 } from '../ports/service-client.ts';
 import type { ServiceQueryUtils } from '../ports/service-query-utils.ts';
 
@@ -57,8 +59,17 @@ export interface DefineServiceConfig<
    * disposition.
    */
   timeout?: number;
+  /**
+   * Cookies, retries, deadlines, compression and HTTP method of the service's requests.
+   *
+   * A policy with `cookieJar` or `credentials: 'include'` keeps the client and leaves the service
+   * out of `queries` and `queryUtils`.
+   */
+  transportPolicy?: SdkClientTransportPolicy;
   /** Whether to propagate trace context headers automatically. */
   propagateTraceContext?: boolean;
+  /** Resolve the service URL for each call instead of using Aspire discovery. */
+  resolveServiceUrl?: ServiceUrlResolver;
   /** Default cache policy for generated query helpers. */
   options?: QueryParams;
   /** First element of each TanStack query key. Defaults to the service map key. */
@@ -122,6 +133,22 @@ export type HasDirectOnly<TContributions extends readonly object[]> = Extract<
 > extends never ? false
   : true;
 
+/** @internal Collect every value that an option may hold, over all branches of a union. */
+export type OptionValueOf<TOptions, TName extends PropertyKey> = TOptions extends unknown
+  ? TName extends keyof TOptions ? Exclude<TOptions[TName], undefined> : never
+  : never;
+
+/**
+ * @internal Detect a transport policy whose answers may depend on cookies. An optional policy and a
+ * widened policy type count, because the value may be there at runtime.
+ */
+export type HasCookiePolicy<TConfig> =
+  [OptionValueOf<OptionValueOf<TConfig, 'transportPolicy'>, 'cookieJar'>] extends [never]
+    ? 'include' extends OptionValueOf<OptionValueOf<TConfig, 'transportPolicy'>, 'credentials'>
+      ? true
+    : false
+    : true;
+
 /** @internal Detect a tuple that requires cache partitioning. */
 export type HasPartitioned<TContributions extends readonly object[]> = Extract<
   TContributions[number] extends { readonly responseCache: infer TResponseCache } ? TResponseCache
@@ -147,7 +174,10 @@ export type QueryUtilsContextOf<TContributions extends readonly object[]> = TCon
 
 /** @internal Select service keys that permit generated query helpers. */
 export type QueryCompatibleServiceKeys<TServices extends DefineServicesConfigMap> = {
-  [K in keyof TServices]: HasDirectOnly<ContributionsOf<TServices[K]>> extends true ? never : K;
+  [K in keyof TServices]: true extends
+    | HasDirectOnly<Extract<OptionValueOf<TServices[K], 'contributions'>, readonly object[]>>
+    | HasCookiePolicy<TServices[K]> ? never
+    : K;
 }[keyof TServices];
 
 /**
@@ -213,28 +243,20 @@ export function defineServices<const TServices extends DefineServicesConfigMap>(
   const queryUtils: Record<string, unknown> = {};
 
   for (const [key, config] of Object.entries(services)) {
-    const serviceName = config.serviceName ?? key;
+    // Everything that is not a query option belongs to the client.
+    const { options, queryPrefix, querySerializer, ssrStreaming, ...clientOptions } = config;
     const client = createServiceClient({
-      contract: config.contract,
-      serviceName,
-      routerName: config.routerName,
-      protocol: config.protocol,
-      apiPath: config.apiPath,
-      apiVersion: config.apiVersion,
-      port: config.port,
-      timeout: config.timeout,
-      propagateTraceContext: config.propagateTraceContext,
-      transport: config.transport,
-      contributions: config.contributions,
+      ...clientOptions,
+      serviceName: clientOptions.serviceName ?? key,
     });
 
     clients[key] = client;
     if (getServiceClientContributionRuntime(client)?.directOnly) continue;
-    queries[key] = createQueryFactory(key, config.contract, client, config.options);
+    queries[key] = createQueryFactory(key, config.contract, client, options);
     queryUtils[key] = createServiceQueryUtils(client, {
-      prefix: config.queryPrefix ?? key,
-      serializer: config.querySerializer,
-      ssrStreaming: config.ssrStreaming,
+      prefix: queryPrefix ?? key,
+      serializer: querySerializer,
+      ssrStreaming,
     });
   }
 

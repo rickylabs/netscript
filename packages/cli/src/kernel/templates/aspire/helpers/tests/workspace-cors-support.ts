@@ -22,8 +22,9 @@ DEFAULT_TEMPLATE_REGISTRY.register(
 );
 await DEFAULT_TEMPLATE_REGISTRY.hydrate();
 
-// Relevant restored 17.0.0 SDK contract: aspire.mts re-exports ReferenceExpression
-// and EndpointProperty (including BrowserOrigins).
+// Relevant restored 17.0.2 SDK contract: aspire.mts re-exports ReferenceExpression
+// and EndpointProperty (including BrowserOrigins). As in the SDK, `create` itself accepts a nested
+// expression; the AppHost refuses it later, see RecordingResource.withEnvironment().
 const SDK_DOUBLE = `
 export const EndpointProperty = { BrowserOrigins: 'BrowserOrigins' } as const;
 export interface EndpointReferenceExpression {
@@ -37,6 +38,9 @@ export interface EndpointReference {
 export class ReferenceExpression {
   private constructor(readonly strings: readonly string[], readonly values: readonly unknown[]) {}
   static create(strings: TemplateStringsArray, ...values: unknown[]): ReferenceExpression {
+    if (values.some((value) => value === null || value === undefined)) {
+      throw new Error('Cannot use null or undefined in reference expression');
+    }
     return new ReferenceExpression([...strings], values);
   }
 }
@@ -66,6 +70,11 @@ export function resolveWorkspacePath(root: string, path: string) { return root +
 export function withCacheReference(_resource: unknown, _cache: unknown) {}
 `;
 
+function isExpression(value: unknown): value is { readonly values: readonly unknown[] } {
+  return value !== null && typeof value === 'object' && 'strings' in value &&
+    'values' in value && Array.isArray(value.values);
+}
+
 export class RecordingResource {
   readonly environment: { key: string; value: unknown }[] = [];
   constructor(readonly name: string) {}
@@ -75,7 +84,13 @@ export class RecordingResource {
   withDenoScriptArgs(): this {
     return this;
   }
+  /** Refuses a nested expression with the error of a real AppHost. */
   withEnvironment(key: string, value: unknown): this {
+    if (isExpression(value) && value.values.some(isExpression)) {
+      throw new TypeError(
+        "Capability 'Aspire.Hosting/withEnvironment' requires handle of type 'String | ReferenceExpression', got 'object'",
+      );
+    }
     this.environment.push({ key, value });
     return this;
   }
@@ -124,6 +139,9 @@ function isGeneratedModule(value: unknown): value is GeneratedModule {
     'registerApps' in value && typeof value.registerApps === 'function';
 }
 
+/** Emitted sources that passed the type check in this run; equal output needs no second check. */
+const typeChecked = new Set<string>();
+
 /** Executes emitted code with recording resources and checks its SDK-facing types. */
 export async function registerWorkspace(
   config: NetScriptConfig,
@@ -161,14 +179,12 @@ export async function registerWorkspace(
       'export interface InfrastructureContext { primaryCacheWiring?: unknown }',
     );
     const path = `${root}/.helpers/register-apps.mts`;
-    await Deno.writeTextFile(
-      path,
-      generateRegisterApps({
-        apps: generatedConfig.Apps,
-        version: config.Version,
-        denoDefaults: config.Defaults.Deno,
-      }),
-    );
+    const source = generateRegisterApps({
+      apps: generatedConfig.Apps,
+      version: config.Version,
+      denoDefaults: config.Defaults.Deno,
+    });
+    await Deno.writeTextFile(path, source);
     const configPath = `${root}/deno.json`;
     await Deno.writeTextFile(
       configPath,
@@ -178,10 +194,13 @@ export async function registerWorkspace(
         imports: { zod: 'catalog:' },
       }),
     );
-    const checked = await checkGeneratedFiles({
-      args: ['check', '--config', configPath, '--no-lock', '--unstable-kv', path],
-    });
-    assertEquals(checked.code, 0, new TextDecoder().decode(checked.stderr));
+    if (!typeChecked.has(source)) {
+      const checked = await checkGeneratedFiles({
+        args: ['check', '--config', configPath, '--no-lock', '--unstable-kv', path],
+      });
+      assertEquals(checked.code, 0, new TextDecoder().decode(checked.stderr));
+      typeChecked.add(source);
+    }
     const module: unknown = await import(toFileUrl(path).href);
     assert(isGeneratedModule(module));
     await module.registerApps(

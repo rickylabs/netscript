@@ -1,7 +1,7 @@
 import type { DbErrorCode } from '@netscript/database/contracts';
 import { identifier, physicalName } from '../domain/order.ts';
 import type { SpaceDialect } from '../domain/space.ts';
-import { classifySqlstate } from '../domain/sqlstate.ts';
+import { classifySqlstate } from '../application/classify-sqlstate.ts';
 
 /** Trusted registration for one logical query shape. */
 export interface DbOperation {

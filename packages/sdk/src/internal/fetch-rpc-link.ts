@@ -57,6 +57,8 @@ export interface TracedRpcFetchOptions {
   readonly serviceName: string;
   /** Whether W3C trace headers should be attached automatically. */
   readonly propagateTraceContext: boolean;
+  /** Fetch credentials mode; the runtime default applies when omitted. */
+  readonly credentials?: RequestCredentials;
   /** Underlying WHATWG Fetch transport. */
   readonly transportFetch: typeof globalThis.fetch;
 }
@@ -125,7 +127,7 @@ export function createTracedRpcFetch(
   init: RequestInit | undefined,
   meta: Readonly<{ readonly context?: FetchRpcRuntimeClientContext }>,
 ) => Promise<Response> {
-  const { serviceName, propagateTraceContext, transportFetch } = options;
+  const { serviceName, propagateTraceContext, credentials, transportFetch } = options;
   const bindGlobalThis = transportFetch === globalThis.fetch;
   return async (request, init, { context }) => {
     const requestUrl = resolveFetchRequestUrl(request);
@@ -152,9 +154,10 @@ export function createTracedRpcFetch(
           headers,
           redirect: 'error',
         };
+        if (credentials !== undefined) nextInit.credentials = credentials;
         const preparedCall = context?.[orpcPreparedCall];
         const resolvedCache = context?.cache ?? preparedCall?.call.transportPolicy.cache;
-        if (preparedCall?.call.transportPolicy.cookieScope) {
+        if (credentials === 'include' || preparedCall?.call.transportPolicy.cookieScope) {
           nextInit.cache = 'no-store';
         } else if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
@@ -201,6 +204,7 @@ export function createFetchRpcClientLink({
   const tracedFetch = createTracedRpcFetch({
     serviceName,
     propagateTraceContext,
+    credentials: transportPolicy.credentials,
     transportFetch,
   });
 

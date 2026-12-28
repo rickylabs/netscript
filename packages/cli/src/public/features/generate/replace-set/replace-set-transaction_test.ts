@@ -275,7 +275,8 @@ await executeTransactionalReplaceSet(
     hooks: {
       afterBackupRename: async () => {
         console.log('READY_TO_KILL_BETWEEN_RENAMES');
-        await new Promise(() => {});
+        // Only the timer keeps Deno running until the kill; it also ends a driver whose test died.
+        await new Promise(() => setTimeout(() => Deno.exit(1), 60_000));
       },
     },
   },
@@ -308,6 +309,7 @@ await executeTransactionalReplaceSet(
         }
         assertStringIncludes(seen, 'READY_TO_KILL_BETWEEN_RENAMES');
         child.kill('SIGKILL');
+        assertEquals((await child.status).signal, 'SIGKILL');
       } finally {
         reader.releaseLock();
         await child.stdout.cancel().catch(() => undefined);
