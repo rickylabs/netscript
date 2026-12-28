@@ -19,6 +19,24 @@ import type { AppEntry, HostPortEntry } from '@netscript/aspire/types';
 /** Non-empty placeholder scriptPath required by Aspire 17 `AddDenoApp` before `.withDenoTask()`. */
 const DENO_TASK_SCRIPT_PATH = 'main.ts';
 
+/**
+ * Emitted into helpers with web apps. The number of enabled apps is known only when the AppHost
+ * runs, and the SDK has no factory for its expression builder, so the helper passes the template
+ * parts to `ReferenceExpression.create` itself.
+ */
+const JOIN_CORS_ORIGINS_HELPER = `/**
+ * Joins origins with commas in one flat expression. Aspire refuses a ReferenceExpression inside
+ * another one, so each origin must be a direct value.
+ */
+function joinCorsOrigins(
+  origins: readonly (EndpointReferenceExpression | string)[],
+): ReferenceExpression {
+  const strings = ['', ...origins.slice(1).map(() => ','), ''];
+  return ReferenceExpression.create(Object.assign(strings, { raw: strings }), ...origins);
+}
+
+`;
+
 function needsHttpEndpoint(type: AppEntry['Type'], entry: HostPortEntry): boolean {
   if (type === 'desktop') return false;
   if (type === 'app') return true;
@@ -84,9 +102,7 @@ export function generateRegisterApps(options: RegisterAppsOptions): string {
         lines.push(
           `    const ${id}_origin = await (await ${id}.getEndpoint('http')).property(EndpointProperty.BrowserOrigins);`,
         );
-        lines.push(`    corsOrigins = corsOrigins`);
-        lines.push('      ? ReferenceExpression.create`${corsOrigins},${' + id + '_origin}`');
-        lines.push('      : ReferenceExpression.create`${' + id + '_origin}`;');
+        lines.push(`    corsOrigins.push(${id}_origin);`);
       }
 
       buildHealthProbeBlock(lines, id, entry);
@@ -170,7 +186,10 @@ async function getResourceEndpoint(resource: unknown, protocol: string): Promise
     : '';
 
   return renderTemplateAssetSync(TEMPLATE_KEYS.generatedAspireHelpersGenerateRegisterApps1, {
-    sdkTypeImports: usesEndpointHelper ? ', EndpointReference' : '',
+    sdkTypeImports: [
+      ...(usesEndpointHelper ? [', EndpointReference'] : []),
+      ...(hasWebApps ? [', EndpointReferenceExpression'] : []),
+    ].join(''),
     sdkValueImport: sdkValueImports.length > 0
       ? `import { ${
         sdkValueImports.join(', ')
@@ -182,14 +201,15 @@ async function getResourceEndpoint(resource: unknown, protocol: string): Promise
       }\n} from '${SCAFFOLD_ASPIRE_MODULES.ASPIRE_COMPAT_IMPORT}';\n`
       : '',
     endpointHelperBlock,
+    corsHelperBlock: hasWebApps ? JOIN_CORS_ORIGINS_HELPER : '',
     builderParameter: hasApps ? 'builder' : '_builder',
     appHostDirParameter: hasApps ? 'appHostDir' : '_appHostDir',
-    corsOriginsDecl: hasWebApps ? '  let corsOrigins: ReferenceExpression | undefined;\n' : '',
+    corsOriginsDecl: hasWebApps ? '  const corsOrigins: EndpointReferenceExpression[] = [];\n' : '',
     corsMergeExpr: hasWebApps
-      ? `      const origins = extra && corsOrigins
-        ? ReferenceExpression.create\`\${corsOrigins},\${extra}\`
-        : corsOrigins ?? extra ?? '';`
-      : `      const origins = extra ?? '';`,
+      ? `      const origins = corsOrigins.length > 0
+        ? joinCorsOrigins([...corsOrigins, ...declared])
+        : declared.join(',');`
+      : `      const origins = declared.join(',');`,
     __slot0__: String(fileHeader('register-apps.mts')),
     __slot1__: String(SCAFFOLD_ASPIRE_MODULES.SDK_IMPORT_FROM_HELPERS),
     __slot2__: String(SCAFFOLD_ASPIRE_MODULES.ASPIRE_COMPAT_IMPORT),

@@ -384,7 +384,8 @@ await emitAppFrontendRegistry(
     hooks: {
       afterStageWrite: async () => {
         console.log('FRONTEND_STAGED');
-        await new Promise(() => {});
+        // Only the timer keeps Deno running until the kill; it also ends a driver whose test died.
+        await new Promise(() => setTimeout(() => Deno.exit(1), 60_000));
       },
     },
   },
@@ -417,6 +418,7 @@ await emitAppFrontendRegistry(
         }
         assertStringIncludes(seen, 'FRONTEND_STAGED');
         child.kill('SIGKILL');
+        assertEquals((await child.status).signal, 'SIGKILL');
       } finally {
         reader.releaseLock();
         await child.stdout.cancel().catch(() => undefined);

@@ -121,7 +121,7 @@ Deno.test('readiness app splice type-checks deferred CORS for multiple enabled w
     version: 'e2e',
     denoDefaults: { Permissions: [], WatchMode: false },
   });
-  assertStringIncludes(source, 'ReferenceExpression.create`${corsOrigins},${app_1_origin}`');
+  assertStringIncludes(source, 'corsOrigins.push(app_1_origin);');
   const injected = injectReadinessFixtureApps(source);
   // Service/plugin and background discovery loops intentionally reuse these names in
   // distinct lexical scopes. The compiler below still rejects conflicting declarations.
