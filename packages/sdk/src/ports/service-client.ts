@@ -200,6 +200,15 @@ export interface SdkClientTransportPolicy {
   };
   /** Select an incoming request as the identity for a private, per-origin HTTP cookie jar. */
   readonly cookieJar?: () => Request;
+  /**
+   * Fetch credentials mode of every HTTP request. Fetch applies `same-origin` when omitted.
+   *
+   * `include` makes a browser send its cookies to a service on another origin. The service must
+   * allow the page's origin and credentials through CORS. The answers depend on the signed-in
+   * session, so these calls use `no-store`, skip GET deduplication and stay out of shared query
+   * caches. A client takes cookies from the browser or from `cookieJar`, never from both.
+   */
+  readonly credentials?: RequestCredentials;
   /** Milliseconds until the call returns a result or a stream. Disabled by default. */
   readonly timeout?: number;
   /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */

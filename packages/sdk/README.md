@@ -223,7 +223,8 @@ Every contribution declares one response-cache mode:
   intentionally visible in caches and developer tools, so they must be stable, printable, non-secret
   identifiers, not credentials, session ids, personal data, or reversible encodings.
 - `direct-only` keeps `services.clients.<name>` but omits that service from both `queries` and
-  `queryUtils`, at type level and runtime.
+  `queryUtils`, at type level and runtime. Pass the client to `createDirectQueryFactory()` for
+  TanStack Query options that never use the server cache.
 
 Prefixes used for invalidation stay unsuffixed. Persisted TanStack keys retain the full partition,
 and generated collection wiring must take `queryKey` and `queryFn` from the same generated options
@@ -460,7 +461,7 @@ and Linux apply on relaunch.
 | `./client`           | service clients, contribution definitions, redacted errors                        |
 | `./discovery`        | `getServiceUrl`, `resolveServiceUrlFromSources`, `getPostgresConnection`, …       |
 | `./in-process`       | `createInProcessTransport`, `createInProcessServiceClient`, registries, snapshot  |
-| `./query`            | `createQueryFactory`, `createQueryFactories`, `createCompositeQuery`              |
+| `./query`            | `createQueryFactory`, `createDirectQueryFactory`, `createCompositeQuery`          |
 | `./query-client/hydration` | `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig` |
 | `./query-client`     | `createNetScriptQueryClient`, `createServiceQueryUtils`, `createKvCachePersister` |
 | `./cache`            | `KvCacheStore`, `cacheQuery`, explicit cache-provider wiring                      |
@@ -520,9 +521,53 @@ new `Request` for each test session.
 
 The SDK uses the request object as an identity. It never copies its headers. Each HTTP origin
 has a separate cookie jar, even for cookies with a shared parent domain. These calls bypass
-GET deduplication and use `cache: 'no-store'`. Call the client directly. Both
-`createQueryFactory` and `createServiceQueryUtils` reject cookie-scoped clients to prevent
-sharing cached responses across requests. The adapter does not forward cookies to the browser. Both HTTP features are off by default.
+GET deduplication and use `cache: 'no-store'`. Call the client directly or through
+`createDirectQueryFactory()`. Both `createQueryFactory` and `createServiceQueryUtils` reject
+cookie-scoped clients to prevent sharing cached responses across requests, and `defineServices`
+leaves such a service out of `queries` and `queryUtils`. The adapter does not forward cookies to
+the browser. Both HTTP features are off by default.
+
+### Send browser cookies to a service on another origin
+
+Pass `transportPolicy: { credentials: 'include' }` to `createServiceClient` or to a service in
+`defineServices`. The value is the Fetch credentials mode: `'omit'`, `'same-origin'` or
+`'include'`. The service must allow the page and its cookies, for example with
+`withCors({ origin: ['https://app.example'], credentials: true })` from `@netscript/service`.
+
+With `'include'`, the answer depends on the session in the browser. The calls use
+`cache: 'no-store'`, bypass GET deduplication and stay out of the shared query caches. A client
+accepts `credentials` or `cookieJar`, never both. The SDK rejects a redirect in every mode.
+
+### Query as one signed-in user
+
+`createDirectQueryFactory()` builds TanStack Query options for a client whose answers belong to one
+user. The query function always calls the service, also when the process has a cache provider.
+
+```typescript
+import { createServiceClient } from '@netscript/sdk/client';
+import { createDirectQueryFactory } from '@netscript/sdk/query';
+import { oc } from '@orpc/contract';
+import { z } from 'zod';
+
+const membersContract = {
+  list: oc.input(z.object({ limit: z.number() })).output(z.array(z.string())),
+};
+const membersClient = createServiceClient({
+  contract: membersContract,
+  serviceName: 'members',
+  transportPolicy: { credentials: 'include' },
+});
+
+const members = createDirectQueryFactory('members', membersContract, membersClient, {
+  scope: 'user-7',
+});
+const options = members.list.queryOptions({ limit: 20 });
+```
+
+`scope` is part of every query and mutation key, so users who share a `QueryClient` read separate
+entries. It is visible in the page. Use a stable id of 1 to 64 printable ASCII characters, never a
+token, a session id or an email address. Create one factory per request on the server and per
+signed-in user in the browser. Clear the query client when the user signs out.
 
 ## Hydrate a query cache
 

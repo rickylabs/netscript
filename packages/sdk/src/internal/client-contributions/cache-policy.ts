@@ -10,6 +10,13 @@ export interface ServiceClientContributionRuntime {
   ) => SdkClientCachePartition;
 }
 
+const PRINTABLE_ASCII_PATTERN = /^[\x20-\x7e]{1,64}$/;
+
+/** Check a value that becomes visible in cache keys: 1 to 64 printable ASCII characters. */
+export function isCachePartitionValue(value: unknown): value is string {
+  return typeof value === 'string' && PRINTABLE_ASCII_PATTERN.test(value);
+}
+
 const contributionRuntimeByClient = new WeakMap<object, ServiceClientContributionRuntime>();
 
 /** Associate the client's cache policy with its lifetime. */

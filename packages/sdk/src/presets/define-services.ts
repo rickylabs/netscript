@@ -18,6 +18,7 @@ import type {
 import type {
   ContractLike,
   CreateServiceClientOptions,
+  SdkClientTransportPolicy,
   ServiceClient,
   ServiceClientContext,
   ServiceClientTransport,
@@ -57,6 +58,13 @@ export interface DefineServiceConfig<
    * disposition.
    */
   timeout?: number;
+  /**
+   * Cookies, retries, deadlines, compression and HTTP method of the service's requests.
+   *
+   * A policy with `cookieJar` or `credentials: 'include'` keeps the client and leaves the service
+   * out of `queries` and `queryUtils`.
+   */
+  transportPolicy?: SdkClientTransportPolicy;
   /** Whether to propagate trace context headers automatically. */
   propagateTraceContext?: boolean;
   /** Default cache policy for generated query helpers. */
@@ -122,6 +130,19 @@ export type HasDirectOnly<TContributions extends readonly object[]> = Extract<
 > extends never ? false
   : true;
 
+/**
+ * @internal Detect a transport policy whose answers depend on cookies. A widened policy type may
+ * hold such a value, so it counts as one.
+ */
+export type HasCookiePolicy<TConfig> = TConfig extends {
+  readonly transportPolicy: infer TPolicy;
+} ? TPolicy extends unknown ? 'cookieJar' extends keyof TPolicy ? true
+    : 'credentials' extends keyof TPolicy ? 'include' extends TPolicy['credentials'] ? true
+      : false
+    : false
+  : never
+  : false;
+
 /** @internal Detect a tuple that requires cache partitioning. */
 export type HasPartitioned<TContributions extends readonly object[]> = Extract<
   TContributions[number] extends { readonly responseCache: infer TResponseCache } ? TResponseCache
@@ -147,7 +168,10 @@ export type QueryUtilsContextOf<TContributions extends readonly object[]> = TCon
 
 /** @internal Select service keys that permit generated query helpers. */
 export type QueryCompatibleServiceKeys<TServices extends DefineServicesConfigMap> = {
-  [K in keyof TServices]: HasDirectOnly<ContributionsOf<TServices[K]>> extends true ? never : K;
+  [K in keyof TServices]: true extends
+    | HasDirectOnly<ContributionsOf<TServices[K]>>
+    | HasCookiePolicy<TServices[K]> ? never
+    : K;
 }[keyof TServices];
 
 /**
@@ -223,6 +247,7 @@ export function defineServices<const TServices extends DefineServicesConfigMap>(
       apiVersion: config.apiVersion,
       port: config.port,
       timeout: config.timeout,
+      transportPolicy: config.transportPolicy,
       propagateTraceContext: config.propagateTraceContext,
       transport: config.transport,
       contributions: config.contributions,

@@ -147,6 +147,70 @@ export type QueryFactory<
     [K in ContractProcedureNames<TContract>]: ActionMethod<TContract, K, TContext, TKeySuffix>;
   };
 
+/** Options of `createDirectQueryFactory()`. */
+export interface DirectQueryFactoryOptions {
+  /**
+   * Stable, non-secret name of the principal that owns the answers, such as a user or account id.
+   *
+   * It is part of every key and visible in the page and in developer tools: 1 to 64 printable ASCII
+   * characters, never a token, a session id or personal data.
+   */
+  readonly scope: string;
+  /** Default freshness window of `queryOptions()` in milliseconds. */
+  readonly staleTime?: number;
+}
+
+/**
+ * Query helper of one action that always calls the service client. It has no server-cache
+ * methods.
+ */
+export interface DirectActionMethod<
+  TContract extends ContractLike,
+  TAction extends ContractProcedureNames<TContract>,
+  TContext extends object = ServiceClientContext,
+> {
+  /** Procedure metadata marker used only by TypeScript inference. */
+  readonly __netscriptProcedureMeta?: ProcedureMeta<TContract, TAction>;
+
+  /** Call the service client. */
+  (
+    props: ProcedureInput<TContract, TAction>,
+    ...request: ServiceRequestRest<TContext>
+  ): Promise<ProcedureOutput<TContract, TAction>>;
+
+  /** Build TanStack query options whose key holds the scope and whose function calls the client. */
+  queryOptions: (
+    props: ProcedureInput<TContract, TAction>,
+    ...request: ActionRequestRest<Pick<QueryParams, 'staleTime'>, TContext>
+  ) => QueryOptionsWithInitialData<ProcedureOutput<TContract, TAction>>;
+
+  /** Build TanStack mutation options whose key holds the scope. */
+  mutationOptions: (
+    ...request: ActionRequestRest<ActionMutationOptions, TContext>
+  ) => MutationOptionsResult<
+    ProcedureOutput<TContract, TAction>,
+    ProcedureInput<TContract, TAction>
+  >;
+
+  /** Key of the scope's entries of this action. Without input it matches all of them. */
+  clientKey: (
+    props?: ProcedureInput<TContract, TAction>,
+  ) => readonly unknown[];
+}
+
+/** Query helpers of a contract resource for one principal, without a server cache. */
+export type DirectQueryFactory<
+  TContract extends ContractLike,
+  TContext extends object = ServiceClientContext,
+> =
+  & {
+    /** Resource identifier at the start of every key. */
+    readonly resource: string;
+  }
+  & {
+    readonly [K in ContractProcedureNames<TContract>]: DirectActionMethod<TContract, K, TContext>;
+  };
+
 /**
  * Configuration for a single query factory.
  */

@@ -8,6 +8,13 @@
 - Resolve streamed queries on connection and live queries on their first event during server
   rendering. Reopen both on browser mount. Keep false, zero, empty strings and null in client keys.
 
+- Add `transportPolicy.credentials`. `'include'` sends browser cookies to a service on another
+  origin and keeps the answers out of the HTTP cache, GET deduplication and shared query caches.
+- Add `createDirectQueryFactory()` for TanStack Query options of one signed-in user. It accepts
+  `direct-only` clients, never uses the server cache and puts the caller's `scope` in every key.
+- Apply `transportPolicy` in `defineServices()`. A service with `cookieJar` or
+  `credentials: 'include'` keeps its client and is absent from `queries` and `queryUtils`.
+
 - Add `streams/collections` for control-committed TanStack DB entity sync over injected fetch.
 - Add `streams/react` for React Native live-query subscriptions without the Fresh runtime.
 - Preserve TanStack query-builder types, settle fatal stream preloads, expose hook errors, and

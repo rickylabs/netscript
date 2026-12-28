@@ -21,6 +21,7 @@ import {
   getSdkClientContributionDiagnosticId,
   parseSdkClientContributionDiagnosticId,
 } from './contribution-diagnostic-id.ts';
+import { isCachePartitionValue } from './cache-policy.ts';
 import { resolveSdkClientDedupePartition } from './dedupe-partition.ts';
 
 const CONTRIBUTION_FIELDS = new Set(
@@ -43,7 +44,6 @@ const RESERVED_HEADERS = new Set(
   ).split(' '),
 );
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
-const PRINTABLE_ASCII_PATTERN = /^[\x20-\x7e]{1,64}$/;
 const EMPTY_SERVER_SUFFIX: readonly [] = Object.freeze([]);
 const EMPTY_QUERY_SUFFIX: readonly unknown[] = Object.freeze([]);
 
@@ -386,7 +386,7 @@ export function resolveSdkClientCachePartition(
         procedurePath,
       });
     }
-    if (typeof value !== 'string' || !PRINTABLE_ASCII_PATTERN.test(value)) {
+    if (!isCachePartitionValue(value)) {
       fail('SDK_CACHE_PARTITION_INVALID', 'partition', {
         contributionId: contribution.id,
         procedurePath,
