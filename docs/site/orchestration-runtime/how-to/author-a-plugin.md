@@ -297,7 +297,7 @@ stays small. [Add authentication](/identity-access/how-to/add-authentication/) w
 auth plugin itself.
 
 {{ comp callout { type: "note", title: "Aligned package pins" } }}
-CLI scaffolds pin <code>jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}</code> and its siblings at the exact aligned alpha version. Keep generated plugin workspaces on one NetScript release train.
+CLI scaffolds pin <code>jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}</code> and its siblings at the same exact version. Keep generated plugin workspaces on one NetScript release train.
 {{ /comp }}
 
 ## Production pitfalls

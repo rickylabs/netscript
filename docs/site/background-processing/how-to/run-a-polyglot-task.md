@@ -18,7 +18,7 @@ For the task model, the input and output contract and the full `TaskResult` shap
 
 ## Prerequisites
 
-- `@netscript/plugin-workers-core` (alpha), which provides `defineTask` (`./builders`) and
+- `@netscript/plugin-workers-core` (beta), which provides `defineTask` (`./builders`) and
   `createDefaultTaskExecutor` (`./executor`).
 - The interpreter the task spawns, installed on the worker **host**: `python3` (or a venv, or `py`
   on Windows), `bash`, `pwsh`/`powershell`, the .NET SDK, or your prebuilt binary.
