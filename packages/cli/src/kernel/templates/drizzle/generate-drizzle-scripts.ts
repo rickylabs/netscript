@@ -414,40 +414,44 @@ async function provisionScopedRoles(
   }
 }
 
+/** Names that PostgreSQL reports in another way than they are written. */
+const PG_TYPE_ALIASES: Readonly<Record<string, string>> = {
+  serial: 'integer',
+  int: 'integer',
+  int4: 'integer',
+  bigserial: 'bigint',
+  int8: 'bigint',
+  smallserial: 'smallint',
+  int2: 'smallint',
+  bool: 'boolean',
+  float4: 'real',
+  float8: 'double precision',
+  varchar: 'character varying',
+  char: 'character',
+  decimal: 'numeric',
+  varbit: 'bit varying',
+  timestamptz: 'timestamp with time zone',
+  timetz: 'time with time zone',
+};
+
+/** Write a column type as PostgreSQL reports it. */
 function normalizePgSnapshotType(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/\\s+/g, ' ')
-    .replace(/\\s+\\(/g, '(')
-    .replace(/^(?:pg_catalog|public)\\./, '')
-    .replace(/^"([^"]+)"$/, '$1');
-  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') return 'integer';
-  if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
-  if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
-  if (cleaned === 'bool') return 'boolean';
-  if (cleaned === 'float4') return 'real';
-  if (cleaned === 'float8') return 'double precision';
-  if (cleaned === 'timestamptz') return 'timestamp with time zone';
-  if (cleaned === 'timestamp') return 'timestamp without time zone';
-  const tstzPrec = /^timestamptz\\((\\d+)\\)$/.exec(cleaned);
-  if (tstzPrec) return \`timestamp(\${tstzPrec[1]}) with time zone\`;
-  const tsNoTzPrec = /^timestamp\\((\\d+)\\)(?:\\s+without time zone)?$/.exec(cleaned);
-  if (tsNoTzPrec) return \`timestamp(\${tsNoTzPrec[1]}) without time zone\`;
-  if (cleaned === 'timetz') return 'time with time zone';
-  if (cleaned === 'time') return 'time without time zone';
-  const tzPrec = /^timetz\\((\\d+)\\)$/.exec(cleaned);
-  if (tzPrec) return \`time(\${tzPrec[1]}) with time zone\`;
-  const tNoTzPrec = /^time\\((\\d+)\\)(?:\\s+without time zone)?$/.exec(cleaned);
-  if (tNoTzPrec) return \`time(\${tNoTzPrec[1]}) without time zone\`;
-  const vc = /^varchar\\((\\d+)\\)$/.exec(cleaned);
-  if (vc) return \`character varying(\${vc[1]})\`;
-  const ch = /^char\\((\\d+)\\)$/.exec(cleaned);
-  if (ch) return \`character(\${ch[1]})\`;
-  const dec = /^(?:decimal|numeric)\\((\\d+)\\s*,\\s*(\\d+)\\)$/.exec(cleaned);
-  if (dec) return \`numeric(\${dec[1]},\${dec[2]})\`;
-  if (cleaned === 'text[]' || cleaned === '_text') return 'text[]';
-  return cleaned;
+  const cleaned = raw.trim().toLowerCase().replace(/\\s+/g, ' ').replace(/ ?\\(/g, '(');
+  const array = /^(.*?) ?(?:\\[\\d*\\])+$/.exec(cleaned);
+  if (array) return \`\${normalizePgSnapshotType(array[1])}[]\`;
+  const [, name = '', size, zone = ''] = /^([^(]*)(?:\\(([^)]*)\\))?(.*)$/.exec(cleaned) ?? [];
+  const plain = name
+    .replace(/^(?:"?pg_catalog"?|"?public"?)\\./, '')
+    .replace(/^"(.+)"$/, '$1');
+  const full = \`\${PG_TYPE_ALIASES[plain] ?? plain}\${zone}\`;
+  const limits = size?.replaceAll(' ', '');
+  const time = /^(timestamp|time)(?: (with|without) time zone)?$/.exec(full);
+  if (time) {
+    return \`\${time[1]}\${limits ? \`(\${limits})\` : ''} \${time[2] ?? 'without'} time zone\`;
+  }
+  if (full === 'numeric' && limits && !limits.includes(',')) return \`numeric(\${limits},0)\`;
+  if ((full === 'character' || full === 'bit') && !limits) return \`\${full}(1)\`;
+  return limits ? \`\${full}(\${limits})\` : full;
 }
 
 function buildSpaceSnapshotJson(space: DbSpaceDescriptor): string {
@@ -462,7 +466,8 @@ function buildSpaceSnapshotJson(space: DbSpaceDescriptor): string {
     const columns: Record<string, { type: string; notNull: boolean }> = {};
     for (const col of cfg.columns) {
       columns[col.name] = {
-        type: normalizePgSnapshotType(col.getSQLType()),
+        type: normalizePgSnapshotType(col.getSQLType()) +
+          ((col as { dimensions?: number }).dimensions ? '[]' : ''),
         notNull: Boolean(col.notNull || pkCols.has(col.name)),
       };
     }
