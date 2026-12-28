@@ -1,5 +1,7 @@
 import type { ComponentType, VNode } from 'preact';
 import { Layout } from '../components/layout.tsx';
+import { HUB_INTRO, HUB_PATH, HUB_TITLE } from '../content/hub-model.ts';
+import { DESCRIPTION, HEADLINE, TITLE } from '../landing/page.ts';
 import { findManifestPage, logicalPage, site } from '../site.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import theme from '../theme.json' with { type: 'json' };
@@ -30,6 +32,13 @@ const forms = Object.fromEntries(
 const SCHEME_SCRIPT =
   `(function(){var s;try{s=localStorage.getItem('ns-theme')}catch(e){}if(s!=='light'&&s!=='dark'){s=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-scheme',s)})()`;
 
+/** The pages of this app that the manifest does not know. */
+const OWN_PAGES: Readonly<Record<string, readonly [name: string, description?: string]>> = {
+  '/benchmarks/': ['Benchmarks'],
+  '/explore/': ['System Explorer'],
+  [HUB_PATH]: [HUB_TITLE, HUB_INTRO],
+};
+
 /** The browser loads this file before it reads the styles, so the text changes its font early. */
 const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
 
@@ -37,8 +46,15 @@ const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
 export default function App({ Component, url }: { Component: ComponentType; url: URL }): VNode {
   const page = findManifestPage(url);
   const path = logicalPage(url);
-  const title = page?.title ?? (path === '/explore/' ? 'System Explorer' : 'Benchmarks');
+  const isLanding = path === '/';
+  const isBuilder = path === '/create/';
+  const [ownName, ownDescription] = OWN_PAGES[path] ?? [];
+  const name = page?.title ?? ownName ?? 'NetScript';
+  const title = isLanding ? TITLE : `${name} | NetScript`;
+  const description = isLanding ? DESCRIPTION : page?.description ?? ownDescription ?? name;
   const asset = (name: string) => resolveDocsUrl(site.baseUrl, '/' + name);
+  // A site that shows a preview of the link needs the whole address.
+  const address = (path: string) => new URL(resolveDocsUrl(site.baseUrl, path), site.baseUrl).href;
   const [language, flavor] = theme.theme.split('-');
   return (
     <html lang='en' data-theme={language} data-flavor={flavor} data-scheme='light' {...forms}>
@@ -49,9 +65,23 @@ export default function App({ Component, url }: { Component: ComponentType; url:
           <meta name='robots' content='noindex' />
         )}
         <meta name='netscript-version' content={site.version} />
-        <title>{title} | NetScript</title>
-        <meta name='description' content={page?.description ?? title} />
-        <link rel='icon' href={asset('favicon.svg')} />
+        <title>{title}</title>
+        <meta name='description' content={description} />
+        <meta property='og:site_name' content='NetScript' />
+        <meta property='og:title' content={isLanding ? HEADLINE : name} />
+        <meta property='og:description' content={description} />
+        <meta property='og:type' content={isLanding ? 'website' : 'article'} />
+        <meta property='og:url' content={address(path)} />
+        {isLanding && (
+          <>
+            <meta property='og:image' content={address('/landing/card.png')} />
+            <meta property='og:image:width' content='1200' />
+            <meta property='og:image:height' content='630' />
+            <meta property='og:image:alt' content={HEADLINE} />
+            <meta name='twitter:card' content='summary_large_image' />
+          </>
+        )}
+        <link rel='icon' href={asset('docs-favicon.svg')} />
         <link
           rel='preload'
           href={asset(TEXT_FONT)}
@@ -66,9 +96,11 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <link rel='stylesheet' href={asset(site.styles[path])} />
       </head>
       <body>
-        <Layout site={site} page={page} path={path}>
-          <Component />
-        </Layout>
+        {isLanding || isBuilder ? <Component /> : (
+          <Layout site={site} page={page} path={path}>
+            <Component />
+          </Layout>
+        )}
       </body>
     </html>
   );

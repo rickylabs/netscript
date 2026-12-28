@@ -1,8 +1,5 @@
 import { attachScreening, type TrialPair } from './pg18-audit.ts';
-import {
-  recoveryStudy,
-  title as studyTitle,
-} from '../../docs/site/comparisons/enterprise-recovery.page.ts';
+import { recoveryStudy, title as studyTitle } from '../../docs/presentation/data/recovery-study.ts';
 import { capabilities } from './capabilities.ts';
 // Build the offline dashboard. Application manifests describe design choices.
 // Only the protocol-specific results index can supply comparative measurements.
@@ -10,7 +7,7 @@ import {
   CORE_MYSQL_AND_PG_FRAMEWORKS,
   ENTERPRISE_SLO_SERIES,
   SUBSYSTEM_PANELS,
-} from '../../docs/site/comparisons/_benchmarks-data.ts';
+} from '../../docs/presentation/data/benchmarks.ts';
 
 const profiles = { raw: 'crud/1.0.0', batteries: 'batteries/1.0.0' } as const;
 export const protocol = '2.2.0';
@@ -589,7 +586,7 @@ if (import.meta.main) {
   );
   const comparison = matrixPath
     ? capabilities(JSON.parse(await Deno.readTextFile(matrixPath)))
-    : JSON.parse(await Deno.readTextFile('docs/site/comparisons/_pg18.json')).comparison;
+    : JSON.parse(await Deno.readTextFile('docs/presentation/data/pg18.json')).comparison;
   const verification = Deno.args.find((s) => s.startsWith('--checkpoint='))?.slice(
     '--checkpoint='.length,
   );
@@ -601,7 +598,7 @@ if (import.meta.main) {
   const published = [...cells, ...preview];
   await attachScreening(input, snapshotText, await Deno.readTextFile(audit), published);
   await verifyCheckpoint(input, JSON.parse(snapshotText), published);
-  const pathData = 'docs/site/comparisons/_pg18.json';
+  const pathData = 'docs/presentation/data/pg18.json';
   const sourcePath = Deno.args.find((s) => s.startsWith('--code-size='))?.slice(
     '--code-size='.length,
   );

@@ -71,6 +71,9 @@ theme × density) select the semantic aliases, and theme presets compile to the 
 - **Chart roles.** Eight categorical slots (`--ns-chart-1..8`), sequential, heatmap and diverging
   ramps, and chart neutrals (track, grid, axis, threshold and its halo, tooltip). Every theme resolves them in
   Light and Dark from its own palette and surfaces, so charts carry no color literals.
+- **Chart settings.** Each theme says how charts look: marks, axis, grid, readout, curve, the highlighted
+  value and a form for each question. `src/tokens/domain/preset-charts.ts` holds them, and an app reads
+  them from `theme-preset.json`. A `form` in the code of a page stands over them.
 - **Motion roles.** Enter, exit and settle durations and curves extend the speed scale.
   `--ns-motion-easing-settle` is a `linear()` spring carried by a DTCG `cubicBezier` token with a
   NetScript extension. Components declare their own reduced-motion behavior.
@@ -150,6 +153,6 @@ layered item only when it declares it directly in `registryDependencies`, and ne
 | L3 components import other components only through declared seams | `packages/fresh-ui/tests/registry/l2-composition-seams.test.ts`, run by `deno task --cwd packages/fresh-ui test`                                                           |
 | Axe allowances are keyed by stable part and item fingerprints     | `tools/fresh-ui-browser/accessibility.contract.ts` and the axe matrix in `tools/fresh-ui-browser/tests/design.spec.ts`, against `tools/fresh-ui-browser/axe-baseline.json` |
 | CSS budgets (`componentCss`, `blocksCss`             )            | `packages/fresh-ui/tests/publish-size.test.ts`                                                                                                                             |
-| Every package under the JSR publish limit                         | `packages/fresh-ui/tests/publish-size.test.ts`, `packages/fresh-ui-themes/tests/`                                                                                          |
+| Every package under the JSR publish limit                         | `packages/fresh-ui/tests/publish-size.test.ts` (checks both `@netscript/fresh-ui` and `@netscript/fresh-ui-themes`)                                                         |
 | CSS refactors keep every rule and its cascade order               | `.llm/tools/fitness/compare-css-parity.ts`, `deno task css:parity`                                                                                                         |
 | Carriers match their sources                                      | `deno task check:assets-barrel`                                                                                                                                            |

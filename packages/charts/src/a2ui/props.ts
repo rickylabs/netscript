@@ -111,6 +111,13 @@ function decode(schema: Bag, value: unknown): unknown {
   return undefined;
 }
 
+/** The properties that name a column with dates. */
+const DATE_COLUMNS: Readonly<Record<string, readonly string[] | undefined>> = {
+  OverTime: ['x'],
+  Days: ['day'],
+  Spans: ['start', 'end'],
+};
+
 export function chartProps(
   schema: A2uiComponentSchema,
   wire: Bag,
@@ -137,7 +144,8 @@ export function chartProps(
       delete props.locale;
     }
   }
-  if (schema.name === 'OverTime' || schema.name === 'Days') {
+  const dates = DATE_COLUMNS[schema.name];
+  if (dates) {
     if (typeof props.timeZone === 'string') {
       try {
         new Intl.DateTimeFormat('en', { timeZone: props.timeZone });
@@ -146,12 +154,19 @@ export function chartProps(
       }
     }
     const zone = String(props.timeZone ?? 'UTC');
-    const column = String(props.x ?? props.day);
-    if (column) {
-      for (const row of props.data as Bag[]) {
+    for (const row of props.data as Bag[]) {
+      // Two properties can name the same column.
+      for (const column of new Set(dates.map((key) => String(props[key])))) {
+        if (!column) continue;
         const parsed = position(row[column], zone);
-        row[column] = schema.name === 'Days' && typeof parsed === 'number' ? null : parsed;
+        row[column] = schema.name !== 'OverTime' && typeof parsed === 'number' ? null : parsed;
       }
+    }
+    for (const key of ['now', 'from']) {
+      if (props[key] === undefined) continue;
+      const parsed = position(props[key], zone);
+      if (parsed instanceof Date) props[key] = parsed;
+      else delete props[key];
     }
     if (Array.isArray(props.view)) {
       const view = props.view.map((value) => position(value, zone));

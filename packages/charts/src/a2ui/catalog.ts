@@ -9,6 +9,7 @@ import {
   RADAR_ENGLISH,
   RANKING_ENGLISH,
   SCATTER_ENGLISH,
+  SPANS_ENGLISH,
   SPREAD_ENGLISH,
   SWARM_ENGLISH,
 } from '../domain/messages.ts';
@@ -68,6 +69,7 @@ const messages: ChartMessages = {
   ...RADAR_ENGLISH,
   ...RANKING_ENGLISH,
   ...SCATTER_ENGLISH,
+  ...SPANS_ENGLISH,
   ...SPREAD_ENGLISH,
   ...SWARM_ENGLISH,
 };
@@ -98,7 +100,7 @@ function chart(
     properties: {
       ...inline ? {} : common,
       ...properties,
-      ...choices ? { form: choice(choices) } : {},
+      ...choices ? { suggest: choice(choices), form: choice(choices) } : {},
     },
   };
 }
@@ -111,6 +113,7 @@ const schemas = [
     y: column,
     label: text,
     before: measure,
+    against: object({ y: column, label: text, tone }, ['y', 'label']),
     goal: target,
     parts: list(measure),
     count: measure,
@@ -128,7 +131,6 @@ const schemas = [
   chart('Trend', 'Show a small chart beside a number.', ['values'], {
     values: list(nullable),
     before: list(nullable),
-    suggest: choice(forms.trend),
     part: number,
     was: number,
     label: text,
@@ -209,6 +211,19 @@ const schemas = [
     groups: list(object({ name: text, values: list(number), tone }, ['name', 'values'])),
     max: number,
   }),
+  chart('Spans', 'Show how long each item runs and how large it is.', [
+    ...namedKeys,
+    'start',
+    'end',
+  ], {
+    ...named,
+    start: column,
+    end: column,
+    detail: column,
+    now: text,
+    from: text,
+    timeZone: text,
+  }),
 ];
 
 function freeze<T>(value: T): T {
@@ -219,7 +234,7 @@ function freeze<T>(value: T): T {
   return value;
 }
 
-/** Schemas for all sixteen charts. Pass this catalog to composeA2uiCatalogs. */
+/** Schemas for all seventeen charts. Pass this catalog to composeA2uiCatalogs. */
 export const CHARTS_A2UI_CATALOG: A2uiCatalogDefinition = freeze({
   catalogId: CHARTS_CATALOG_ID,
   title: 'NetScript charts',

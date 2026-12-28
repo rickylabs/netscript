@@ -105,8 +105,8 @@ export function readCgroupMemoryLimitBytes(
  *
  * When bounded container memory is known (`>= 2 GiB`), targets ~50% of container
  * memory (giving `2048 MB` on `4 GiB` containers and `1024 MB` on `2 GiB`), clamped
- * safely inside `[512, 4096]` MB so V8 leaves room for native sockets, Prisma WASM,
- * and OS buffers. Tiny containers (`< 1024 MiB`) reserve up to 60% floored at 256 MB.
+ * safely inside `[512, 4096]` MB so V8 leaves room for native sockets, WASM
+ * dependencies, and OS buffers. Tiny containers (`< 1024 MiB`) reserve up to 60% floored at 256 MB.
  */
 export function computeContainerV8HeapMb(
   type: CompileTarget['type'],

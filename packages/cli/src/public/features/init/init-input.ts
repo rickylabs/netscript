@@ -1,5 +1,5 @@
 import type { InitAgentInput } from '../agent/init/init-agent-input.ts';
-import type { DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
+import type { DatabaseDriver, DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
 import type { CacheBackendChoice } from '../../../kernel/domain/cache-backend.ts';
 import type { EditorChoice } from '../../../kernel/domain/scaffold/workspace-config.ts';
 
@@ -7,6 +7,7 @@ import type { EditorChoice } from '../../../kernel/domain/scaffold/workspace-con
 export interface InitCommandInput {
   readonly appName?: string;
   readonly db?: DbEngineChoice | string;
+  readonly databaseDriver?: DatabaseDriver | string;
   readonly service?: boolean;
   readonly serviceName?: string;
   readonly modelName?: string;

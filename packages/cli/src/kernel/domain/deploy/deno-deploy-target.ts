@@ -21,8 +21,10 @@ export interface DenoDeployTargetDefaults {
   readonly prod?: boolean;
   /** Entrypoint module passed to `deno deploy`. */
   readonly entrypoint?: string;
-  /** Path to an env file loaded via `deno deploy env load`. */
+  /** Path to an env file passed via `--env-file`. */
   readonly envFile?: string;
+  /** For `logs`: capture currently available logs and exit instead of streaming live (`--once`). */
+  readonly once?: boolean;
 }
 
 /** Dependencies injected into a {@link DenoDeployTarget}. */
@@ -39,10 +41,12 @@ export interface DenoDeployTargetDeps {
  * Deno Deploy cloud deploy target (Archetype 7 — the tier-1 MARQUEE adapter).
  *
  * Implements the subset of the canonical 7-op {@link DeployTargetPort} that the
- * hosted platform supports today: `plan` (preflight + unstable-API guard, no
+ * hosted platform CLI supports today: `plan` (preflight + unstable-API guard, no
  * platform mutation), `up` (`deno deploy [--prod]` — the one-click push),
- * `down` (delete the deployment), `status`, and `logs`. Host `install`/
- * `uninstall` are N/A for a hosted platform.
+ * `status` (`deno deploy apps get`), and `logs` (`deno deploy logs [--once]`).
+ * Host `install`/`uninstall` are N/A for a hosted platform, and `down` is
+ * omitted because `@deno/deploy` has no CLI delete subcommand (apps are deleted
+ * from the Deno Deploy console).
  *
  * `rollback` and `secrets` are intentionally omitted: per R-DEPLOY-3 they route
  * through reserved deploy **core** conventions. Per the port docstring, an
@@ -56,7 +60,6 @@ export class DenoDeployTarget implements DeployTargetPort {
   readonly operations: readonly DeployTargetOperation[] = [
     'plan',
     'up',
-    'down',
     'status',
     'logs',
   ];
@@ -113,27 +116,18 @@ export class DenoDeployTarget implements DeployTargetPort {
     );
   };
 
-  /** Bring the deployment down (platform-native delete). */
-  down = async (request: DeployTargetRequest): Promise<DeployTargetResult> => {
-    const result = await this.#cli.remove(this.#invocation(request));
-    this.#assertOk('down', result.code, result.stderr);
-    return this.#result(
-      'down',
-      `${this.label} down: deployment deleted for ${request.projectRoot}.`,
-    );
-  };
-
-  /** Report deployment status. */
+  /** Report application status via `deno deploy apps get`. */
   status = async (request: DeployTargetRequest): Promise<DeployTargetResult> => {
     const result = await this.#cli.status(this.#invocation(request));
     this.#assertOk('status', result.code, result.stderr);
     return this.#result('status', result.stdout.trim() || `${this.label} status: no deployments.`);
   };
 
-  /** Tail deployment logs. */
+  /** Stream live deployment logs (or capture once when `once` is set). */
   logs = async (request: DeployTargetRequest): Promise<DeployTargetResult> => {
     const result = await this.#cli.logs(this.#invocation(request));
     this.#assertOk('logs', result.code, result.stderr);
+    if (result.streamed) return this.#result('logs', '');
     return this.#result('logs', result.stdout.trim() || `${this.label} logs: no output.`);
   };
 
@@ -145,6 +139,7 @@ export class DenoDeployTarget implements DeployTargetPort {
       prod: this.#defaults.prod,
       entrypoint: this.#defaults.entrypoint,
       envFile: this.#defaults.envFile,
+      ...(this.#defaults.once ? { once: true } : {}),
     };
   }
 

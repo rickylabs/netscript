@@ -26,7 +26,7 @@ async function mergedImports(
 }
 
 Deno.test('standalone ui:add supplies the app Preact import without a registry dependency', async () => {
-  assertEquals((await mergedImports([])).preact, 'npm:preact@^11.2.0');
+  assertEquals((await mergedImports([])).preact, 'npm:preact@^11.3.0');
 });
 
 Deno.test('a subpath dependency maps the package root so the subpath import resolves', async () => {
@@ -104,7 +104,7 @@ Deno.test('importEntryForDependency normalises every specifier shape', () => {
     ],
     // A version-less subpath still has to lose the subpath, or the alias doubles it.
     ['jsr:@netscript/sdk/desktop', { key: '@netscript/sdk', value: 'jsr:@netscript/sdk' }],
-    ['npm:preact@^11.2.0', { key: 'preact', value: 'npm:preact@^11.2.0' }],
+    ['npm:preact@^11.3.0', { key: 'preact', value: 'npm:preact@^11.3.0' }],
     [
       'npm:@preact/signals@^2.0.1/runtime',
       { key: '@preact/signals', value: 'npm:@preact/signals@^2.0.1' },

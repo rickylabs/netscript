@@ -9,6 +9,8 @@ export interface RouteConfig {
   skipAppWrapper?: boolean;
   /** Render the route without layouts inherited from parent directories. */
   skipInheritedLayouts?: boolean;
+  /** Override app-level streaming for this route. Partial responses remain buffered. */
+  stream?: boolean;
 }
 
 /** Request-local inputs shared by middleware and route handlers. */
@@ -53,7 +55,7 @@ export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 
 export type RequestHandler<State, Data = unknown> = (
   ctx: HandlerContext<State> & {
     /** Render a complete document or supply the page body to the file route's layout and app shell. */
-    render(content: PageContent, init?: ResponseInit): Promise<Response>;
+    render(content: PageContent, init?: ResponseInit & { stream?: boolean }): Promise<Response>;
   },
 ) => HandlerReturn<Data> | Promise<HandlerReturn<Data>>;
 

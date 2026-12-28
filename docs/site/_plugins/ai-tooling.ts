@@ -1,8 +1,10 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { CALLOUT_TYPES, calloutType } from '../../../tools/docs-site/callout-types.ts';
 import { Page } from 'lume/core/file.ts';
 import { releaseVersion } from '../_data.ts';
 import { buildLlmsFull, sectionOf, SECTIONS } from './llms-policy.ts';
 import { TREE_SOURCE_ATTRIBUTE } from './file-tree.ts';
+import { diagramName } from '../../../tools/docs-site/diagram-figure.ts';
 import { ALERT_ATTRIBUTE } from './callout.ts';
 
 /**
@@ -83,6 +85,25 @@ export function aiTooling(options: AiToolingOptions = {}) {
 
   return (site: Lume.Site) => {
     const origin = site.options.location;
+    // Resolve article-relative links and interactive frames before extracting either edition.
+    site.addEventListener('afterRender', () => {
+      for (const page of site.pages) {
+        const article = page.document?.querySelector('article.ns-prose');
+        if (!article) continue;
+        for (const element of article.querySelectorAll('[href], [src], [data-preview-url]')) {
+          for (const name of ['href', 'src', 'data-preview-url']) {
+            const raw = element.getAttribute(name);
+            if (!raw || raw.startsWith('#')) continue;
+            // Browsers can navigate a heading in HTML, but not in a plain Markdown response.
+            const href = name === 'href' && !/^(?:[a-z]+:|\/\/)/i.test(raw)
+              ? raw.replace(/\/index\.md(?=#)/, '/')
+              : raw;
+            const resolved = resolveDocsUrl(origin, href, { currentLogicalPage: page.data.url });
+            if (resolved !== raw) element.setAttribute(name, resolved);
+          }
+        }
+      }
+    });
 
     site.addEventListener('afterRender', () => {
       const infos: PageInfo[] = [];
@@ -254,7 +275,14 @@ function blockMd(node: ChildNode, origin: URL): string {
     case 'h5':
     case 'h6': {
       const text = singleLineMd(inlineChildren(el, origin));
-      return text ? `${'#'.repeat(Number(tag[1]))} ${text}` : '';
+      if (!text) return '';
+      const id = el.getAttribute('id')?.trim();
+      const defaultSlug = text.toLowerCase().trim()
+        .replace(/[^\p{Letter}\p{Number}\s-]/gu, '')
+        .replace(/[\s_-]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const suffix = id && /^[A-Za-z0-9_-]+$/.test(id) && id !== defaultSlug ? ` {#${id}}` : '';
+      return `${'#'.repeat(Number(tag[1]))} ${text}${suffix}`;
     }
     case 'p':
       return paragraphMd(inlineChildren(el, origin));
@@ -485,6 +513,12 @@ function figureMd(fig: Element, origin: URL): string {
   if (caption) {
     const text = singleLineMd(inlineChildren(caption, origin));
     if (text) parts.push(`*${text}*`);
+  }
+  // The source of a diagram says in text what its drawing shows.
+  if (img && fig.classList.contains('ns-diagram')) {
+    const name = diagramName(img.getAttribute('src') ?? '');
+    const source = Deno.readTextFileSync(new URL(`../_diagrams/${name}.mmd`, import.meta.url));
+    parts.push(`\`\`\`mermaid\n${source.trim()}\n\`\`\``);
   }
   return parts.join('\n\n');
 }

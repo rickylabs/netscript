@@ -6,14 +6,14 @@ import {
   loadInstallationSecret,
 } from '@netscript/service/auth';
 import { db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { createDrizzleCheckoutStore } from './adapters/drizzle-checkout-store.ts';
+import { createDrizzleProductStore } from './adapters/drizzle-product-store.ts';
+import { createDrizzleReportStore } from './adapters/drizzle-report-store.ts';
+import { createDrizzleShopStore } from './adapters/drizzle-shop-store.ts';
+import { createDrizzleStorefront } from './adapters/drizzle-storefront.ts';
 import { createMail } from './adapters/mail.ts';
 import { createOrderMail } from './adapters/order-mail.ts';
-import { createPrismaAccounts } from './adapters/prisma-accounts.ts';
-import { createPrismaCheckoutStore } from './adapters/prisma-checkout-store.ts';
-import { createPrismaProductStore } from './adapters/prisma-product-store.ts';
-import { createPrismaReportStore } from './adapters/prisma-report-store.ts';
-import { createPrismaShopStore } from './adapters/prisma-shop-store.ts';
-import { createPrismaStorefront } from './adapters/prisma-storefront.ts';
 import { createRecordActivityPublisher } from './adapters/record-activity.ts';
 import { createSignIn } from './adapters/sign-in.ts';
 import { createTestPayments } from './adapters/test-payments.ts';
@@ -23,16 +23,15 @@ import { createReports } from './application/reports.ts';
 import { createShop } from './application/shop.ts';
 import { createShopService } from './service.ts';
 
-const database = await db.getClient();
 // Aspire creates the secret of this installation. Every private key of the shop comes from it.
 const secret = await loadInstallationSecret();
 const mail = createMail(env);
 const { signIn, authenticator } = await createSignIn({
-  database,
+  database: db,
   mail,
   appName: '{{projectName}}',
   key: (purpose) => deriveInternalCredential(secret, `shop/${purpose}`),
-  identify: createPrismaAccounts(database).identify,
+  identify: createDrizzleAccounts(db).identify,
 });
 
 const payments = createTestPayments();
@@ -40,16 +39,16 @@ const activity = createRecordActivityPublisher();
 
 export const routerName = 'shop';
 export const serviceBuilder = createShopService({
-  storefront: createPrismaStorefront(database),
+  storefront: createDrizzleStorefront(db),
   checkout: createCheckout({
-    store: createPrismaCheckoutStore(database),
+    store: createDrizzleCheckoutStore(db),
     payments,
     activity,
     confirm: createOrderMail(mail, '{{projectName}}'),
   }),
-  products: createProducts(createPrismaProductStore(database)),
-  shop: createShop({ store: createPrismaShopStore(database), payments, activity }),
-  reports: createReports(createPrismaReportStore(database)),
+  products: createProducts(createDrizzleProductStore(db)),
+  shop: createShop({ store: createDrizzleShopStore(db), payments, activity }),
+  reports: createReports(createDrizzleReportStore(db)),
   signIn,
   mail,
   authenticators: [

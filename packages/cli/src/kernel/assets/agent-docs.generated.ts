@@ -9,7 +9,7 @@ export const EMBEDDED_AGENT_DOCS_PROVENANCE = { schemaVersion: 1, version: '0.0.
 /** Same-release package export subpaths used for exact installed-version API generation. */
 // deno-fmt-ignore
 export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readonly string[]>> = {
-  "@netscript/ai": [".","./a2ui","./a2ui/express","./a2ui/macros","./a2ui/mcp","./agent","./anthropic","./contracts","./mcp","./mcp-apps","./ollama","./openai-compatible","./openai-embeddings","./openrouter","./ports","./skills","./testing","./tools"],
+  "@netscript/ai": [".","./a2ui","./a2ui/agent","./a2ui/decision","./a2ui/elemental","./a2ui/express","./a2ui/inference","./a2ui/macros","./a2ui/mcp","./agent","./anthropic","./contracts","./mcp","./mcp-apps","./ollama","./openai-compatible","./openai-embeddings","./openrouter","./ports","./skills","./testing","./tools"],
 
   "@netscript/aspire": [".","./adapters","./application","./config","./constants","./public","./schema","./testing","./types"],
 
@@ -19,7 +19,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/auth-workos": ["."],
 
-  "@netscript/charts": [".","./a2ui","./cohort","./compare","./days","./flow","./funnel","./goal","./hours","./marks","./over-time","./questions","./radar","./ranking","./rows","./scatter","./share","./spread","./swarm","./trend"],
+  "@netscript/charts": [".","./a2ui","./cohort","./compare","./days","./flow","./funnel","./goal","./hours","./marks","./over-time","./questions","./radar","./ranking","./rows","./scatter","./share","./spans","./spread","./swarm","./trend"],
 
   "@netscript/cli": [".","./scaffolding","./testing"],
 
@@ -29,7 +29,19 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
-  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./commands/prisma","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./extensions","./pg-fast","./ports","./ports/operations","./runtime","./scripts","./testing","./tracing"],
+  "@netscript/database": [".","./commands","./commands/postgres","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./pg-fast","./ports","./ports/operations","./runtime"],
+
+  "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
+
+  "@netscript/database-drizzle-mssql": [".","./migrations","./testing"],
+
+  "@netscript/database-drizzle-mysql": [".","./migrations","./testing"],
+
+  "@netscript/database-drizzle-postgres": [".","./effect","./extensions","./migrations","./realtime","./rls","./testing"],
+
+  "@netscript/database-drizzle-sqlite": [".","./migrations","./testing"],
+
+  "@netscript/database-drizzle-turso": [".","./migrations","./testing"],
 
   "@netscript/devtools-core": [".","./contracts/v1"],
 
@@ -57,7 +69,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-ai-core": [".","./contracts/v1"],
 
-  "@netscript/plugin-auth": [".","./adapter-cli","./authenticator","./contracts","./plugin","./public","./scaffold","./services","./streams","./streams/server"],
+  "@netscript/plugin-auth": [".","./adapter-cli","./authenticator","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./plugin","./public","./scaffold","./services","./streams","./streams/server"],
 
   "@netscript/plugin-auth-core": [".","./authenticator","./config","./contracts/v1","./domain","./ports","./presets","./sdk","./streams","./telemetry","./testing"],
 
@@ -69,23 +81,21 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-notifications-core": [".","./channels","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./postgres","./sdk","./sdk/browser-push","./server","./testing"],
 
-  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
+  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-sagas-core": [".","./abstracts","./adapters","./agent","./builders","./config","./contracts/v1","./discovery","./domain","./integration/commands","./integration/publisher","./integration/workers","./middleware","./ports","./presets","./runtime","./stores","./stores/backends","./streams","./telemetry","./testing","./transports"],
 
   "@netscript/plugin-streams": [".","./adapter-cli","./aspire","./cli","./e2e","./scaffold","./service","./services"],
 
-  "@netscript/plugin-streams-core": [".","./admin","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
+  "@netscript/plugin-streams-core": [".","./admin","./cdc","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
 
-  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
+  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-triggers-core": [".","./adapters","./builders","./config","./contracts/v1","./discovery","./domain","./ports","./public","./runtime","./stores","./telemetry","./testing"],
 
-  "@netscript/plugin-workers": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./jobs/health-check.ts","./runtime","./scaffold","./service","./services","./streams","./streams/server","./worker"],
+  "@netscript/plugin-workers": [".","./adapter-cli","./aspire","./cli","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./doctor","./jobs/health-check.ts","./runtime","./scaffold","./service","./services","./streams","./streams/server","./worker"],
 
   "@netscript/plugin-workers-core": [".","./abstracts","./builders","./config","./contracts/v1","./discovery","./executor","./integration/commands","./presets","./registry","./runtime","./schemas","./shutdown","./state","./stores","./streams","./telemetry","./testing","./workflow"],
-
-  "@netscript/prisma-adapter-mysql": ["."],
 
   "@netscript/push-fcm": [".","./testing"],
 
@@ -95,7 +105,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/runtime-config": ["."],
 
-  "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./query-client/hydration","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
+  "@netscript/sdk": [".","./auto-update","./cache","./cache/db-invalidation","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./query-client/hydration","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
 
   "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./mcp","./rate-limit","./rpc-path"],
 

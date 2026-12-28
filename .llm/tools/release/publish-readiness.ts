@@ -3,11 +3,6 @@ import {
   scanNetscriptJsrSpecifiers,
   type SpecifierScanResult,
 } from '../validation/check-netscript-jsr-specifiers.ts';
-import {
-  DESCRIPTION_MAX_BYTES,
-  extractTagline,
-  taglineBytes,
-} from '../validation/check-jsr-tagline-length.ts';
 import { validateReadmeStandard } from '../validation/check-readme-standard.ts';
 import { exists } from '../deps/workspace.ts';
 import { DOCS_ROOT_HELP, type DocsRoot, takeDocsRoot } from '../docs/docs-root.ts';
@@ -318,24 +313,9 @@ export async function auditFirstPublishPackages(
       violations.push(violation(member, 'README.md', 'readme-missing', 'README.md is required'));
     }
     if (readme !== undefined) {
-      for (const finding of validateReadmeStandard(readme)) {
-        violations.push(violation(member, 'README.md', `readme-${finding.rule}`, finding.message));
-      }
-      const tagline = extractTagline(readme);
-      const bytes = taglineBytes(readme);
-      if (!tagline) {
-        violations.push(
-          violation(member, 'README.md', 'tagline-missing', 'JSR tagline is required'),
-        );
-      } else if (bytes > DESCRIPTION_MAX_BYTES) {
-        violations.push(
-          violation(
-            member,
-            'README.md',
-            'tagline-bytes',
-            `JSR tagline is ${bytes} bytes; maximum is ${DESCRIPTION_MAX_BYTES}`,
-          ),
-        );
+      for (const finding of validateReadmeStandard(readme, { expectedName: member.name })) {
+        const rule = finding.rule.startsWith('tagline-') ? finding.rule : `readme-${finding.rule}`;
+        violations.push(violation(member, 'README.md', rule, finding.message));
       }
     }
 

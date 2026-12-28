@@ -69,19 +69,19 @@ The engine reads no key and serializes the bag nowhere. It travels one way, to t
 
 ```text
 AgentLoopInput.context
-  ├─▶ ChatClientRequest.context ─▶ toTanstackChatClient ─▶ chat({ context, metadata })
-  │                                                          (middleware / devtools only —
-  │                                                           never the provider wire request)
+  ├─▶ ChatClientRequest.context ─▶ toTanstackChatClient ─▶ chat({ context })
+  │                                                          (middleware / server tools only —
+  │                                                           never wire metadata)
   └─▶ ToolInvocationOptions.context ─▶ bridgeHandler ─▶ AiToolInvocationContext.metadata
 ```
 
-- **The gate is the bridge.** `messages`, `systemPrompts`, `tools`, and `modelOptions` are the only
-  four `chat()` keys that reach a provider; the context is passed to `context`/`metadata` and folded
-  into none of them. TanStack documents `TextOptions.metadata` as "Adapters never forward this field
-  onto the provider wire request".
-- **The contrast is `GenerationOptions`.** That type *is* a path to the provider
-  (`providerOptions` merges verbatim into `modelOptions`), which is precisely why it cannot serve as
-  the app-context carrier.
+- **The gate is the bridge.** `messages`, `systemPrompts`, `tools`, `toolChoice`, `reasoning`,
+  `promptCache`, and `modelOptions` are the keys that shape provider wire requests; `RequestContext`
+  passes strictly to `chat({ context })` and never to `metadata` (which `@tanstack/openai-base`
+  forwards onto OpenAI Responses wire bodies).
+- **The contrast is `GenerationOptions`.** That type _is_ a path to the provider (`providerOptions`
+  merges into the adapter's validated `modelOptions`), which is precisely why it cannot serve as the
+  app-context carrier.
 - **`ToolHandler` gained an optional second parameter** (`ToolInvocationOptions`) rather than a new
   port method, so every existing `(call) => result` handler stays assignable and no
   `ToolRegistryPort` implementation needs a change.

@@ -22,10 +22,17 @@ const PACKAGES = [
 export function signInFiles(
   app: string,
   service: string,
+  engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
     [`services/${service}/src/application/sign-in.ts`, TEMPLATE_KEYS.starterSignInPort],
     [`services/${service}/src/adapters/sign-in.ts`, TEMPLATE_KEYS.starterSignIn],
+    [
+      `services/${service}/src/adapters/drizzle-db.ts`,
+      engine === 'postgres'
+        ? TEMPLATE_KEYS.starterDrizzleDbPostgres
+        : TEMPLATE_KEYS.starterDrizzleDbSqlite,
+    ],
     [`services/${service}/src/adapters/mail.ts`, TEMPLATE_KEYS.starterMail],
     [`apps/${app}/lib/calls.ts`, TEMPLATE_KEYS.starterCalls],
     [`apps/${app}/lib/format.ts`, TEMPLATE_KEYS.starterFormat],

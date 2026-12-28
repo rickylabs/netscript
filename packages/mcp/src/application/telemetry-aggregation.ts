@@ -19,6 +19,13 @@ import {
   type SpanTreeNode,
   type TelemetryDomain,
 } from '../domain/telemetry/telemetry-summaries.ts';
+import {
+  type DbTelemetrySpanLike,
+  detectDbBottleneckRecommendations,
+  summarizeDbRuntimeMetrics,
+} from '../domain/db/db-bottleneck-remediation.ts';
+import { sanitizeSqlForLabel } from '../domain/db/db-sanitization.ts';
+import type { DbRuntimeMetricSample } from '../ports/db-metrics-snapshot-port.ts';
 
 export const TELEMETRY_DOMAINS: readonly TelemetryDomain[] = [
   'service',
@@ -35,7 +42,10 @@ const SERVICE_NAME = 'service.name';
 const OUTCOME = SagaAttributes.OUTCOME;
 const OTEL_DB_ATTRIBUTE_PREFIX = 'db.';
 const DB_STATEMENT = 'db.statement';
+const DB_QUERY_SUMMARY = 'db.query.summary';
+const DB_SPACE = 'netscript.db.space';
 const DB_OPERATION = 'db.operation.name';
+const DB_COLLECTION = 'db.collection.name';
 const MAX_ANALYSIS_RESULTS = 20;
 const MAX_DB_LABEL_LENGTH = 120;
 
@@ -314,6 +324,8 @@ export function aggregateDbBottlenecks(
     /** The backend already resolved the exact logical resource or replica filter. */
     readonly resourceSelected?: boolean;
     readonly limit?: number;
+    /** Optional real OTel/NetScript database meter samples (omitted when unavailable). */
+    readonly metrics?: readonly DbRuntimeMetricSample[];
   },
 ): DbBottleneckSummary {
   const selected = completedDurations(
@@ -324,9 +336,12 @@ export function aggregateDbBottlenecks(
       )
       .filter(isDbSpan),
   );
+  const labelsBySpan = new Map<TelemetrySpan, string>();
   const groups = new Map<string, Array<{ span: TelemetrySpan; durationMs: number }>>();
   for (const item of selected) {
-    groups.set(dbLabel(item.span), [...(groups.get(dbLabel(item.span)) ?? []), item]);
+    const label = formatDbOperationLabel(item.span);
+    labelsBySpan.set(item.span, label);
+    groups.set(label, [...(groups.get(label) ?? []), item]);
   }
   const operations: DbOperationSummary[] = [...groups.entries()].map(([operation, items]) => ({
     operation,
@@ -339,7 +354,27 @@ export function aggregateDbBottlenecks(
     a.operation.localeCompare(b.operation)
   )
     .slice(0, boundedLimit(options.limit));
-  return { sinceUnixMs: options.sinceUnixMs, sampleCount: selected.length, operations };
+
+  const filteredMetrics = (options.metrics ?? []).filter((sample) =>
+    (sample.timestampUnixMs === undefined || sample.timestampUnixMs >= options.sinceUnixMs) &&
+    (options.resourceSelected || !options.service || !sample.service ||
+      sample.service === options.service)
+  );
+  const metricsSummary = summarizeDbRuntimeMetrics(filteredMetrics);
+  const recommendations = detectDbBottleneckRecommendations({
+    spans: selected.map((item) => item.span),
+    labelsBySpan,
+    operations,
+    metrics: metricsSummary,
+  });
+
+  return {
+    sinceUnixMs: options.sinceUnixMs,
+    sampleCount: selected.length,
+    operations,
+    ...(metricsSummary ? { metrics: metricsSummary } : {}),
+    ...(recommendations.length > 0 ? { recommendations } : {}),
+  };
 }
 
 function completedDurations(
@@ -369,21 +404,42 @@ function isDbSpan(span: TelemetrySpan): boolean {
     key.startsWith('netscript.kv.') || key.startsWith(OTEL_DB_ATTRIBUTE_PREFIX)
   );
 }
-function dbLabel(span: TelemetrySpan): string {
-  const kv = span.attributes[KVAttributes.KV_OPERATION];
-  const dbOperation = span.attributes[DB_OPERATION];
-  const statement = span.attributes[DB_STATEMENT];
-  const raw = typeof kv === 'string'
+/**
+ * Format one database or KV span label using exact 5-branch precedence:
+ * 1. `netscript.kv.operation`
+ * 2. `[<netscript.db.space>] <db.query.summary>` (or `<db.query.summary>`)
+ * 3. `<db.operation.name> <db.collection.name>` (requires both)
+ * 4. sanitized `db.statement`
+ * 5. `span.name`
+ */
+export function formatDbOperationLabel(span: DbTelemetrySpanLike): string {
+  const kv = nonEmptyAttr(span, KVAttributes.KV_OPERATION);
+  const summary = nonEmptyAttr(span, DB_QUERY_SUMMARY);
+  const space = nonEmptyAttr(span, DB_SPACE);
+  const dbOperation = nonEmptyAttr(span, DB_OPERATION);
+  const collection = nonEmptyAttr(span, DB_COLLECTION);
+  const statement = nonEmptyAttr(span, DB_STATEMENT);
+  const sanitizedStatement = statement ? sanitizeSqlForLabel(statement) : '';
+
+  const raw = kv
     ? kv
-    : typeof dbOperation === 'string'
-    ? dbOperation
-    : typeof statement === 'string'
-    ? statement
+    : summary
+    ? (space ? `[${space}] ${summary}` : summary)
+    : dbOperation && collection
+    ? `${dbOperation} ${collection}`
+    : sanitizedStatement.length > 0
+    ? sanitizedStatement
     : span.name;
   const normalized = raw.replace(/\s+/g, ' ').trim();
   return normalized.length <= MAX_DB_LABEL_LENGTH
     ? normalized
     : `${normalized.slice(0, MAX_DB_LABEL_LENGTH - 1)}…`;
+}
+function nonEmptyAttr(span: DbTelemetrySpanLike, key: string): string | undefined {
+  const value = span.attributes[key];
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 function attributeString(span: TelemetrySpan, key: string): string | undefined {
   const value = span.attributes[key];

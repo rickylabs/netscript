@@ -23,6 +23,13 @@ async function loadPresetCss(preset: string): Promise<string> {
   );
 }
 
+/** `assets/theme-preset.json` of a new app: the settings of the theme, with those of its charts. */
+async function loadPresetData(preset: string): Promise<string> {
+  return await Deno.readTextFile(
+    new URL(`../../../../../fresh-ui/registry/theme/presets/${preset}.json`, import.meta.url),
+  );
+}
+
 Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves all non-brand tokens', async () => {
   const fs = new MemoryFileSystemAdapter();
   const baseCss = await loadPresetCss('studio-utility');
@@ -398,20 +405,7 @@ Deno.test('#2869: ui:theme rejects symlinked assets/tokens.css before any outsid
 Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cleanly, and preserves them on tokens build', async () => {
   const fs = new MemoryFileSystemAdapter();
   const baseCss = await loadPresetCss('studio-cloud');
-  const initialPreset = `${
-    JSON.stringify(
-      {
-        version: 2,
-        id: 'studio-cloud',
-        language: 'studio',
-        flavor: 'cloud',
-        density: 'comfortable',
-        sourceDensity: 'Comfortable',
-      },
-      null,
-      2,
-    )
-  }\n`;
+  const initialPreset = await loadPresetData('studio-cloud');
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   await fs.writeFile('/app/assets/tokens.css', baseCss);
@@ -688,20 +682,7 @@ Deno.test('_app.tsx template THEME_INIT_SCRIPT respects visitor choice over sche
 Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned, preserves it on tokens build, and resets cleanly', async () => {
   const fs = new MemoryFileSystemAdapter();
   const baseCss = await loadPresetCss('studio-cloud');
-  const initialPreset = `${
-    JSON.stringify(
-      {
-        version: 2,
-        id: 'studio-cloud',
-        language: 'studio',
-        flavor: 'cloud',
-        density: 'comfortable',
-        sourceDensity: 'Comfortable',
-      },
-      null,
-      2,
-    )
-  }\n`;
+  const initialPreset = await loadPresetData('studio-cloud');
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   await fs.writeFile('/app/assets/tokens.css', baseCss);

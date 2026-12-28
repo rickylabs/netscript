@@ -170,6 +170,7 @@ Deno.test('both CI tiers prepare images before the unchanged one-pass suite with
   for (
     const [job, tier, suite] of [
       ['scaffold-runtime', 'postgres', 'scaffold.runtime'],
+      ['scaffold-runtime-drizzle', 'postgres', 'scaffold.runtime.drizzle'],
       ['scaffold-runtime-sqlite', 'sqlite', 'scaffold.runtime.sqlite'],
     ]
   ) {

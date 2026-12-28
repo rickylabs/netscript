@@ -11,6 +11,11 @@ import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../constants/scaffold/scaffold-files.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { generateTsAspireConfig } from '../../templates/aspire/generate-aspire-config.ts';
+import {
+  generateDrizzleDatabaseFacadeMod,
+  generateMultiEngineDatabaseRegistry,
+  type MultiEngineDatabaseTarget,
+} from '../../templates/drizzle/generate-drizzle-workspace.ts';
 import { regenerateAspireHelpersWithDependencies } from '../service/workspace-mutator.ts';
 import type { GeneratedSourceFormatterPort } from '../../ports/generated-source-formatter-port.ts';
 import {
@@ -20,7 +25,8 @@ import {
 } from '../aspire/apphost-package-dependencies.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ScaffolderPort, TemplatePort } from '../../ports/template-port.ts';
-import type { DbEngine } from '../../domain/db-engine.ts';
+import type { DatabaseDriver, DbEngine } from '../../domain/db-engine.ts';
+import { mapEngine } from './workspace-resolver.ts';
 
 /** Appsettings database entry data written after a DB workspace is scaffolded. */
 export interface DatabaseAppsettingsMutation {
@@ -28,6 +34,8 @@ export interface DatabaseAppsettingsMutation {
   readonly configKey: string;
   /** Database engine identifier. */
   readonly engine: DbEngine;
+  /** Database driver family (`drizzle`). */
+  readonly driver?: DatabaseDriver;
   /** Aspire resource or SQLite file name for the database. */
   readonly databaseName: string;
 }
@@ -62,43 +70,25 @@ export class DatabaseWorkspaceMutator {
       });
     }
 
+    const isFileBacked = database.engine === 'sqlite' || database.engine === 'turso';
+    const isServerEngine = !isFileBacked;
     databases[database.configKey] = {
       Enabled: true,
       Engine: toConfigEngine(database.engine),
-      Mode: database.engine === 'sqlite' ? undefined : 'Container',
+      Mode: isFileBacked ? 'Local' : 'Container',
       DatabaseName: database.databaseName,
-      ...(database.engine === 'sqlite' ? {} : { Persistent: true }),
-      ...(database.engine === 'sqlite' ? {} : { DataPath: `.data/${database.configKey}` }),
+      ...(isFileBacked ? {} : { Persistent: true }),
+      ...(isFileBacked
+        ? { DataPath: `.data/${database.configKey}/${database.databaseName}` }
+        : database.engine === 'mssql'
+        ? {}
+        : { DataPath: `.data/${database.configKey}` }),
+      AutoMigrate: 'on-start',
+      AutoSeed: 'on-empty',
+      ...(isServerEngine ? { RoleScoped: true } : {}),
     };
     if (typeof netScript.PrimaryDatabase !== 'string') {
       netScript.PrimaryDatabase = database.configKey;
-    }
-    const primaryDatabase = typeof netScript.PrimaryDatabase === 'string'
-      ? netScript.PrimaryDatabase
-      : database.configKey;
-    const tools = ensureRecord(netScript, 'Tools');
-    const prismaStudio = tools['prisma-studio'];
-    if (prismaStudio === undefined) {
-      tools['prisma-studio'] = {
-        Enabled: true,
-        TaskName: 'db:studio',
-        Database: primaryDatabase,
-        Description: 'Prisma Studio for database management',
-      };
-    } else if (typeof prismaStudio === 'object' && prismaStudio !== null) {
-      const studioRecord = prismaStudio as Record<string, unknown>;
-      if (typeof studioRecord.Database !== 'string') {
-        studioRecord.Database = primaryDatabase;
-      }
-      if (typeof studioRecord.TaskName !== 'string') {
-        studioRecord.TaskName = 'db:studio';
-      }
-      if (typeof studioRecord.Description !== 'string') {
-        studioRecord.Description = 'Prisma Studio for database management';
-      }
-      if (typeof studioRecord.Enabled !== 'boolean') {
-        studioRecord.Enabled = true;
-      }
     }
 
     await this.fs.writeFile(path, JSON.stringify(root, null, 2) + '\n');
@@ -176,6 +166,66 @@ export class DatabaseWorkspaceMutator {
     await this.fs.writeFile(path, JSON.stringify(root, null, 2) + '\n');
   }
 
+  /** Regenerate `database/registry.ts` and `database/mod.ts` from configured `appsettings.json` databases. */
+  async regenerateDatabaseFacade(projectRoot: string): Promise<void> {
+    const appsettingsPath = join(projectRoot, SCAFFOLD_FILES.APPSETTINGS);
+    if (!(await this.fs.exists(appsettingsPath))) return;
+
+    const root = asMutableRecord(JSON.parse(await this.fs.readFile(appsettingsPath)) as unknown);
+    const netScript = asMutableRecord(root.NetScript ?? {});
+    const databases = asMutableRecord(netScript.Databases ?? {});
+    const targets: MultiEngineDatabaseTarget[] = [];
+
+    for (const [configKey, value] of Object.entries(databases)) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) continue;
+      const entry = value as Record<string, unknown>;
+      if (entry.Enabled === false) continue;
+      const engine = mapEngine(entry.Engine);
+      targets.push({
+        configKey,
+        engine,
+        ...(await this.exportsTelemetry(projectRoot, engine) ? {} : { telemetry: false }),
+      });
+    }
+
+    const databaseRoot = join(projectRoot, SCAFFOLD_DIRS.DATABASE);
+    if (targets.length === 0) {
+      for (const staleFile of ['registry.ts', SCAFFOLD_FILES.MOD]) {
+        const stalePath = join(databaseRoot, staleFile);
+        if (await this.fs.exists(stalePath)) {
+          await this.fs.remove(stalePath);
+        }
+      }
+      return;
+    }
+
+    const declaredPrimary = typeof netScript.PrimaryDatabase === 'string'
+      ? netScript.PrimaryDatabase
+      : undefined;
+    const primary = targets.find((t) => t.configKey === declaredPrimary) ?? targets[0]!;
+    await this.fs.createDir(databaseRoot);
+    await this.scaffolder.writeFile(
+      join(databaseRoot, 'registry.ts'),
+      generateMultiEngineDatabaseRegistry(targets, primary.configKey),
+      true,
+    );
+    await this.scaffolder.writeFile(
+      join(databaseRoot, SCAFFOLD_FILES.MOD),
+      generateDrizzleDatabaseFacadeMod(primary.engine),
+      true,
+    );
+  }
+
+  /** Whether the engine module of this project exports what `database/registry.ts` needs for spans. */
+  private async exportsTelemetry(projectRoot: string, engine: DbEngine): Promise<boolean> {
+    const path = join(projectRoot, SCAFFOLD_DIRS.DATABASE, engine, SCAFFOLD_FILES.MOD);
+    // A new target writes its module after this step.
+    if (!(await this.fs.exists(path))) return true;
+    const source = (await this.fs.readFile(path)).replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+    return /\bexport\s+(?:function|const)\s+databaseTelemetry\b/.test(source) ||
+      /\bexport\s*\{[^}]*\bdatabaseTelemetry\s*[,}]/.test(source);
+  }
+
   /** Regenerate `aspire.config.json` with the configured DB engines. */
   async regenerateAspireConfig(projectRoot: string): Promise<void> {
     const aspireDir = join(projectRoot, SCAFFOLD_DIRS.ASPIRE_TS);
@@ -210,7 +260,7 @@ export class DatabaseWorkspaceMutator {
   }
 }
 
-function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite' {
+function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite' | 'Turso' {
   switch (engine) {
     case 'postgres':
       return 'Postgres';
@@ -220,6 +270,8 @@ function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sql
       return 'Mssql';
     case 'sqlite':
       return 'Sqlite';
+    case 'turso':
+      return 'Turso';
   }
 }
 

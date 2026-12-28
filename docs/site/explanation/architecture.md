@@ -12,9 +12,9 @@ way the dependencies point. NetScript is a set of Deno-native framework packages
 [JSR](https://jsr.io), composed into a running backend by **first-party plugins** and orchestrated
 locally by **Aspire**.
 
-{{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "A NetScript workspace as four stacked layers: typed contracts at the base, packages and plugins composed on top, the host wiring plugins through generated registries, and the runtime executing services and background processors — all orchestrated by Aspire.", caption: "The four layers an app author works with: typed contracts, packages and plugins, the host that assembles them, and the runtime that executes services and background processors." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "The layers of a NetScript app. An app layer with Fresh UI and the SDK stands on a plugin layer with services, workers, sagas, triggers, streams and auth. Both stand on a framework base of packages, runtime and database adapters. Aspire runs all of them.", caption: "The layers an app author works with. Each layer builds on the one below, and Aspire runs them all." }) }}
 
-This page explains why NetScript is split the way it is. For hands-on work, use the
+The sections below give the reasons for this split. For hands-on work, use the
 [tutorials]({{ "tut:index" |> xref }}) and the guides and recipes in [Build]({{ "howto:index" |> xref }}); the
 [glossary](/glossary/) defines each term.
 
@@ -36,18 +36,22 @@ Two consequences explain most of the design decisions you will meet:
 [Contracts &amp; type flow]({{ "explain:contracts" |> xref }}) covers the rationale for this
 contract-first stance.
 
-## Four layers, one direction of dependency
+## Layers and dependency direction {#four-layers-one-direction-of-dependency}
 
-Each layer depends only on the layers beneath it, and no layer edits another boundary's code. From
-the bottom up:
+The **app layer** holds your pages and the SDK that calls your services. The **plugin layer** holds
+the services and the capabilities that you enable. The **framework base** holds the packages, the
+runtime and the database adapters. Each layer depends only on the layers beneath it, and no layer
+edits another boundary's code. Aspire starts the processes of all three.
+
+The sections below go from the contracts, which every layer imports, up to the running processes.
 
 ### Typed contracts
 
-The contract layer holds schemas and types that describe what a service accepts and returns, with
-almost no runtime and no dependencies of its own. A contract is a plain object built from
-`@orpc/contract` and zod schemas. The service that *implements* it and the client that *calls* it
+A contract holds the schemas and types that describe what a service accepts and returns, with almost
+no runtime and no dependencies of its own. It is a plain object built from `@orpc/contract` and zod
+schemas. The service that *implements* it and the client that *calls* it
 import the same object, so the two cannot drift. Because contracts depend on nothing, every layer
-above can depend on them.
+can depend on them.
 
 A shape change is therefore a type error at compile time, not a 500 in production. The contract
 machinery (`@orpc/contract`, zod, and `implement()`) is the subject of
@@ -66,7 +70,7 @@ Above the contracts sit two kinds of building block:
   small surface and never reaches into another package's internals.
 - **Plugins** turn that substrate into a *capability*: workers, sagas, triggers, auth, streams. A
   plugin **composes** packages; it does not redefine them. It declares its capability by
-  registering named **contributions** (a service, a background processor, a Prisma schema fragment,
+  registering named **contributions** (a service, a background processor, a Drizzle space,
   a stream topic) and leaves the wiring to the host.
 
 A plugin depends on packages, packages depend on contracts, and the arrow never reverses. A workers
@@ -107,36 +111,7 @@ contract, and all started together by Aspire. Two kinds of process run here:
 
 The topology below is a fully loaded workspace, with every first-party plugin enabled.
 
-```text
-                              ┌───────────────────────────────────┐
-                              │            Aspire AppHost          │
-                              │   dashboard  the URL Aspire prints│
-                              │  provisions Postgres + Redis (KV)  │
-                              └───────────────┬───────────────────┘
-                                              │ wires env, ports, resources
-            ┌─────────────────────────────────┼─────────────────────────────────┐
-            │                                  │                                 │
-   ┌────────▼────────┐                ┌────────▼─────────────────────────┐
-   │  example service │                │      PLUGIN SERVICES (oRPC)      │
-   │   users (service)│                ├──────────────────────────────────┤
-   │  /api/rpc/*      │                │  workers (jobs/tasks)            │
-   │  oRPC contract   │                │  sagas (durable flows)           │
-   └────────┬─────────┘                │  triggers (raw ingress)          │
-            │                          │  auth (oRPC /api/rpc)            │
-            │ contracts                └────────┬─────────────────────────┘
-            │ (@orpc/contract + zod)            │
-            │                          ┌────────▼─────────┐
-   ┌────────▼──────────────────────────┴──────────────────┴──────────────────────┐
-   │                  PACKAGES  (@netscript/* platform substrate)                  │
-   │  config · runtime-config · service · contracts · sdk · plugin · database      │
-   │  queue · kv · cron · logger · telemetry · aspire                              │
-   └────────┬──────────────────────────────────────────────────────────┬──────────┘
-            │ produces durable change-data events                       │
-   ┌────────▼─────────┐                                      ┌──────────▼─────────┐
-   │  streams  (port)  │  durable-stream service             │  Postgres / Redis   │
-   │  HTTP / SSE       │  workers · auth · sagas mirror here  │  (relational + KV)  │
-   └───────────────────┘                                      └────────────────────┘
-```
+{{ comp.diagram({ src: "/assets/diagrams/workspace-topology.svg", alt: "A workspace with every first-party plugin. The Aspire AppHost provisions Postgres and Redis and wires env, ports and resources into the users example service and into the plugin services: workers, sagas, triggers and auth. Both build on the @netscript packages. The packages produce durable change-data events for the streams service and use Postgres and Redis." }) }}
 
 Read the picture in three bands. **Aspire** sits on top as the local orchestrator:
 `cd aspire && aspire start` brings up Postgres and Redis (the default cache backend; `garnet` or
@@ -191,9 +166,9 @@ backends, and the per-backend capability matrix; the guide is
 
 The same shape appears elsewhere. The [`queue`](/reference/queue/) package defines one port behind
 four backends (Deno&nbsp;KV, Redis, RabbitMQ, and PostgreSQL). The
-[`database`](/reference/database/) package wraps a relational engine behind a port: Postgres is the
-recommended engine, and `mysql`, `mssql`, or `sqlite` are selected with `--db` at scaffold time.
-Durable sagas persist through a `kv` or `prisma` store.
+[`database`](/reference/database/) package wraps a relational engine behind seven narrow ports:
+Postgres is the recommended engine, and `mysql`, `mssql`, `sqlite`, or `turso` are selected with
+`--db` at scaffold time. Durable sagas persist through a `kv` or `database` store.
 
 Swapping a backend is therefore a configuration change, not a rewrite: the contract is the port,
 and adapters are interchangeable behind it.
@@ -212,12 +187,12 @@ At startup, `loadConfig` and `initConfig` resolve the authored form into a valid
 `NetScriptConfig`; `getConfig` is the synchronous read path after initialization.
 
 Capability switches live in the wiring layer, not in code: the saga durable store
-(`NETSCRIPT_SAGA_STORE=kv|prisma`), the queue provider, and the active auth backend
+(`NETSCRIPT_SAGA_STORE=kv|database`), the queue provider, and the active auth backend
 (`NETSCRIPT_AUTH_BACKEND`). The same split explains a scaffold detail: `databases.config` can be
 empty in `netscript.config.ts` while Aspire provisions the chosen engine and `appsettings.json`
-describes it. Postgres is the recommended engine; `mysql`, `mssql`, or `sqlite` are selected with
-`--db` at scaffold time, and `sqlite` is file-backed, so it has no Aspire container resource. See
-[Runtime configuration]({{ "cap:runtime-config" |> xref }}).
+describes it. Postgres is the recommended engine; `mysql`, `mssql`, `sqlite`, or `turso` are
+selected with `--db` at scaffold time, and `sqlite` and local `turso` are file-backed with no
+Aspire container resource. See [Runtime configuration]({{ "cap:runtime-config" |> xref }}).
 
 ## Naming conventions
 
@@ -246,7 +221,7 @@ through a builder.
 
 Failure handling is explicit too. Handlers throw rich errors, and a supervisor, not a scatter of
 defensive `try/catch` blocks inside the handler, decides whether to restart or escalate and owns the
-telemetry for that decision. The durable runtime persists through a selectable `kv` or `prisma`
+telemetry for that decision. The durable runtime persists through a selectable `kv` or `database`
 store. [The durability model]({{ "explain:durability-model" |> xref }}) covers the full flow.
 
 ## Built-in observability

@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import freshUiRegistry from '../../registry.json' with { type: 'json' };
 import type { ComponentContract, StyleExtension } from '../../contracts.ts';
 import { componentContracts } from '../../contracts.ts';

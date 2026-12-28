@@ -88,6 +88,7 @@ export type {
   TriggerEventStatus,
   TriggerHandler,
   TriggerId,
+  TriggerIdempotencyTerminalStatus,
   TriggerKind,
   TriggerKnownKind,
   TriggerPayload,

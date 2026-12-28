@@ -22,8 +22,8 @@ export interface NavigationGroup {
 interface WorkspaceFrameProps {
   readonly pathname: string;
   readonly navigation: readonly NavigationGroup[];
-  /** The pages above the open one. Its own name comes from the navigation. */
-  readonly path?: readonly { readonly label: string; readonly href: string }[];
+  /** The pages above the open one. Its own name comes from the navigation, if it stands there. */
+  readonly path?: readonly { readonly label: string; readonly href?: string }[];
   /** What the page search finds besides the navigation, and its name for a screen reader. */
   readonly commands?: readonly CommandGroup[];
   readonly searchLabel: string;

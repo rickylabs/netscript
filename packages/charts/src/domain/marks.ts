@@ -195,6 +195,8 @@ export interface BetweenProps<Row> {
   readonly y: NumberColumn<Row>;
   /** The column of the second line. The gap looks different where the first line is lower. */
   readonly than: NumberColumn<Row>;
+  /** The name of the gap in the legend. Without it, the legend only has the two lines. */
+  readonly label?: string;
 }
 
 /**

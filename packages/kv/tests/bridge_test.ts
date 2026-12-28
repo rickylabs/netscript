@@ -5,10 +5,10 @@
  * atomic, watch, close, enqueue/listenQueue stubs) and
  * {@linkcode createNetscriptDb} factory with the in-memory backend.
  *
- * Direct bridge tests use the MemoryKvAdapter which only supports string/number
- * key parts. Indexed collection tests go through `createNetscriptDb` with
- * `{ provider: 'memory' }` which uses kvdex's built-in `MapKv` (handles
- * `Uint8Array` key parts that kvdex uses for encoded index values).
+ * Basic `createNetscriptDb` tests exercise `{ provider: 'memory' }` (kvdex's
+ * built-in `mapKv()`), while indexed-collection tests over
+ * {@linkcode WatchableKvBridge} (memory and Redis/Garnet, including colons and
+ * mixed key-part types) live in `bridge-kvdex-indices_test.ts`.
  *
  * @module
  */
@@ -647,7 +647,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        numbers: collection(model<number>()),
+        numbers: collection({ model: model<number>() }),
       },
       { provider: 'memory' },
     );
@@ -666,15 +666,13 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        users: collection(
-          model<{ name: string; age: number }>(),
-          {
-            indices: {
-              name: 'primary',
-              age: 'secondary',
-            },
+        users: collection({
+          model: model<{ name: string; age: number }>(),
+          indices: {
+            name: 'primary',
+            age: 'secondary',
           },
-        ),
+        }),
       },
       { provider: 'memory' },
     );
@@ -684,11 +682,11 @@ Deno.test(
     await db.users.add({ name: 'Carol', age: 30 });
 
     // Primary index lookup
-    const alice = await db.users.findByPrimaryIndex('name', 'Alice');
+    const alice = await db.users.findBy('name', 'Alice');
     assertEquals(alice?.value.name, 'Alice');
 
     // Secondary index lookup
-    const age30 = await db.users.findBySecondaryIndex('age', 30);
+    const age30 = await db.users.getManyBy('age', 30);
     assertEquals(age30.result.length, 2);
   },
 );
@@ -698,7 +696,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(model<string>()),
+        items: collection({ model: model<string>() }),
       },
       { provider: 'memory' },
     );
@@ -720,7 +718,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        things: collection(model<number>()),
+        things: collection({ model: model<number>() }),
       },
       { provider: 'memory' },
     );
@@ -739,7 +737,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(model<string>()),
+        items: collection({ model: model<string>() }),
       },
       { provider: 'memory' },
     );
@@ -755,19 +753,17 @@ Deno.test(
 );
 
 Deno.test(
-  'createNetscriptDb — memory backend supports countBySecondaryIndex',
+  'createNetscriptDb — memory backend supports countBy',
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(
-          model<{ label: string; priority: number }>(),
-          {
-            indices: {
-              label: 'primary',
-              priority: 'secondary',
-            },
+        items: collection({
+          model: model<{ label: string; priority: number }>(),
+          indices: {
+            label: 'primary',
+            priority: 'secondary',
           },
-        ),
+        }),
       },
       { provider: 'memory' },
     );
@@ -777,45 +773,43 @@ Deno.test(
     await db.items.add({ label: 'c', priority: 1 });
     await db.items.add({ label: 'd', priority: 3 });
 
-    const countP1 = await db.items.countBySecondaryIndex('priority', 1);
+    const countP1 = await db.items.countBy('priority', 1);
     assertEquals(countP1, 2);
 
-    const countP2 = await db.items.countBySecondaryIndex('priority', 2);
+    const countP2 = await db.items.countBy('priority', 2);
     assertEquals(countP2, 1);
 
-    const countP3 = await db.items.countBySecondaryIndex('priority', 3);
+    const countP3 = await db.items.countBy('priority', 3);
     assertEquals(countP3, 1);
   },
 );
 
 Deno.test(
-  'createNetscriptDb — memory backend supports updateByPrimaryIndex',
+  'createNetscriptDb — memory backend supports updateBy',
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(
-          model<{ label: string; priority: number }>(),
-          {
-            indices: {
-              label: 'primary',
-              priority: 'secondary',
-            },
+        items: collection({
+          model: model<{ label: string; priority: number }>(),
+          indices: {
+            label: 'primary',
+            priority: 'secondary',
           },
-        ),
+        }),
       },
       { provider: 'memory' },
     );
 
     await db.items.add({ label: 'target', priority: 5 });
 
-    const result = await db.items.updateByPrimaryIndex(
+    const result = await db.items.updateBy(
       'label',
       'target',
       { priority: 10 },
     );
     assert(result.ok);
 
-    const updated = await db.items.findByPrimaryIndex('label', 'target');
+    const updated = await db.items.findBy('label', 'target');
     assertEquals(updated?.value.priority, 10);
   },
 );
@@ -825,7 +819,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(model<string>()),
+        items: collection({ model: model<string>() }),
       },
       { provider: 'memory' },
     );
@@ -846,7 +840,7 @@ Deno.test(
   async () => {
     const db = await createNetscriptDb(
       {
-        items: collection(model<string>()),
+        items: collection({ model: model<string>() }),
       },
       { provider: 'memory' },
     );
@@ -859,17 +853,12 @@ Deno.test(
 );
 
 // ---------------------------------------------------------------------------
-// WatchableKvBridge + kvdex integration (string-only key operations)
+// WatchableKvBridge + kvdex integration (basic CRUD)
 //
-// These test the bridge as a kvdex backend using string-only collections
-// (no Uint8Array key parts). This validates the bridge's get/set/list/atomic
-// methods work correctly with kvdex's internal machinery.
-//
-// NOTE: Indexed collection tests are NOT included here because kvdex encodes
-// index values as Uint8Array key parts, which the MemoryKvAdapter doesn't
-// preserve through its key storage. For indexed collections, use
-// `createNetscriptDb` with `{ provider: 'memory' }` (MapKv) or the
-// Redis/Garnet backend (the bridge's production target).
+// Validates that the bridge's get/set/list/atomic methods work end-to-end with
+// kvdex's internal machinery. Primary/secondary index isolation (colons,
+// numeric/bigint/boolean/Uint8Array key parts, ordering) over both memory and
+// Redis/Garnet bridges is covered in `bridge-kvdex-indices_test.ts`.
 // ---------------------------------------------------------------------------
 
 import { kvdex } from '@olli/kvdex';
@@ -882,7 +871,7 @@ function createSimpleBridgeDb() {
     // deno-lint-ignore no-explicit-any
     kv: bridge as any,
     schema: {
-      items: collection(model<string>()),
+      items: collection({ model: model<string>() }),
     },
   });
   return { db, bridge, adapter };

@@ -1,0 +1,14 @@
+surface("invite")
+root = Card(Column([
+  Text("Invite a person to the team"),
+  TextField("Email", $/email, "name@example.com", _, [?email]),
+  ChoicePicker([
+    { label: "Viewer", value: "viewer" },
+    { label: "Admin", value: "admin" },
+  ], $/role, "Role", "mutuallyExclusive"),
+  Button(Text("Send"), Event("invite", {
+    email: $/email, role: $/role
+  }), variant="primary"),
+]))
+$/email = "jonas@example.com"
+$/role = ["admin"]

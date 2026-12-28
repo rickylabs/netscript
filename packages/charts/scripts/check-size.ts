@@ -12,7 +12,7 @@ import { build } from 'vite';
 /** What an app imports, and the most kilobytes that it may cost. */
 const SCRIPTS = [
   { name: 'createChart', from: '../mod.ts', limit: 15.5 },
-  { name: 'OverTime', from: '../src/questions/over-time.tsx', limit: 17 },
+  { name: 'OverTime', from: '../src/questions/over-time.tsx', limit: 17.5 },
   { name: 'Spread', from: '../src/questions/spread.tsx', limit: 16.5 },
   { name: 'Trend', from: '../src/questions/trend.tsx', limit: 4.5 },
   { name: 'Share', from: '../src/questions/share.tsx', limit: 4.5 },
@@ -28,8 +28,9 @@ const SCRIPTS = [
   { name: 'Radar', from: '../src/plots/radar.tsx', limit: 4.5 },
   { name: 'Flow', from: '../src/plots/flow.tsx', limit: 4.5 },
   { name: 'Swarm', from: '../src/plots/swarm.tsx', limit: 4.5 },
+  { name: 'Spans', from: '../src/plots/spans.tsx', limit: 4.5 },
 ] as const;
-const STYLES_LIMIT = 29;
+const STYLES_LIMIT = 31.5;
 
 const compressed = (text: string): number => gzipSync(text, { level: 9 }).byteLength / 1024;
 

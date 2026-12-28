@@ -6,16 +6,16 @@
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AgentToRendererMessage } from './messages.ts';
+import { isMessageTooDeep, isNonEmptyString, isRecord } from './schema/guards.ts';
 import {
   type A2uiValidationIssue,
   checkAllowedKeys,
-  isNonEmptyString,
-  isRecord,
+  checkId,
   parseComponentsList,
   parseFunctionCall,
   parseFunctionResponse,
   parseMetadata,
-} from './schema-primitives.ts';
+} from './schema/primitives.ts';
 import { A2UI_PROTOCOL_VERSION } from './types.ts';
 
 const CREATE_SURFACE_KEYS = new Set([
@@ -38,6 +38,9 @@ function validateAgentToRenderer(
 } {
   if (!isRecord(value)) {
     return { issues: [{ message: 'A2UI message must be an object.' }] };
+  }
+  if (isMessageTooDeep(value)) {
+    return { issues: [{ message: 'A2UI message is nested too deeply.' }] };
   }
   const issues: A2uiValidationIssue[] = [];
   if (value.version !== A2UI_PROTOCOL_VERSION) {
@@ -64,12 +67,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, CREATE_SURFACE_KEYS, ['createSurface'], issues);
-    if (!isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"createSurface.surfaceId" must be a non-empty string.',
-        path: ['createSurface', 'surfaceId'],
-      });
-    }
+    checkId(payload.surfaceId, ['createSurface', 'surfaceId'], issues);
     if (payload.catalogId !== undefined && !isNonEmptyString(payload.catalogId)) {
       issues.push({
         message: '"createSurface.catalogId" must be a non-empty string.',
@@ -122,12 +120,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, UPDATE_COMPONENTS_KEYS, ['updateComponents'], issues);
-    if (!isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"updateComponents.surfaceId" must be a non-empty string.',
-        path: ['updateComponents', 'surfaceId'],
-      });
-    }
+    checkId(payload.surfaceId, ['updateComponents', 'surfaceId'], issues);
     const components = parseComponentsList(
       payload.components,
       ['updateComponents', 'components'],
@@ -152,12 +145,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, UPDATE_DATA_MODEL_KEYS, ['updateDataModel'], issues);
-    if (!isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"updateDataModel.surfaceId" must be a non-empty string.',
-        path: ['updateDataModel', 'surfaceId'],
-      });
-    }
+    checkId(payload.surfaceId, ['updateDataModel', 'surfaceId'], issues);
     if (payload.path !== undefined && typeof payload.path !== 'string') {
       issues.push({
         message: '"updateDataModel.path" must be a string.',
@@ -193,12 +181,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, DELETE_SURFACE_KEYS, ['deleteSurface'], issues);
-    if (!isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"deleteSurface.surfaceId" must be a non-empty string.',
-        path: ['deleteSurface', 'surfaceId'],
-      });
-    }
+    checkId(payload.surfaceId, ['deleteSurface', 'surfaceId'], issues);
     if (issues.length > 0 || !isNonEmptyString(payload.surfaceId)) return { issues };
     return {
       value: { version: A2UI_PROTOCOL_VERSION, deleteSurface: { surfaceId: payload.surfaceId } },
@@ -215,18 +198,10 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, CALL_RENDERER_FN_KEYS, ['callRendererFunction'], issues);
-    if (payload.surfaceId !== undefined && !isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"callRendererFunction.surfaceId" must be a non-empty string.',
-        path: ['callRendererFunction', 'surfaceId'],
-      });
+    if (payload.surfaceId !== undefined) {
+      checkId(payload.surfaceId, ['callRendererFunction', 'surfaceId'], issues);
     }
-    if (!isNonEmptyString(payload.functionCallId)) {
-      issues.push({
-        message: '"callRendererFunction.functionCallId" must be a non-empty string.',
-        path: ['callRendererFunction', 'functionCallId'],
-      });
-    }
+    checkId(payload.functionCallId, ['callRendererFunction', 'functionCallId'], issues);
     const callFn = parseFunctionCall(
       payload.callFunction,
       ['callRendererFunction', 'callFunction'],
@@ -255,7 +230,7 @@ function validateAgentToRenderer(
     return { value: { version: A2UI_PROTOCOL_VERSION, agentFunctionResponse: resp } };
   }
 
-  issues.push({ message: `Unknown agent-to-renderer message arm "${arm}".`, path: [arm ?? ''] });
+  issues.push({ message: 'Unknown agent-to-renderer message arm.', path: [arm ?? ''] });
   return { issues };
 }
 

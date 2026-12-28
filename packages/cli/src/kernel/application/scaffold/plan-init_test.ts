@@ -404,7 +404,7 @@ Deno.test('scaffoldRoot writes an Aspire-free appsettings.json when --no-aspire 
   assert(result.filesCreated.includes(appsettingsPath));
   const netScript = JSON.parse(scaffolder.files.get(appsettingsPath) ?? '{}').NetScript;
   assertEquals(netScript.Name, 'deploy-app');
-  assertEquals(netScript.Databases.postgres.Mode, 'External');
+  assertEquals(netScript.Databases.main.Mode, 'External');
   assertEquals(netScript.Services['probe-svc'].Port, 61432);
   assertEquals(netScript.Apps, undefined);
   assertEquals(netScript.Tools, undefined);

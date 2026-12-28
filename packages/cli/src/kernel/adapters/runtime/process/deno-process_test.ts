@@ -61,3 +61,48 @@ Deno.test('DenoProcess retains exact output within its capture capacity', async 
   assertEquals(result.stdout, 'within\n');
   assertEquals(result.stderr, 'error\n');
 });
+
+Deno.test('DenoProcess streams output before child exit when stdio is inherit', async () => {
+  const runnerUrl = new URL('./deno-process.ts', import.meta.url).href;
+  const childScript = `
+    import { DenoProcess } from ${JSON.stringify(runnerUrl)};
+    const result = await new DenoProcess().exec(
+      Deno.execPath(),
+      ['eval', 'console.log("streamed-before-exit"); await new Promise((r) => setTimeout(r, 10_000));'],
+      { stdio: 'inherit', timeoutMs: 10_000 },
+    );
+    Deno.exit(result.code);
+  `;
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ['eval', '--no-check', childScript],
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).spawn();
+
+  const reader = child.stdout.getReader();
+  const decoder = new TextDecoder();
+  let seen = '';
+  const startedAt = performance.now();
+  try {
+    while (!seen.includes('streamed-before-exit')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value, { stream: true });
+    }
+    const elapsedMs = performance.now() - startedAt;
+    assert(seen.includes('streamed-before-exit'), 'expected log line to flush before exit');
+    assert(
+      elapsedMs < 5_000,
+      `expected live log line well before 10s child sleep, got ${Math.round(elapsedMs)}ms`,
+    );
+  } finally {
+    try {
+      child.kill('SIGKILL');
+    } catch { /* already exited */ }
+    reader.releaseLock();
+    await child.stdout.cancel().catch(() => {});
+    await child.stderr.cancel().catch(() => {});
+    await child.status.catch(() => {});
+  }
+});

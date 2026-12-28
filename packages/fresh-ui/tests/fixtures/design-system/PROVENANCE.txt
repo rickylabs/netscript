@@ -1,0 +1,7 @@
+Source: docs/site/_plan/samples/design-system/{icons,marks,tokens}.json
+Snapshot commit: 0b4ca27e8826858a2a22f3c4384076b21dc8c554 (2026-12-20)
+
+This directory is the package-local reference snapshot for @netscript/fresh-ui
+icon, mark, and theme tests (tests/netscript-icons.test.tsx and
+tests/tokens/netscript-theme.test.ts). Update these files intentionally when
+the approved design tokens, icons, or marks change.

@@ -53,6 +53,11 @@ export interface SecretFieldProps
   helpText?: string;
   /** Placeholder shown when the write-only input is empty. */
   placeholder?: string;
+  /**
+   * Shortened form of the stored secret that the server made, such as `whsec_****cdef`. It stands
+   * in place of the dots, so somebody can tell two secrets apart. Never pass the whole secret.
+   */
+  preview?: string;
   /** Controls whether an unmodified stored secret submits `unchangedToken` or omits the field. */
   unchangedMode?: SecretFieldUnchangedMode;
   /** Sentinel value submitted in `'token'` mode when a stored secret is kept unchanged. */
@@ -163,6 +168,7 @@ export function SecretField({
   error,
   helpText,
   placeholder,
+  preview,
   unchangedMode = 'token',
   unchangedToken = SECRET_FIELD_UNCHANGED_TOKEN,
   clearToken = SECRET_FIELD_CLEAR_TOKEN,
@@ -291,12 +297,24 @@ export function SecretField({
             )
             : field.hasStoredValue && !field.isCleared
             ? (
-              <span
-                class='ns-secret-field__mask'
-                data-scope='secret-field'
-                data-part='mask'
-                aria-hidden='true'
-              />
+              preview
+                ? (
+                  <span
+                    class='ns-secret-field__preview'
+                    data-scope='secret-field'
+                    data-part='preview'
+                  >
+                    {preview}
+                  </span>
+                )
+                : (
+                  <span
+                    class='ns-secret-field__mask'
+                    data-scope='secret-field'
+                    data-part='mask'
+                    aria-hidden='true'
+                  />
+                )
             )
             : (
               <span

@@ -8,18 +8,17 @@ next: { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stre
 
 # The page builder and the query island
 
-In this chapter you render the orders table with NetScript's `definePage` builder and its
-**layer / partial / island** triad, and hydrate a TanStack Query island so the table reads and
-mutates on the client. At the end the dashboard renders from cache and refetches in the background.
-This is the longest chapter in the track.
+Render the orders table with NetScript's `definePage` builder and its layer / partial / island triad,
+and hydrate a TanStack Query island so the table reads and mutates on the client. The dashboard renders
+from cache and refetches in the background. This is the longest chapter in the track.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -50,7 +49,7 @@ Three terms carry this chapter:
   caption: "The definePage triad",
   rows: [
     { name: "Layer", type: "withLayer(name, Component, config)", desc: "A named region of the page. Each layer has its own server loader, its own fallback skeleton, and its own staleness window. The page is a composition of layers." },
-    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through. It lets one layer refresh on the server without a full page navigation — the cache-first refresh path." },
+    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through, refreshing one layer on the server without a full page navigation." },
     { name: "Island", type: "a layer whose Component is a Fresh island", desc: "An interactive layer that hydrates in the browser. Here it is the QueryIsland: client-side reads, refetch, and optimistic mutations." }
   ]
 }) }}
@@ -58,7 +57,7 @@ Three terms carry this chapter:
 A `definePage` page places several layers in a layout, each fed by its own loader. The server renders
 every layer from cache, and the island layer then handles interactivity in the browser.
 
-## Step 1 — Declare the route contract
+## Step 1: Declare the route contract
 
 A NetScript route declares its own typed search params. `defineRouteContract` from
 `@netscript/fresh/route` builds the schema, and `paginationSearchSchema` and `fallback` give safe
@@ -91,13 +90,12 @@ throwing, so a hand-edited URL never returns a 500. Every NetScript route that p
 `limit` and `offset` through the same `paginationSearchSchema()` instead of reading `searchParams` by
 hand.
 
-## Step 2 — Define the page and cache-first resource pipeline
+## Step 2: Define the page and cache-first resource pipeline
 
-The page reads data through request-scoped **resource factories**: `.withResource(name, factory)`
-computes a value once per render, however many layers ask for it. The server-rendered `list` table
-and the `ordersQuery` island seed need the same cached orders slice, so the KV read happens once and
-both share it. [Request-scoped resources](/web-layer/resources/) covers resolution order, the shared
-store and dedup spans:
+A request-scoped resource factory computes a value once per render for all layers that ask for it.
+The `list` table reads a cached entry from `ordersData`. The island uses a separate
+`dehydratedQuery` resource to prefetch orders into a query client for this request.
+[Request-scoped resources](/web-layer/resources/) covers resolution order and deduplication.
 
 ```tsx
 // apps/dashboard/routes/(dashboard)/dashboard/orders/index.tsx
@@ -114,7 +112,7 @@ export const ordersListPage = definePage()
   .withRoute(routes.dashboard.orders.$route)
   .withPolicy('balanced')
   .withTelemetry({ enabled: true, spanName: 'dashboard.orders.list' })
-  // Read once per request; the list and island layers share it.
+  // Read the cached entry for the server-rendered list.
   .withResource('ordersData', async (ctx) => {
     return await ordersQueries.list.getCachedEntry({
       limit: ctx.search.limit,
@@ -150,7 +148,7 @@ time went to KV, the orders service or the render.
 `dehydratedQuery` prefetches orders on the server and serializes the cache into the initial HTML, so
 the island doesn't refetch on hydrate.
 
-## Step 3 — Add layers and partials
+## Step 3: Add layers and partials
 
 Now add the visual regions: the server-rendered table, the interactive query island, and a stats
 panel loaded asynchronously through a deferred partial. Then lay them out and call `build()`. The
@@ -175,8 +173,6 @@ slot placement. The `partial` and `partialName` entries turn a layer into a refr
   })
   .withLayer('ordersQuery', OrdersQueryIsland, {
     loader: async (ctx) => {
-      // Same resource the list layer read — resolved once, shared here.
-      const entry = await ctx.resource('ordersData');
       const dehydratedState = await ctx.resource('dehydratedQuery');
       return {
         dehydratedState,
@@ -185,8 +181,6 @@ slot placement. The `partial` and `partialName` entries turn a layer into a refr
           offset: ctx.search.offset,
           status: ctx.search.status,
         },
-        initialOrders: entry?.data,
-        cachedAt: entry?.cachedAt,
       };
     },
     staleTime: 15_000,
@@ -256,16 +250,16 @@ doesn't stream responses, so <code>Deferred</code> acts as a Suspense-ready boun
 streaming the resolved block into the response.
 {{ /comp }}
 
-## Step 4 — Hydrate the QueryIsland client-side
+## Step 4: Hydrate the QueryIsland client-side
 
-The island receives the server-prefetched query state as props. Call `hydrateFromDehydrated` during
-mount to warm the client cache, so `useQuery` resolves without a network call:
+Pass the prefetched state to `HydrationBoundary` inside `QueryIsland`. The boundary adds missing
+queries before the table renders. The island needs only the snapshot and the input that selects
+the orders page.
 
 ```tsx
 // apps/dashboard/routes/(dashboard)/dashboard/orders/(_islands)/OrdersQueryIsland.tsx
-import { useRef } from 'preact/hooks';
 import {
-  hydrateFromDehydrated,
+  HydrationBoundary,
   invalidateServerQueryCache,
   QueryIsland,
   useMutation,
@@ -278,19 +272,8 @@ function OrdersQueryInner(props) {
   const queryClient = useQueryClient();
   const listOptions = ordersQueries.list.queryOptions(props.input);
   const currentKey = listOptions.queryKey;
-  const hydratedRef = useRef(false);
-
-  // Warm the active island QueryClient from the server-dehydrated state, once, before first render.
-  if (!hydratedRef.current && props.dehydratedState) {
-    hydrateFromDehydrated(queryClient, props.dehydratedState);
-    hydratedRef.current = true;
-  }
-
-  // Resolves instantly from the hydrated cache (no spinner, no flash)
   const { data: orders, isRefetching } = useQuery({
     ...listOptions,
-    initialData: props.initialOrders,
-    initialDataUpdatedAt: props.cachedAt,
     staleTime: 15_000,
   });
 
@@ -320,17 +303,18 @@ function OrdersQueryInner(props) {
 export default function OrdersQueryIsland(props) {
   return (
     <QueryIsland>
-      <OrdersQueryInner {...props} />
+      <HydrationBoundary state={props.dehydratedState}>
+        <OrdersQueryInner input={props.input} />
+      </HydrationBoundary>
     </QueryIsland>
   );
 }
 ```
 
-The hydrated entries land in the island's shared QueryClient under the exact query keys the server
-used, so `useQuery` benefits only if `queryOptions(props.input)` produces the key the server
-prefetched. `initialData` comes from the explicit `initialOrders` prop and wins the mount-time
-handoff even if the shared client already holds an older entry; `initialDataUpdatedAt` keeps the KV
-entry's real age. Later optimistic writes and refetches take precedence over that seed.
+Use the same input on the server and in the island so `queryOptions(props.input)` selects the
+prefetched key. The snapshot carries each result and its update time. Sending `initialData` too
+would serialize the same orders twice. If the browser already has this key, the boundary applies
+a newer snapshot after the render commits and keeps newer browser data intact.
 
 The mutation clears two cache tiers in order:
 
@@ -341,7 +325,7 @@ The mutation clears two cache tiers in order:
 You need no API route of your own, and a reload between the two steps can't read around the entry
 just invalidated.
 
-## Step 5 — Render the Deferred stats layer
+## Step 5: Render the Deferred stats layer
 
 Render the asynchronously loaded stats with the `<Deferred>` component. It is a suspense boundary
 that wraps the promise and renders a fallback placeholder until it resolves:
@@ -397,7 +381,7 @@ deno task check
 - [ ] Advancing a status updates the row optimistically.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "Table is empty or spinning forever?" } }}
+{{ comp callout { type: "tip", title: "The table stays empty or keeps spinning" } }}
 A table that stays empty usually means the KV cache is cold and the loader returned
 <code>undefined</code> with nothing to refetch. Confirm <code>aspire start</code> is up, so
 <code>services__orders__http__0</code> resolves, and that <code>netscript db seed</code> ran. The
@@ -406,7 +390,7 @@ first request warms the cache; reload once.
 
 ## What you built
 
-A `definePage` orders page that renders cache-first through layers, partials and an island, and a
-hydrated `QueryIsland` that reads with `useQuery` and mutates optimistically with `useMutation`, all
-keyed off the same contract-derived helpers. The table is live on the client. Next, the *server*
-pushes rows into an open page over a durable StreamDB.
+A `definePage` orders page renders cache-first through layers, partials and an island, and a
+hydrated `QueryIsland` reads with `useQuery` and mutates optimistically with `useMutation`, all
+keyed off the same contract-derived helpers. The table is live on the client. The next step pushes
+rows from the *server* into an open page over a durable StreamDB.

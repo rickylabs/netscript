@@ -1,0 +1,210 @@
+/* The wall of themes. It rises out of the front, up to the header. */
+
+.is-wall {
+  overflow: hidden;
+}
+
+.wall {
+  position: fixed;
+  z-index: 20;
+  inset: 64px 0 0;
+  overflow: auto;
+  padding: 8px clamp(20px, 5vw, 72px) 72px;
+  background: var(--canvas);
+  overscroll-behavior: contain;
+}
+
+.wall__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 540px) 48px;
+  align-items: center;
+  gap: 4px 28px;
+}
+
+.wall h2 {
+  font-weight: 500;
+  font-size: clamp(44px, 5.2vw, 76px);
+  line-height: 1.06;
+  letter-spacing: -.048em;
+}
+.wall__head > p {
+  grid-area: 2 / 1;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 26px;
+}
+.wall__head > .icon-btn {
+  grid-area: 1 / 3;
+  width: 48px;
+  height: 48px;
+  margin-right: -12px;
+  color: var(--ink);
+}
+.open {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: start;
+  gap: 8px;
+  padding-top: 12px;
+}
+.open .field {
+  flex: 1 1 260px;
+  height: 52px;
+  padding: 0 4px 0 24px;
+}
+.open input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.open .field:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.open ::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+.open .open__file {
+  height: 52px;
+}
+.open .problem {
+  flex-basis: 100%;
+  padding: 8px 0 8px 24px;
+  color: var(--err);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 21px;
+}
+.wall h3 {
+  margin: 52px 0 22px;
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -.03em;
+}
+
+.wall__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 44px 48px;
+  padding-left: 10px;
+}
+
+.pic {
+  display: block;
+  min-width: 0;
+  scroll-margin: 40px;
+}
+
+.pic .raised {
+  --d: 8px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+  display: block;
+  transition: transform .16s var(--curve);
+}
+
+.pic img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--well);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.pic b {
+  position: relative;
+  display: inline-block;
+  margin: 18px 0 0 -10px;
+  padding-bottom: 7px;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -.022em;
+}
+
+.pic b::after {
+  content: '';
+  position: absolute;
+  right: 100%;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0;
+  transition: right .3s var(--curve);
+}
+
+.pic[aria-pressed='true'] b::after {
+  right: 0;
+  opacity: 1;
+}
+.pic:focus-visible {
+  outline-offset: 14px;
+}
+
+@media (hover: hover) {
+  .pic:hover .raised {
+    transform: translate(-2px, 2px);
+  }
+}
+
+.pic:active .raised {
+  transform: translate(-4px, 4px);
+}
+
+@media (width < 980px) {
+  .wall {
+    top: 56px;
+    padding: 12px 16px 48px;
+  }
+  .wall__head {
+    grid-template-columns: minmax(0, 1fr) 48px;
+  }
+  .wall__head > p {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .wall__head > .icon-btn {
+    grid-area: 1 / 2;
+  }
+  .open {
+    grid-area: 3 / 1 / 4 / 3;
+    margin-top: 14px;
+  }
+  .wall h3 {
+    margin: 36px 0 18px;
+    font-size: 26px;
+  }
+}
+
+@media (width < 600px) {
+  .wall__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 24px;
+    padding-left: 8px;
+  }
+  .pic .raised {
+    --d: 6px;
+  }
+  .pic b {
+    margin: 13px 0 0 -8px;
+    font-size: 18px;
+    line-height: 24px;
+  }
+}
+
+@media (width < 360px) {
+  .open .field {
+    padding-left: 14px;
+  }
+  .open .field .btn {
+    padding-inline: 14px;
+  }
+}

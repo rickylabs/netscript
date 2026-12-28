@@ -14,6 +14,7 @@ import { Scatter } from '../plots/scatter.tsx';
 import { Radar } from '../plots/radar.tsx';
 import { Flow } from '../plots/flow.tsx';
 import { Swarm } from '../plots/swarm.tsx';
+import { Spans } from '../plots/spans.tsx';
 import {
   type A2uiComponentRegistry,
   type A2uiComponentRegistryEntry,
@@ -41,6 +42,7 @@ const charts = {
   Radar,
   Flow,
   Swarm,
+  Spans,
 };
 
 /** Add these renderers to an existing registry with its extend method. */
@@ -62,7 +64,7 @@ export const CHARTS_CATALOG_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEnt
  * Create a chart registry or add the chart renderers to a copy of an existing registry.
  *
  * @param base Registry whose components the surface should keep.
- * @returns An immutable registry with all sixteen charts.
+ * @returns An immutable registry with all seventeen charts.
  */
 export function createChartsA2uiRegistry(base?: A2uiComponentRegistry): A2uiComponentRegistry {
   return (base ?? createA2uiComponentRegistry()).extend(CHARTS_CATALOG_COMPONENT_ENTRIES);

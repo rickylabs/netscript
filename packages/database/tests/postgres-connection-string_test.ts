@@ -2,8 +2,8 @@ import { assertEquals, assertThrows } from '@std/assert';
 import * as postgres from '../connection-strings/postgres.ts';
 import {
   AdoNetConnectionStringSyntaxError,
-  parseAdoNetConnectionString,
-} from '../adapters/mssql.adapter.ts';
+  normalizeMssqlConnectionString,
+} from '../connection-strings/mssql.ts';
 
 Deno.test('Postgres normalizer preserves both URI schemes and TLS query bytes', () => {
   for (
@@ -273,7 +273,7 @@ Deno.test('Postgres normalizer refuses invalid credential and database encoding 
 });
 
 Deno.test('MSSQL consumes the shared ADO.NET tokenizer for quoted credentials and legacy keys', () => {
-  const config = parseAdoNetConnectionString(
+  const config = normalizeMssqlConnectionString(
     'Data Source=localhost,1433;Initial Catalog=app;UID=sa;PWD="a;""b=c";TrustServerCertificate=True',
   );
   assertEquals(config.server, 'localhost');
@@ -281,13 +281,13 @@ Deno.test('MSSQL consumes the shared ADO.NET tokenizer for quoted credentials an
   assertEquals(config.database, 'app');
   assertEquals(config.user, 'sa');
   assertEquals(config.password, 'a;"b=c');
-  assertEquals(config.options?.trustServerCertificate, true);
+  assertEquals(config.options.trustServerCertificate, true);
 });
 
 Deno.test('MSSQL malformed inputs throw the exported credential-safe syntax error', () => {
   for (const input of ['Host', 'Server=x;Password="secret', 'Server=x;Password="secret"bad']) {
     const error = assertThrows(
-      () => parseAdoNetConnectionString(input),
+      () => normalizeMssqlConnectionString(input),
       AdoNetConnectionStringSyntaxError,
     );
     assertEquals(error.name, 'AdoNetConnectionStringSyntaxError');

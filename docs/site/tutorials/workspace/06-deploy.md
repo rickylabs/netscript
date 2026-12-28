@@ -8,20 +8,18 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the team workspace under Aspire
 
-In this chapter you run the whole team workspace as one system. A single `aspire start` brings up
-Postgres, the Redis cache, your `workspace` service, the `auth-api` service at its allocated endpoint, the Workers
-API and every background processor, wired together and visible in one dashboard. `netscript init`
-generated the AppHost in chapter 1, and each plugin you installed since (`auth`, then `workers`)
-added its own service and processor to the resource graph, so there is no orchestration wiring to
-maintain by hand.
+Run the team workspace as one system under one `aspire start`: Postgres, Redis cache, `workspace`,
+`auth-api` at its allocated endpoint, Workers API and every background processor, wired together and
+visible in one dashboard. `netscript init` generated the AppHost in chapter 1; `auth`, then `workers`,
+added its service and processor to the resource graph, without hand-written orchestration.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -53,7 +51,7 @@ ls aspire/apphost.mts aspire/aspire.config.json
 deno task check
 ```
 
-## Step 1 — Restore the AppHost SDK (once)
+## Step 1: Restore the AppHost SDK (once)
 
 The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
 modules once per machine, and again after an SDK bump:
@@ -63,7 +61,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 2 — Start the whole graph
+## Step 2: Start the whole graph
 
 `aspire start` turns `appsettings.json` and your plugin contributions into a resource graph and boots
 all of it: infrastructure first, then services, plugin APIs and background processors, with
@@ -80,15 +78,15 @@ it brings up:
 {{ comp.apiTable({
   caption: "The local resource graph aspire start brings up",
   rows: [
-    { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard — live resource list, console logs, structured logs, and traces. The generated local profile allows anonymous dashboard access." },
+    { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard: live resource list, console logs, structured logs, and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint; framework spans (job dispatch/execution, scheduler runs) land here automatically." },
-    { name: "postgres", type: "Container", desc: "The primary datasource from chapter 1. Chapter 2 uses kv-oauth sessions in KV and adds no auth SQL tables." },
+    { name: "main", type: "Container (Postgres)", desc: "The primary datasource from chapter 1. Chapter 2 uses kv-oauth sessions in KV and adds no auth SQL tables." },
     { name: "workspace (second db)", type: "Container", desc: "The isolated workspace datasource from chapter 3, provisioned alongside the primary." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads and the kv-oauth session store." },
-    { name: "workspace (service)", type: "allocated endpoint", desc: "Your guarded oRPC service from chapter 5 — /api/workspace/{workspace}/members requires a scoped principal, /health stays public." },
-    { name: "auth-api", type: "allocated endpoint", desc: "The auth plugin's service from chapter 2 — /api/v1/auth/* (signin, callback, signout, sessions/revoke, session, me)." },
-    { name: "workers-api", type: "allocated port", desc: "The Workers API from chapter 4 — triggers and inspects the provision-member job." },
-    { name: "background processors", type: "executables (no port)", desc: "The workers processor that drains the job queue — a separate process, not a thread in the API." }
+    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads and the kv-oauth session store." },
+    { name: "workspace (service)", type: "allocated endpoint", desc: "Your guarded oRPC service from chapter 5: /api/workspace/{workspace}/members requires a scoped principal, /health stays public." },
+    { name: "auth-api", type: "allocated endpoint", desc: "The auth plugin's service from chapter 2: /api/v1/auth/* (signin, callback, signout, sessions/revoke, session, me)." },
+    { name: "workers-api", type: "allocated port", desc: "The Workers API from chapter 4. It triggers and inspects the provision-member job." },
+    { name: "background processors", type: "executables (no port)", desc: "The workers processor that drains the job queue. It is a separate process, not a thread in the API." }
   ]
 }) }}
 
@@ -98,7 +96,7 @@ view. The auth and worker APIs need no conventional host port. The generated app
 browser callback; use the app origin configured with your identity provider.
 {{ /comp }}
 
-## Step 3 — Use the dashboard
+## Step 3: Use the dashboard
 
 Open the URL Aspire prints (the generated local profile allows anonymous access):
 
@@ -106,8 +104,8 @@ Open the URL Aspire prints (the generated local profile allows anonymous access)
   caption: "Aspire dashboard surfaces",
   rows: [
     { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and the resolved environment. The authority for which port each resource bound." },
-    { name: "Console logs", type: "tab", desc: "stdout/stderr per resource — a failing auth-api or workers processor is one click away." },
-    { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs correlated by traceparent across services — collected via the OTLP endpoint at the OTLP URL Aspire prints." }
+    { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when auth-api or the workers processor fails to start." },
+    { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs correlated by traceparent across services, collected via the OTLP endpoint at the OTLP URL Aspire prints." }
   ]
 }) }}
 
@@ -128,7 +126,7 @@ Use `list_api_services` → `list_service_operations` → `get_operation_schema`
 without `workspace:read` returns 403; a member with that scope receives the members list.
 
 - [ ] `aspire restore` and `aspire start` succeed from inside `aspire/`.
-- [ ] The dashboard at the URL Aspire prints lists `postgres`, `workspace` (db), `redis`, `workspace` (service), `auth-api`, and `workers-api` — all green.
+- [ ] The dashboard at the URL Aspire prints lists `main`, `workspace` (db), `redis`, `workspace` (service), `auth-api`, and `workers-api`: all green.
 - [ ] Aspire reports the auth service ready at its allocated endpoint.
 - [ ] The workspace app handler returns 401 without a session, and an authorized typed members call returns data.
 - [ ] `ns-workers show-job provision-member --json` confirms the registered job, and executions show its result.
@@ -148,10 +146,10 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The complete authenticated team-workspace backend, running locally as one orchestrated system:
-Postgres, an isolated workspace database, Redis, the guarded `workspace` service, the `auth-api`
-service at its allocated endpoint, and the Workers API with its processor, all in one Aspire resource graph. Across
-the track you added a pluggable auth backend, a session, team data in its own datasource, off-path
+The complete authenticated team-workspace backend runs locally as one orchestrated system: Postgres,
+an isolated workspace database, Redis, the guarded `workspace` service, the `auth-api` service at
+its allocated endpoint, and the Workers API with its processor, all in one Aspire resource graph.
+The track adds a pluggable auth backend, a session, team data in its own datasource, off-path
 provisioning and a route-authz seam that fails closed. The app is single-tenant by design, with org
 scoping as an app-level extension.
 

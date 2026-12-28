@@ -1,0 +1,168 @@
+/** Append-only audit log writer/reader and deterministic in-transaction webhook outbox helper. */
+import { and, desc, eq, or, type SQL } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type {
+  AuditEntry,
+  WebhookEvent,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { AuditActor } from '../application/accounts.ts';
+import type { AuditListFilter, AuditReadStore } from '../application/reports.ts';
+import { sanitizeAuditDetails } from '../domain/permissions.ts';
+import { type AppSpaceDb, containsText, toIsoTimestamp } from './drizzle-db.ts';
+
+export { sanitizeAuditDetails };
+
+const { auditLogs, webhooks, webhookDeliveries } = appSchema;
+
+export const WORKER_ACTOR: AuditActor = {
+  id: 'system:worker',
+  name: 'Background worker',
+  email: 'worker@local.internal',
+};
+
+export interface AppendAuditInput {
+  readonly actor: AuditActor;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string | number;
+  readonly summary: string;
+  readonly details?: Readonly<Record<string, unknown>>;
+  readonly occurredAt: Date;
+}
+
+/** Write one immutable audit log entry inside the caller's active transaction. */
+export async function appendAuditInTx(d: AppSpaceDb, input: AppendAuditInput): Promise<void> {
+  await d.insert(auditLogs).values({
+    occurredAt: input.occurredAt,
+    actorUserId: input.actor.id,
+    actorName: input.actor.name,
+    actorEmail: input.actor.email,
+    action: input.action,
+    entityType: input.entityType,
+    entityId: String(input.entityId),
+    summary: input.summary,
+    detailsJson: JSON.stringify(sanitizeAuditDetails(input.details ?? {})),
+  });
+}
+
+/**
+ * Create deterministic pending webhook deliveries inside the caller's active transaction.
+ * Duplicate event revisions collapse cleanly via `delivery_key` uniqueness.
+ */
+export async function queueWebhookDeliveriesInTx(
+  d: AppSpaceDb,
+  input: {
+    readonly eventType: WebhookEvent;
+    readonly entityType: string;
+    readonly entityId: string | number;
+    readonly revision: string;
+    readonly payload: Readonly<Record<string, unknown>>;
+    readonly now: Date;
+  },
+): Promise<number[]> {
+  const activeEndpoints = await d.select({
+    id: webhooks.id,
+    eventsJson: webhooks.eventsJson,
+  }).from(webhooks).where(eq(webhooks.active, true));
+
+  const deliveryIds: number[] = [];
+  const envelope = JSON.stringify({
+    event: input.eventType,
+    entityType: input.entityType,
+    entityId: String(input.entityId),
+    occurredAt: input.now.toISOString(),
+    data: input.payload,
+  });
+
+  for (const endpoint of activeEndpoints) {
+    let subscribed: string[] = [];
+    try {
+      const parsed = JSON.parse(endpoint.eventsJson);
+      if (Array.isArray(parsed)) subscribed = parsed.map(String);
+    } catch {
+      subscribed = [];
+    }
+    if (!subscribed.includes(input.eventType)) continue;
+    const deliveryKey =
+      `${endpoint.id}:${input.eventType}:${input.entityType}:${input.entityId}:${input.revision}`;
+    const inserted = await d.insert(webhookDeliveries)
+      .values({
+        deliveryKey,
+        webhookId: endpoint.id,
+        eventType: input.eventType,
+        payloadJson: envelope,
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: input.now,
+        createdAt: input.now,
+      })
+      .onConflictDoNothing({ target: webhookDeliveries.deliveryKey })
+      .returning({ id: webhookDeliveries.id });
+    if (inserted[0]) deliveryIds.push(inserted[0].id);
+  }
+  return deliveryIds;
+}
+
+export function toAuditEntry(row: {
+  readonly id: number;
+  readonly occurredAt: Date | number | string;
+  readonly actorUserId: string;
+  readonly actorName: string;
+  readonly actorEmail: string;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string;
+  readonly summary: string;
+  readonly detailsJson: string;
+}): AuditEntry {
+  let details: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(row.detailsJson);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      details = parsed as Record<string, unknown>;
+    }
+  } catch {
+    details = {};
+  }
+  return {
+    id: row.id,
+    occurredAt: toIsoTimestamp(row.occurredAt),
+    actorUserId: row.actorUserId,
+    actorName: row.actorName,
+    actorEmail: row.actorEmail,
+    action: row.action,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    summary: row.summary,
+    details,
+  };
+}
+
+/** Read-only Drizzle store for `audit_logs`. Exposes zero update or delete methods. */
+export function createDrizzleAuditStore(database: AppDb): AuditReadStore {
+  return {
+    async list(filter: AuditListFilter): Promise<readonly AuditEntry[]> {
+      const conditions: (SQL | undefined)[] = [];
+      if (filter.action) conditions.push(eq(auditLogs.action, filter.action));
+      if (filter.entityType) conditions.push(eq(auditLogs.entityType, filter.entityType));
+      if (filter.search) {
+        conditions.push(
+          or(
+            containsText(auditLogs.summary, filter.search),
+            containsText(auditLogs.actorEmail, filter.search),
+            containsText(auditLogs.actorName, filter.search),
+            containsText(auditLogs.entityId, filter.search),
+          ),
+        );
+      }
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(auditLogs)
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
+          .orderBy(desc(auditLogs.occurredAt), desc(auditLogs.id))
+          .limit(filter.limit)
+      );
+      return rows.map(toAuditEntry);
+    },
+  };
+}

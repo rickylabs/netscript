@@ -23,9 +23,6 @@ class FakeCli implements DenoDeployCliPort {
   logs(i: DenoDeployInvocation) {
     return this.#record('logs', i);
   }
-  remove(i: DenoDeployInvocation) {
-    return this.#record('remove', i);
-  }
   status(i: DenoDeployInvocation) {
     return this.#record('status', i);
   }
@@ -58,10 +55,11 @@ const KV: UnstableApiScanInput = {
   sources: [{ path: 'main.ts', content: 'await Deno.openKv();' }],
 };
 
-Deno.test('DenoDeployTarget: declares the supported canonical op subset (no rollback/secrets)', () => {
+Deno.test('DenoDeployTarget: declares the supported canonical op subset (no down/rollback/secrets)', () => {
   const { target } = makeTarget(CLEAN);
   assertEquals(target.key, 'deno-deploy');
-  assertEquals(target.operations, ['plan', 'up', 'down', 'status', 'logs']);
+  assertEquals(target.operations, ['plan', 'up', 'status', 'logs']);
+  assertEquals((target as { down?: unknown }).down, undefined);
   assertEquals((target as { rollback?: unknown }).rollback, undefined);
   assertEquals((target as { secrets?: unknown }).secrets, undefined);
 });
@@ -108,16 +106,27 @@ Deno.test('DenoDeployTarget: up pushes cleanly and forwards resolved defaults', 
   assertEquals(result.message.includes('production'), true);
 });
 
-Deno.test('DenoDeployTarget: down/status/logs delegate to the CLI port', async () => {
-  const { target, cli } = makeTarget(CLEAN, undefined, {
+Deno.test('DenoDeployTarget: status and logs delegate to the CLI port and respect streamed vs once', async () => {
+  const { target, cli } = makeTarget(CLEAN, { once: true }, {
     code: 0,
     stdout: 'deployment-x',
     stderr: '',
   });
-  await target.down({ projectRoot: '/p' });
-  await target.status({ projectRoot: '/p' });
-  await target.logs({ projectRoot: '/p' });
-  assertEquals(cli.calls.map((c) => c.op), ['remove', 'status', 'logs']);
+  const statusResult = await target.status({ projectRoot: '/p' });
+  const logsOnceResult = await target.logs({ projectRoot: '/p' });
+  assertEquals(cli.calls.map((c) => c.op), ['status', 'logs']);
+  assertEquals(cli.calls[1]?.invocation.once, true);
+  assertEquals(statusResult.message, 'deployment-x');
+  assertEquals(logsOnceResult.message, 'deployment-x');
+
+  const { target: liveTarget } = makeTarget(CLEAN, undefined, {
+    code: 0,
+    stdout: '',
+    stderr: '',
+    streamed: true,
+  });
+  const liveResult = await liveTarget.logs({ projectRoot: '/p' });
+  assertEquals(liveResult.message, '');
 });
 
 Deno.test('DenoDeployTarget: a non-zero CLI exit code throws', async () => {
@@ -134,5 +143,5 @@ Deno.test('DEFAULT_DEPLOY_TARGETS: registers the deno-deploy target', () => {
   assertEquals(keys.includes('deno-deploy'), true);
   const entry = DEFAULT_DEPLOY_TARGETS.find(([key]) => key === 'deno-deploy');
   assertEquals(entry?.[1].key, 'deno-deploy');
-  assertEquals(entry?.[1].operations, ['plan', 'up', 'down', 'status', 'logs']);
+  assertEquals(entry?.[1].operations, ['plan', 'up', 'status', 'logs']);
 });

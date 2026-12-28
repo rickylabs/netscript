@@ -68,6 +68,15 @@ Deno.test('Tactile ships a style for every installable component stylesheet', ()
   assertEquals(Object.keys(getStyleSheets(tactile)).sort(), targets.map(({ name }) => name).sort());
 });
 
+Deno.test('ui:add finds a source for every component in the default style', () => {
+  const style = registry.items.find((item) => item.name === 'style-utility')!;
+  const sources = Object.keys(style.meta?.components as Readonly<Record<string, string>>);
+  const components = registry.items.filter(({ type }) =>
+    type === 'registry:component' || type === 'registry:ui' || type === 'registry:block'
+  );
+  assertEquals(components.map(({ name }) => name).filter((name) => !sources.includes(name)), []);
+});
+
 Deno.test('a theme that names a style needs a list with every component', async () => {
   const components = await readStyledComponents(registry);
   const named = {

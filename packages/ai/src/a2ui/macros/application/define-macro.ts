@@ -13,7 +13,9 @@ import {
   type A2uiMacroContext,
   A2uiMacroStructuralError,
   A2uiMacroValidationError,
+  type A2uiReactiveParamKind,
   isReactiveParamSchema,
+  REACTIVE_PARAM_BRAND,
 } from '../domain/types.ts';
 
 /** Parameter map form mapping each macro argument name to a `StandardSchemaV1` validator. */
@@ -137,6 +139,18 @@ function containsDynamicBinding(value: unknown): boolean {
   return Object.values(rec).some(containsDynamicBinding);
 }
 
+/** Catalog schema of each reactive parameter, so that a format knows what may stand there. */
+const PROPERTY_SCHEMAS: Readonly<
+  Record<A2uiReactiveParamKind, Readonly<Record<string, unknown>>>
+> = {
+  'dynamic-string': { type: 'string', allowBinding: true },
+  'dynamic-number': { type: 'number', allowBinding: true },
+  'dynamic-boolean': { type: 'boolean', allowBinding: true },
+  action: { type: 'object', kind: 'action', allowBinding: false },
+  child: { type: 'string', kind: 'child', allowBinding: false },
+  'child-list': { kind: 'childList', allowBinding: false },
+};
+
 /**
  * Helper building a zero-dependency object `StandardSchemaV1` from per-field validators
  * (including reactive markers like `a2uiDynamicString()`).
@@ -148,6 +162,7 @@ export function macroParamsObject<TMap extends A2uiMacroParamMap>(
   readonly __reactiveKeys: readonly string[];
   readonly __fieldKeys: readonly string[];
   readonly __requiredKeys: readonly string[];
+  readonly __propertySchemas: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 } {
   const optionalSet = new Set<string>(options.optional ?? []);
   const fieldKeys = Object.keys(fields);
@@ -158,6 +173,11 @@ export function macroParamsObject<TMap extends A2uiMacroParamMap>(
     __reactiveKeys: reactiveKeys,
     __fieldKeys: fieldKeys,
     __requiredKeys: requiredKeys,
+    __propertySchemas: Object.fromEntries(
+      Object.entries(fields).flatMap(([key, field]) =>
+        isReactiveParamSchema(field) ? [[key, PROPERTY_SCHEMAS[field[REACTIVE_PARAM_BRAND]]]] : []
+      ),
+    ),
     '~standard': {
       version: 1,
       vendor: 'netscript-ai-a2ui-macros',
@@ -204,6 +224,17 @@ function readStringArrayProp(target: object, key: string): readonly string[] | u
   return val.filter((entry): entry is string => typeof entry === 'string');
 }
 
+function readPropertySchemas(
+  params: object,
+): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
+  const schemas: unknown = Object.hasOwn(params, '__propertySchemas')
+    ? Reflect.get(params, '__propertySchemas')
+    : undefined;
+  return typeof schemas === 'object' && schemas !== null
+    ? schemas as Readonly<Record<string, Readonly<Record<string, unknown>>>>
+    : {};
+}
+
 /**
  * Define a typed, design-system-agnostic A2UI server-side macro.
  *
@@ -240,10 +271,15 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
   ]);
   assertNoReservedMacroParams(config.name, declaredKeys);
 
-  const properties: Record<string, Record<string, unknown>> = {};
+  const propertySchemas = readPropertySchemas(config.params);
+  const properties: Record<string, Readonly<Record<string, unknown>>> = {};
   for (const key of propKeys) {
-    properties[key] = { allowBinding: reactiveParamNames.has(key) };
+    properties[key] = Object.hasOwn(propertySchemas, key)
+      ? propertySchemas[key]!
+      : { allowBinding: reactiveParamNames.has(key) };
   }
+  // The expansion passes the weight of the macro on to its root component.
+  if (propKeys.length > 0) properties.weight = { type: 'number', allowBinding: false };
 
   const catalogSchema: A2uiComponentSchema = {
     name: config.name,

@@ -1,7 +1,13 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
+import { join } from '@std/path';
 import type { JsdocExampleOwner } from './jsdoc-example-contract.ts';
 import { formatTypeErrorsMarkdown } from './check-jsdoc-examples.ts';
-import { classifyJsdocExampleTag, JSDOC_EXAMPLE_RATCHET } from './jsdoc-example-policy.ts';
+import {
+  analyzeJsdocExamples,
+  chunkDocPaths,
+  classifyJsdocExampleTag,
+  JSDOC_EXAMPLE_RATCHET,
+} from './jsdoc-example-policy.ts';
 
 const moduleOwner: JsdocExampleOwner = {
   memberName: '@netscript/cron',
@@ -57,4 +63,67 @@ Deno.test('type-error artifact preserves owner, ordinals, and classifier TS code
     rendered,
     '- packages/cron/ports/types.ts · module @netscript/cron · example 2 · fence 3 · TS2322, TS2345',
   );
+});
+
+Deno.test('chunkDocPaths enforces both file-count and character-length bounds', () => {
+  assertEquals(chunkDocPaths(['a.ts', 'b.ts', 'c.ts'], 2, 100), [['a.ts', 'b.ts'], ['c.ts']]);
+  assertEquals(chunkDocPaths(['aaaa.ts', 'bbbb.ts', 'cccc.ts'], 10, 12), [
+    ['aaaa.ts'],
+    ['bbbb.ts'],
+    ['cccc.ts'],
+  ]);
+});
+
+Deno.test('analyzeJsdocExamples preserves re-exported symbol examples alongside batched module docs', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'jsdoc-policy-hybrid-' });
+  try {
+    await Deno.mkdir(join(root, 'packages/demo/src'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ workspace: ['./packages/demo'] }),
+    );
+    await Deno.writeTextFile(
+      join(root, 'packages/demo/deno.json'),
+      JSON.stringify({ name: '@netscript/demo', version: '0.0.1', exports: './mod.ts' }),
+    );
+    await Deno.writeTextFile(
+      join(root, 'packages/demo/mod.ts'),
+      "export { greet } from './src/greet.ts';\n",
+    );
+    await Deno.writeTextFile(
+      join(root, 'packages/demo/src/greet.ts'),
+      [
+        '/**',
+        ' * Module-level example.',
+        ' * @module',
+        ' * @example',
+        ' * ```ts',
+        ' * export const modEx = 1;',
+        ' * ```',
+        ' */',
+        '/**',
+        ' * Greets a caller.',
+        ' * @example',
+        ' * ```ts',
+        ' * export const symEx = 2;',
+        ' * ```',
+        ' */',
+        'export function greet(): string { return "hi"; }',
+      ].join('\n'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'packages/demo/src/plain.ts'),
+      'export const plain = 42;\n',
+    );
+    const result = await analyzeJsdocExamples(root);
+    assertEquals(result.census.files, 3);
+    assertEquals(result.census.examples, 2);
+    assertEquals(result.census.checked, 2);
+    assertEquals(
+      result.blocks.map((block) => `${block.owner.kind}:${block.owner.symbol ?? ''}`).sort(),
+      ['module:', 'symbol:greet'],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

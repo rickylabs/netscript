@@ -8,17 +8,17 @@ next: { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk
 
 # A typed read-model service
 
-In this chapter you shape the data the dashboard reads: an `orders` oRPC contract with a typed `list`
-procedure, served by `defineService`, and a seeded database behind it. The contract is the single
-source of truth: the same schema types the server handler now and the Fresh client later.
+Define the dashboard's `orders.list` read-model with a typed oRPC `list` procedure, `defineService`
+and a seeded database. The contract is the single source of truth: the same schema types the server
+handler and the later Fresh client.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -40,7 +40,7 @@ curl "$SERVICE_URL/health"
 
 A healthy JSON response means the scaffolded `orders` service is live at its allocated endpoint.
 
-## Step 1 — Read the orders contract
+## Step 1: Read the orders contract
 
 Contracts are the typed seam between your service and every client. They live in `contracts/`,
 versioned under `versions/v1/`, and are built from [`@orpc/contract`](/explanation/contracts/) routes
@@ -95,41 +95,51 @@ Two ideas:
    and returns; the contract has no handler body. `baseContract` is the scaffold's shared base that
    pre-declares common errors (`NOT_FOUND`, `VALIDATION_ERROR` and others).
 
-{{ comp callout { type: "note", title: "The scaffold derives these schemas from Prisma" } }}
-Your generated contract takes its order schemas from <code>@database/zod</code>, Zod schemas
-generated from your Prisma models, so the contract and the database can't drift. The hand-written
-<code>OrdersSchemaV1</code> above is the <em>same shape</em>, spelled out so you can read it. For real
-persistence, prefer the generated schemas. See <a href="/data-persistence/database/">Database &amp; Prisma</a>.
+{{ comp callout { type: "note", title: "The scaffold derives these schemas from Drizzle spaces" } }}
+Your generated contract takes its order schemas from <code>@database/dto</code> (also aliased as
+<code>@database/zod</code>), built from your Drizzle tables with <code>crudSchemas</code> so the
+contract and the database can't drift. The hand-written <code>OrdersSchemaV1</code> above is the
+<em>same shape</em>, spelled out so you can read it. For real persistence, prefer the DTO barrel.
+See <a href="/data-persistence/database/">Database &amp; Drizzle</a>.
 {{ /comp }}
 
-## Step 2 — Read the handler
+## Step 2: Read the handler
 
 A contract describes the shape; a handler supplies the behavior. Open
 `services/orders/src/routers/v1.ts`. The `list` handler binds to the contract's `list` route and
-queries the database through the injected context:
+queries the database through the injected Drizzle handle:
 
 ```ts
 // services/orders/src/routers/v1.ts (the list handler, trimmed)
+import { eq, sql } from 'drizzle-orm';
+import { type AppDb } from '@database';
 import { v1 } from '@my-dashboard/contracts';
+import { orders as ordersTable } from '../../../../database/postgres/spaces/app/schema.ts';
 
-const router = v1.orders.$context<{ db: OrdersDb }>();
+const router = v1.orders.$context<{ db: AppDb }>();
 
 export const ordersV1 = {
   list: router.list.handler(async ({ input, context }) => {
     const { db } = context;
     const { limit, offset, status } = input;
 
-    const where = status ? { status } : {};
-    const total = await db.netscript.order.count({ where });
-    const orders = await db.netscript.order.findMany({
-      where,
-      include: { items: true },
-      skip: offset,
-      take: limit,
+    const filter = status ? eq(ordersTable.status, status) : undefined;
+    const { rows, total } = await db.spaces.app.execute(async (d) => {
+      const [{ count }] = await d
+        .select({ count: sql<number>`count(*)::int` })
+        .from(ordersTable)
+        .where(filter);
+      const list = await d
+        .select()
+        .from(ordersTable)
+        .where(filter)
+        .limit(limit)
+        .offset(offset);
+      return { rows: list, total: count };
     });
 
     return {
-      items: orders.map(toOrderResponse),
+      items: rows.map(toOrderResponse),
       total,
       limit,
       offset,
@@ -147,15 +157,19 @@ What the types guarantee:
 - The returned object must satisfy the contract's `output` schema. Drop `hasMore`, mistype `total`
   or forget `items`, and `deno task check` rejects it.
 
-`$context<{ db: OrdersDb }>()` declares that the handler needs a database client, which the service
-injects in the next step. The router aggregates the handlers and namespaces them by version, so the
-service can host `v1`, `v2` and later versions side by side.
+`$context<{ db: AppDb }>()` declares that the handler needs the connected Drizzle handle, which the
+service injects in the next step. `spaces.app.execute` runs on a pooled connection and wraps in a
+transaction only when RLS is enabled on that space; use `db.withSpaces([appSpace], ...)` or
+`db.transaction(...)` when reads and writes must share one transaction. For larger services, pass
+`db` into a repository factory (as `netscript service add` scaffolds) to keep SQL out of handlers.
+The router aggregates the handlers and namespaces them by version, so the service can host `v1`,
+`v2` and later versions side by side.
 
-## Step 3 — Serve it with defineService
+## Step 3: Serve it with defineService
 
 The service entry point is `services/orders/src/main.ts`. One `defineService` call wires CORS,
-request logging, OpenAPI, the typed RPC surface and health endpoints, and injects the database client
-the handler asked for:
+request logging, OpenAPI, the typed RPC surface and health endpoints, and injects the connected
+database handle the handler asked for:
 
 ```ts
 // services/orders/src/main.ts
@@ -163,15 +177,12 @@ import { defineService } from '@netscript/service';
 import { router } from './router.ts';
 import { db } from '@database';
 
-// Each call returns the correctly typed client instance.
-const netscript = await db.getClient();
-
 await defineService(router, {
   auth: { public: true, reason: 'Public example service; add guards before exposing private data' },
   name: 'orders',
   version: '1.0.0',
   port: Number(Deno.env.get('PORT') ?? '0'),
-  db: { netscript },
+  db,
   openapi: { title: 'Orders API', description: 'Order management service' },
   debug: true,
 });
@@ -185,26 +196,27 @@ service exposes these paths under that base URL:
   caption: "orders service endpoints (use its allocated base URL)",
   rows: [
     { name: "/api/rpc/*", type: "POST", desc: "The typed oRPC surface. Your typed client calls procedures (v1.orders.list) under this prefix with end-to-end type safety. This is what the dashboard talks to." },
-    { name: "/api/v1/orders/list", type: "GET", desc: "The OpenAPI/REST projection of the same procedure — inspectable through MCP." },
-    { name: "/health", type: "GET", desc: "Liveness probe — the plain JSON check you hit above." }
+    { name: "/api/v1/orders/list", type: "GET", desc: "The OpenAPI/REST projection of the same procedure, inspectable through MCP." },
+    { name: "/health", type: "GET", desc: "Liveness probe: the plain JSON check you hit above." }
   ]
 }) }}
 
-{{ comp callout { type: "note", title: "Two ways to start a service" } }}
+{{ comp callout { type: "note", title: "defineService and createService" } }}
 The scaffold uses <code>defineService(router, { … })</code>: one call with defaults. NetScript also
 offers a fluent <code>createService(router, { … }).withCors().withLogger().withRPC().serve()</code>
 builder when you need to control middleware order or add custom wiring. This track uses
 <code>defineService</code>. See <a href="/services-sdk/services/">Services &amp; contracts</a>.
 {{ /comp }}
 
-## Step 4 — Initialize the database
+## Step 4: Initialize the database
 
 The `list` handler reads from Postgres, so the database needs its schema and some rows. With
 `aspire start` still up, run these from the **workspace root** in a second terminal:
 
 ```sh
-netscript db init --name init   # create + apply the first migration
-netscript db generate           # generate the Prisma client
+netscript db init --name init   # initialize the Drizzle migration ledger
+netscript db generate           # generate Drizzle SQL migrations from spaces
+netscript db migrate            # apply pending migrations
 netscript db seed               # seed development data (orders, users, products)
 ```
 
@@ -249,7 +261,7 @@ deno task check
 - [ ] The shape matches the contract's `output` (items / total / limit / offset / hasMore).
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "Empty items array?" } }}
+{{ comp callout { type: "tip", title: "Empty items array" } }}
 If <code>items</code> comes back empty, the seed step didn't run or the database is fresh. Re-run
 <code>netscript db seed</code> from the workspace root, with <code>aspire start</code> still up, then
 retry the typed query.
@@ -257,7 +269,8 @@ retry the typed query.
 
 ## What you built
 
-A typed `orders.list` read-model: an oRPC contract (`@orpc/contract` and Zod), a database-backed
-handler bound with `.handler(...)`, and a service running at its allocated endpoint through `defineService`,
-with its `/api/rpc/*` surface and `/api/v1/orders/*` OpenAPI projection. Next, you read this service
-from the Fresh app through a typed SDK client and a cache-first query layer.
+A typed `orders.list` read-model combines an oRPC contract (`@orpc/contract` and Zod), a
+database-backed handler bound with `.handler(...)`, and a service running at its allocated endpoint
+through `defineService`, with its `/api/rpc/*` surface and `/api/v1/orders/*` OpenAPI projection.
+The next step reads this service from the Fresh app through a typed SDK client and a cache-first
+query layer.

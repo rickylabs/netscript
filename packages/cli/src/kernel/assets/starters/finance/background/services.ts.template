@@ -1,0 +1,80 @@
+/** Internal clients for the finance service and sagas API used by background workers. */
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
+import { getServiceUrl } from '@netscript/sdk/discovery';
+import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
+import { FinanceContractV1 } from '../contracts/versions/v1/finance.contract.ts';
+
+export type CallOptions = { context: { signal: AbortSignal } };
+
+export interface SagaMessage {
+  type: string;
+  payload: Record<string, unknown>;
+  correlationId: string;
+  idempotencyKey: string;
+}
+
+export interface SagaPort {
+  publish(message: SagaMessage, options: CallOptions): Promise<{ published: boolean }>;
+  getInstance(
+    input: { sagaName: string; correlationId: string },
+    options: CallOptions,
+  ): Promise<{ status: string; state: Readonly<Record<string, unknown>> }>;
+}
+
+export const finance = createServiceClient({
+  contract: FinanceContractV1,
+  serviceName: 'finance',
+  routerName: 'finance',
+  contributions: [createInternalCredentialSdkClientContribution({ service: 'finance' })] as const,
+});
+
+export const sagas: SagaPort = createServiceClient({
+  contract: sagasContract,
+  serviceName: 'sagas-api',
+  routerName: 'sagas',
+});
+
+export function financeServiceUrl(): string {
+  return getServiceUrl('finance');
+}
+
+const isNotFound = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+
+export function sagaRun(
+  port: SagaPort,
+  sagaName: string,
+  correlationId: string,
+  signal: AbortSignal,
+) {
+  return {
+    async tell(type: string, payload: Record<string, unknown>): Promise<void> {
+      const { published } = await port.publish(
+        { type, payload, correlationId, idempotencyKey: `${correlationId}/${type}` },
+        { context: { signal } },
+      );
+      if (!published) throw new Error(`The saga did not accept "${type}".`);
+    },
+
+    async until<T>(
+      read: (run: { status: string; state: Readonly<Record<string, unknown>> }) => T | undefined,
+    ): Promise<T> {
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+      for (;;) {
+        limit.throwIfAborted();
+        const run = await port.getInstance({ sagaName, correlationId }, {
+          context: { signal: limit },
+        }).catch((error: unknown) => {
+          if (isNotFound(error)) return undefined;
+          throw error;
+        });
+        const value = run && read(run);
+        if (value !== undefined) return value;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    },
+  };
+}

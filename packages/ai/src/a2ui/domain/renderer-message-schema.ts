@@ -6,15 +6,16 @@
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { A2uiStructuredErrorPayload, RendererToAgentMessage } from './messages.ts';
+import { isMessageTooDeep, isNonEmptyString, isRecord } from './schema/guards.ts';
 import {
   type A2uiValidationIssue,
   checkAllowedKeys,
-  isNonEmptyString,
-  isRecord,
+  checkId,
+  checkNoForbiddenKeysDeep,
   parseFunctionCall,
   parseFunctionResponse,
   parseMetadata,
-} from './schema-primitives.ts';
+} from './schema/primitives.ts';
 import { A2UI_PROTOCOL_VERSION } from './types.ts';
 
 const CALL_AGENT_FN_KEYS = new Set(['surfaceId', 'functionCallId', 'callFunction']);
@@ -51,6 +52,9 @@ function validateRendererToAgent(
   if (!isRecord(value)) {
     return { issues: [{ message: 'A2UI renderer message must be an object.' }] };
   }
+  if (isMessageTooDeep(value)) {
+    return { issues: [{ message: 'A2UI renderer message is nested too deeply.' }] };
+  }
   const issues: A2uiValidationIssue[] = [];
   if (value.version !== A2UI_PROTOCOL_VERSION) {
     issues.push({
@@ -70,14 +74,14 @@ function validateRendererToAgent(
     if (!isRecord(payload)) {
       return { issues: [...issues, { message: '"action" must be an object.', path: ['action'] }] };
     }
-    for (const req of ['name', 'surfaceId', 'sourceComponentId'] as const) {
-      if (!isNonEmptyString(payload[req])) {
-        issues.push({
-          message: `"action.${req}" must be a non-empty string.`,
-          path: ['action', req],
-        });
-      }
+    if (!isNonEmptyString(payload.name)) {
+      issues.push({
+        message: '"action.name" must be a non-empty string.',
+        path: ['action', 'name'],
+      });
     }
+    checkId(payload.surfaceId, ['action', 'surfaceId'], issues);
+    checkId(payload.sourceComponentId, ['action', 'sourceComponentId'], issues);
     if (!isValidIsoTimestamp(payload.timestamp)) {
       issues.push({
         message: '"action.timestamp" must be a valid ISO 8601 date-time string.',
@@ -93,6 +97,7 @@ function validateRendererToAgent(
     if (!isRecord(payload.context)) {
       issues.push({ message: '"action.context" must be an object.', path: ['action', 'context'] });
     }
+    checkNoForbiddenKeysDeep(payload.context, ['action', 'context'], issues);
     const metadata = payload.metadata !== undefined
       ? parseMetadata(payload.metadata, ['action', 'metadata'], issues)
       : undefined;
@@ -128,18 +133,8 @@ function validateRendererToAgent(
       };
     }
     checkAllowedKeys(payload, CALL_AGENT_FN_KEYS, ['callAgentFunction'], issues);
-    if (!isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"callAgentFunction.surfaceId" must be a non-empty string.',
-        path: ['callAgentFunction', 'surfaceId'],
-      });
-    }
-    if (!isNonEmptyString(payload.functionCallId)) {
-      issues.push({
-        message: '"callAgentFunction.functionCallId" must be a non-empty string.',
-        path: ['callAgentFunction', 'functionCallId'],
-      });
-    }
+    checkId(payload.surfaceId, ['callAgentFunction', 'surfaceId'], issues);
+    checkId(payload.functionCallId, ['callAgentFunction', 'functionCallId'], issues);
     const callFn = parseFunctionCall(
       payload.callFunction,
       ['callAgentFunction', 'callFunction'],
@@ -183,9 +178,7 @@ function validateRendererToAgent(
     }
     if (isNonEmptyString(payload.code) && isStructuredErrorCode(payload.code)) {
       checkAllowedKeys(payload, STRUCTURED_ERROR_KEYS, ['error'], issues);
-      if (!isNonEmptyString(payload.surfaceId)) {
-        issues.push({ message: '"error.surfaceId" is required.', path: ['error', 'surfaceId'] });
-      }
+      checkId(payload.surfaceId, ['error', 'surfaceId'], issues);
       if (typeof payload.path !== 'string') {
         issues.push({ message: '"error.path" is required.', path: ['error', 'path'] });
       }
@@ -214,17 +207,12 @@ function validateRendererToAgent(
         message: 'Generic error must provide exactly one of "surfaceId" or "functionCallId".',
         path: ['error'],
       });
-    } else if (hasSurfaceKey && !isNonEmptyString(payload.surfaceId)) {
-      issues.push({
-        message: '"error.surfaceId" must be a non-empty string.',
-        path: ['error', 'surfaceId'],
-      });
-    } else if (hasCallKey && !isNonEmptyString(payload.functionCallId)) {
-      issues.push({
-        message: '"error.functionCallId" must be a non-empty string.',
-        path: ['error', 'functionCallId'],
-      });
+    } else if (hasSurfaceKey) {
+      checkId(payload.surfaceId, ['error', 'surfaceId'], issues);
+    } else {
+      checkId(payload.functionCallId, ['error', 'functionCallId'], issues);
     }
+    checkNoForbiddenKeysDeep(payload, ['error'], issues);
     if (
       issues.length > 0 || !isNonEmptyString(payload.code) || !isNonEmptyString(payload.message)
     ) {
@@ -247,7 +235,7 @@ function validateRendererToAgent(
     };
   }
 
-  issues.push({ message: `Unknown renderer-to-agent message arm "${arm}".`, path: [arm ?? ''] });
+  issues.push({ message: 'Unknown renderer-to-agent message arm.', path: [arm ?? ''] });
   return { issues };
 }
 

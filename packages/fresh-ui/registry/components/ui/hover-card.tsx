@@ -145,7 +145,9 @@ export function HoverCard(
           data-part='content'
         >
           <span data-scope='hover-card' data-part='avatar' aria-hidden='true'>
-            {avatar ?? <Avatar name={title} class='ns-hover-card__avatar' />}
+            {avatar ?? (
+              <Avatar name={title} size='lg' data-color='1' class='ns-hover-card__avatar' />
+            )}
           </span>
           <Popover.Title data-scope='hover-card' data-part='title'>{title}</Popover.Title>
           <Popover.Description data-scope='hover-card' data-part='description'>

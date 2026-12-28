@@ -20,7 +20,7 @@ interface QueuedCommand {
 type ExecReply = (commands: readonly QueuedCommand[], attempt: number) => unknown;
 
 /**
- * Models pinned `ioredis@5.11.1` (`built/utils/index.js:51-68`) `wrapMultiResult`:
+ * Models pinned `ioredis@6.2.0` (`built/utils/index.js:86-104`) `wrapMultiResult`:
  * command errors become 1-element `[error]` tuples; non-error results become `[null, detail]`.
  */
 function ioredisExecReplies(values: readonly unknown[]): unknown[] {

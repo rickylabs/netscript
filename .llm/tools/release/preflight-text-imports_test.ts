@@ -306,3 +306,77 @@ Deno.test('self-import check ignores multiline stub template imports while flagg
   assertEquals(findings[0].line, 6);
   assertEquals(findings[0].specifier, '@netscript/plugin-ai/contracts');
 });
+
+Deno.test('preflight ignores inert text across interpolated and tagged Babel 8 template tokens while flagging interpolations', () => {
+  const inertFindings = scanSource(
+    [
+      'const name = "demo";',
+      "const headAndTail = `import a from './a.json' with { type: 'json' }; ${name}\nwith { type: 'text' };`;",
+      "const tagged = raw`const root = fromFileUrl(import.meta.url); ${name} await Deno.readFile(new URL('./a.txt', import.meta.url));`;",
+    ].join('\n'),
+    'interpolated-template.ts',
+  );
+  assertEquals(inertFindings, []);
+
+  const selfImportFindings = scanSelfImportSource(
+    [
+      'export const template = `header ${banner}',
+      "import { X } from '@netscript/plugin-ai/contracts';",
+      '${footer}',
+      "export * from '@netscript/plugin-ai/contracts';",
+      '`;',
+    ].join('\n'),
+    'plugins/ai/src/adapter/resources/chat-route/interpolated.stub.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(selfImportFindings, []);
+
+  const liveFindings = scanSource(
+    'const mixed = `prefix ${await Deno.readTextFile(new URL("./asset.txt", import.meta.url))} suffix`;',
+    'interpolated-live-read.ts',
+  );
+  assertEquals(liveFindings.length, 1);
+  assertEquals(liveFindings[0].check, 'text-imports');
+});
+
+Deno.test('AST import-attribute scanner catches quoted keys, comments, and dynamic import with options without false positives on TSImportType', () => {
+  const findings = scanSource(
+    [
+      `import a from './a.json' with { 'type': 'json' };`,
+      `export { b } from './b.json' with { /* inline */ type: 'json' };`,
+      `const c = await import('./c.json', { with: { type: 'json' } });`,
+      `type D = import('./d.ts', { with: { 'resolution-mode': 'import' } }).D;`,
+    ].join('\n'),
+    'import-attribute-forms.ts',
+  );
+  assertEquals(
+    findings.map((f) => ({ check: f.check, line: f.line })),
+    [
+      { check: 'import-attributes', line: 1 },
+      { check: 'import-attributes', line: 2 },
+      { check: 'import-attributes', line: 3 },
+    ],
+  );
+});
+
+Deno.test('AST self-import scanner catches dynamic, type, mixed-case, and re-export self-imports without false positives on exported values', () => {
+  const findings = scanSelfImportSource(
+    [
+      `export default { name: '@netscript/plugin-ai' };`,
+      `export async function label() { return '@netscript/plugin-ai/contracts'; }`,
+      `const mod = await import('@netscript/plugin-ai/Contracts');`,
+      `type T = import('@netscript/plugin-ai/contracts').Foo;`,
+      `export * from '@netscript/plugin-ai';`,
+    ].join('\n'),
+    'plugins/ai/src/self-import-forms.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(
+    findings.map((f) => ({ line: f.line, specifier: f.specifier })),
+    [
+      { line: 3, specifier: '@netscript/plugin-ai/Contracts' },
+      { line: 4, specifier: '@netscript/plugin-ai/contracts' },
+      { line: 5, specifier: '@netscript/plugin-ai' },
+    ],
+  );
+});

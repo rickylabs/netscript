@@ -94,7 +94,6 @@
     "services-sdk/command-relay.md": 9,
     "services-sdk/command-security.md": 9,
     "reference/database/index.md": 9,
-    "reference/prisma-adapter-mysql/index.md": 9,
     "explanation/plugin-system.md": 10,
     "orchestration-runtime/how-to/add-a-plugin.md": 10,
     "orchestration-runtime/how-to/author-a-plugin.md": 10,

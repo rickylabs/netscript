@@ -1,7 +1,18 @@
-import type { Column, Diagram, Flow, FlowEdge, FlowNode, Model, Sequence, Shape } from './types.ts';
+import type {
+  Actor,
+  Column,
+  Diagram,
+  Flow,
+  FlowEdge,
+  FlowNode,
+  Line,
+  Model,
+  Sequence,
+  Shape,
+} from './types.ts';
 
 const ENTITIES: Record<string, string> = {
-  '&middot;': ',',
+  '&middot;': '·',
   '&rarr;': '→',
   '&amp;': '&',
   '&lt;': '<',
@@ -10,60 +21,96 @@ const ENTITIES: Record<string, string> = {
 };
 
 const decode = (text: string): string =>
-  text.replace(/&\w+;/g, (entity) => ENTITIES[entity] ?? entity).replace(/<\/?b>/g, '').trim();
+  text.replace(/&\w+;/g, (entity) => ENTITIES[entity] ?? entity).trim();
 
-/** Split a label into a title and detail lines. Parentheses around a whole line are dropped. */
-function splitLabel(raw: string): { title: string; detail: string[] } {
-  const lines = raw.replace(/^"|"$/g, '').split(/<br\s*\/?>|\\n/).map(decode).filter(Boolean);
-  const [title = '', ...detail] = lines;
-  return { title, detail: detail.map((line) => line.replace(/^\((.*)\)$/, '$1')) };
+/** Read one line of a label. `<code>` around the whole line sets it in the code font. */
+function readLine(raw: string): Line {
+  const code = raw.trim().match(/^<code>(.*)<\/code>$/);
+  return { text: decode((code?.[1] ?? raw).replace(/<\/?\w+>/g, '')), code: !!code };
 }
 
-const SHAPES: [RegExp, Shape][] = [
+const unquote = (raw: string): string => raw.trim().replace(/^"(.*)"$/s, '$1');
+
+function readLines(raw: string): Line[] {
+  return unquote(raw).split(/<br\s*\/?>/).map(readLine).filter((line) => line.text);
+}
+
+function readLabel(raw: string): { title: Line; detail: Line[] } {
+  const [title = { text: '', code: false }, ...detail] = readLines(raw);
+  return { title, detail };
+}
+
+const SHAPES: readonly (readonly [RegExp, Shape])[] = [
+  [/^\(\[(.*)\]\)$/s, 'run'],
   [/^\[\((.*)\)\]$/s, 'store'],
-  [/^\[(.*)\]$/s, 'step'],
+  [/^\[(.*)\]$/s, 'part'],
   [/^\{(.*)\}$/s, 'choice'],
-  [/^\((.*)\)$/s, 'step'],
 ];
 
-const NODE = /^([A-Za-z_][\w-]*)\s*(\[\(.*?\)\]|\[.*?\]|\{.*?\}|\(.*?\))?(:::strong)?/;
+const NODE =
+  /^([A-Za-z_][\w-]*)\s*(\(\["[^"]*"\]\)|\[\("[^"]*"\)\]|\["[^"]*"\]|\{"[^"]*"\}|\(\[.*?\]\)|\[\(.*?\)\]|\[.*?\]|\{.*?\})?(:::\w+)?/;
+
+type LinkForm = readonly [RegExp, Pick<FlowEdge, 'dotted' | 'arrow'>];
 // Tried in order. The arrows without text come before the ones that search for a closing half.
-const LINKS: [RegExp, (m: RegExpMatchArray) => Omit<FlowEdge, 'from' | 'to'>][] = [
-  [/^-->\|(.*?)\|/, (m) => ({ label: m[1], dotted: false, arrow: true })],
-  [/^-\.->\|(.*?)\|/, (m) => ({ label: m[1], dotted: true, arrow: true })],
-  [/^-\.->/, () => ({ label: '', dotted: true, arrow: true })],
-  [/^-\.-/, () => ({ label: '', dotted: true, arrow: false })],
-  [/^-\.\s*(.+?)\s*\.->/, (m) => ({ label: m[1], dotted: true, arrow: true })],
-  [/^-\.\s*(.+?)\s*\.-/, (m) => ({ label: m[1], dotted: true, arrow: false })],
-  [/^-->/, () => ({ label: '', dotted: false, arrow: true })],
-  [/^--\s+(.+?)\s+-->/, (m) => ({ label: m[1], dotted: false, arrow: true })],
-  [/^---/, () => ({ label: '', dotted: false, arrow: false })],
+const LINKS: readonly LinkForm[] = [
+  [/^-->\|(.*?)\|/, { dotted: false, arrow: true }],
+  [/^-\.->\|(.*?)\|/, { dotted: true, arrow: true }],
+  [/^-\.->/, { dotted: true, arrow: true }],
+  [/^-\.-/, { dotted: true, arrow: false }],
+  [/^-\.\s*(.+?)\s*\.->/, { dotted: true, arrow: true }],
+  [/^-\.\s*(.+?)\s*\.-/, { dotted: true, arrow: false }],
+  [/^-->/, { dotted: false, arrow: true }],
+  [/^--\s+(.+?)\s+-->/, { dotted: false, arrow: true }],
+  [/^---/, { dotted: false, arrow: false }],
 ];
 
-function parseFlow(lines: string[]): Flow {
-  const flow: Flow = { kind: 'flow', direction: 'DOWN', nodes: [], edges: [], groups: [] };
+interface Source {
+  name: string;
+  description: string;
+  meaning: Flow['meaning'];
+  lines: string[];
+}
+
+function parseFlow({ name, description, meaning, lines }: Source): Flow {
+  const flow: Flow = {
+    kind: 'flow',
+    states: false,
+    name,
+    description,
+    direction: 'DOWN',
+    nodes: [],
+    edges: [],
+    groups: [],
+    meaning,
+  };
   const open: string[] = [];
   const node = (id: string): FlowNode => {
     const found = flow.nodes.find((n) => n.id === id);
     if (found) return found;
-    const group = open.at(-1);
-    const made: FlowNode = { id, title: id, detail: [], shape: 'step', strong: false, group };
+    const made: FlowNode = {
+      id,
+      title: { text: id, code: false },
+      detail: [],
+      shape: 'part',
+      strong: false,
+      group: open.at(-1),
+    };
     flow.nodes.push(made);
     return made;
   };
-  const read = (text: string): [string, string] => {
+  const read = (text: string): [id: string, rest: string] => {
     const m = text.match(NODE);
     if (!m) throw new SyntaxError(`Expected a node at "${text}"`);
-    const isGroup = flow.groups.some((g) => g.id === m[1]);
-    if (!isGroup) {
+    if (!flow.groups.some((g) => g.id === m[1])) {
       const n = node(m[1]);
-      for (const [shape, name] of m[2] ? SHAPES : []) {
-        const body = m[2].match(shape);
+      for (const [form, shape] of m[2] ? SHAPES : []) {
+        const body = m[2].match(form);
         if (!body) continue;
-        Object.assign(n, splitLabel(body[1]), { shape: name });
+        Object.assign(n, readLabel(body[1]), { shape });
         break;
       }
-      if (m[3]) n.strong = true;
+      if (m[3] === ':::strong') n.strong = true;
+      if (m[3] === ':::outside') n.shape = 'outside';
     }
     return [m[1], text.slice(m[0].length).trim()];
   };
@@ -75,7 +122,7 @@ function parseFlow(lines: string[]): Flow {
     }
     const group = line.match(/^subgraph\s+([\w-]+)(?:\s*\[(.*)\])?/);
     if (group) {
-      const title = decode((group[2] ?? group[1]).replace(/^"|"$/g, ''));
+      const title = readLine(unquote(group[2] ?? group[1]));
       flow.groups.push({ id: group[1], title, parent: open.at(-1) });
       open.push(group[1]);
       continue;
@@ -88,12 +135,12 @@ function parseFlow(lines: string[]): Flow {
     if (line.startsWith('direction ')) continue;
     let [from, rest] = read(line);
     while (rest) {
-      const link = LINKS.map(([r, f]) => [rest.match(r), f] as const).find(([m]) => m);
+      const link = LINKS.map(([form, kind]) => [rest.match(form), kind] as const)
+        .find(([m]) => m);
       if (!link?.[0]) throw new SyntaxError(`Expected an arrow at "${rest}"`);
-      const [m, make] = link;
-      const edge = make(m);
+      const [m, kind] = link;
       const [to, after] = read(rest.slice(m[0].length).trim());
-      flow.edges.push({ ...edge, from, to, label: decode(edge.label.replace(/^"|"$/g, '')) });
+      flow.edges.push({ ...kind, from, to, label: readLine(unquote(m[1] ?? '')) });
       from = to;
       rest = after;
     }
@@ -101,45 +148,69 @@ function parseFlow(lines: string[]): Flow {
   return flow;
 }
 
-function parseStates(lines: string[]): Flow {
-  const flow: Flow = { kind: 'flow', direction: 'RIGHT', nodes: [], edges: [], groups: [] };
+function parseStates({ name, description, meaning, lines }: Source): Flow {
+  const flow: Flow = {
+    kind: 'flow',
+    states: true,
+    name,
+    description,
+    direction: 'RIGHT',
+    nodes: [],
+    edges: [],
+    groups: [],
+    meaning,
+  };
   const add = (id: string, shape: Shape, title = id): string => {
     if (!flow.nodes.some((n) => n.id === id)) {
-      flow.nodes.push({ id, title, detail: [], shape, strong: false });
+      flow.nodes.push({
+        id,
+        title: { text: title, code: false },
+        detail: [],
+        shape,
+        strong: false,
+      });
     }
     return id;
   };
   for (let i = 1; i < lines.length; i++) {
-    const note = lines[i].match(/^note (?:right|left) of (\w+)/);
-    if (note) {
-      const text: string[] = [];
-      while (lines[++i] !== 'end note') {
-        if (i >= lines.length) throw new SyntaxError('Missing end note');
-        text.push(lines[i]);
-      }
-      flow.nodes.find((n) => n.id === note[1])?.detail.push(text.join(' '));
+    if (lines[i].startsWith('direction ')) {
+      flow.direction = lines[i].endsWith('LR') ? 'RIGHT' : 'DOWN';
+      continue;
+    }
+    const alias = lines[i].match(/^state\s+"(.*)"\s+as\s+(\w+)$/);
+    if (alias) {
+      add(alias[2], 'run');
+      Object.assign(flow.nodes.find((n) => n.id === alias[2])!, readLabel(alias[1]));
       continue;
     }
     const m = lines[i].match(/^(\[\*\]|\w+)\s*-->\s*(\[\*\]|\w+)(?:\s*:\s*(.*))?$/);
     if (!m) throw new SyntaxError(`Expected a transition at "${lines[i]}"`);
-    const from = m[1] === '[*]' ? add('start', 'start', '') : add(m[1], 'step');
-    const to = m[2] === '[*]' ? add('end', 'end', '') : add(m[2], 'step');
-    flow.edges.push({ from, to, label: decode(m[3] ?? ''), dotted: false, arrow: true });
+    const from = m[1] === '[*]' ? add('start', 'start', '') : add(m[1], 'run');
+    const to = m[2] === '[*]' ? add('end', 'end', '') : add(m[2], 'run');
+    flow.edges.push({ from, to, label: readLine(m[3] ?? ''), dotted: false, arrow: true });
   }
   return flow;
 }
 
-function parseSequence(lines: string[]): Sequence {
-  const out: Sequence = { kind: 'sequence', actors: [], messages: [] };
-  const actor = (id: string, title = id) => {
-    const known = out.actors.find((a) => a.id === id);
-    if (!known) out.actors.push({ id, title });
+/** The kinds of participant that Mermaid names in `participant x@{ "type" : "database" }`. */
+const KINDS: Record<string, Actor['shape']> = {
+  database: 'store',
+  boundary: 'part',
+  actor: 'outside',
+};
+
+function parseSequence({ name, description, lines }: Source): Sequence {
+  const out: Sequence = { kind: 'sequence', name, description, actors: [], messages: [] };
+  const actor = (id: string, label = id, shape: Actor['shape'] = 'run'): string => {
+    if (!out.actors.some((a) => a.id === id)) out.actors.push({ id, ...readLabel(label), shape });
     return id;
   };
   for (const line of lines.slice(1)) {
-    const who = line.match(/^(?:participant|actor)\s+(\w+)(?:\s+as\s+(.*))?$/);
+    const who = line.match(
+      /^(participant|actor)\s+(\w+)(?:@\{\s*"type"\s*:\s*"(\w+)"\s*\})?(?:\s+as\s+(.*))?$/,
+    );
     if (who) {
-      actor(who[1], who[2]);
+      actor(who[2], who[4], who[1] === 'actor' ? 'outside' : KINDS[who[3]] ?? 'run');
       continue;
     }
     const m = line.match(/^(\w+)\s*(-->>|->>)\s*(\w+)\s*:\s*(.*)$/);
@@ -147,7 +218,7 @@ function parseSequence(lines: string[]): Sequence {
     out.messages.push({
       from: actor(m[1]),
       to: actor(m[3]),
-      label: decode(m[4]),
+      label: readLine(m[4]),
       reply: m[2] === '-->>',
     });
   }
@@ -164,8 +235,8 @@ const ENDS: Record<string, string> = {
   '|{': '1 or more',
 };
 
-function parseModel(lines: string[]): Model {
-  const out: Model = { kind: 'model', tables: [], links: [] };
+function parseModel({ name, description, lines }: Source): Model {
+  const out: Model = { kind: 'model', name, description, tables: [], links: [] };
   const table = (name: string) => {
     let found = out.tables.find((t) => t.name === name);
     if (!found) out.tables.push(found = { name, columns: [] });
@@ -193,12 +264,22 @@ function parseModel(lines: string[]): Model {
 
 /** Read the Mermaid subset the docs use: flowchart, stateDiagram-v2, sequenceDiagram, erDiagram. */
 export function parse(source: string): Diagram {
-  const lines = source.split('\n').map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('%%'));
+  let name = '';
+  let description = '';
+  const meaning: Flow['meaning'] = {};
+  const lines = source.split('\n').map((line) => line.trim()).filter((line) => {
+    const named = line.match(/^acc(Title|Descr)\s*:\s*(.*)$/);
+    if (named?.[1] === 'Title') name = named[2];
+    if (named?.[1] === 'Descr') description = named[2];
+    const arrows = line.match(/^%%\s*(solid|dotted)\s*:\s*(.+)$/);
+    if (arrows) meaning[arrows[1] as 'solid' | 'dotted'] = arrows[2];
+    return line && !line.startsWith('%%') && !named;
+  });
+  const read = { name, description, meaning, lines };
   const first = lines[0] ?? '';
-  if (/^(flowchart|graph)\b/.test(first)) return parseFlow(lines);
-  if (first === 'stateDiagram-v2') return parseStates(lines);
-  if (first === 'sequenceDiagram') return parseSequence(lines);
-  if (first === 'erDiagram') return parseModel(lines);
+  if (/^(flowchart|graph)\b/.test(first)) return parseFlow(read);
+  if (first === 'stateDiagram-v2') return parseStates(read);
+  if (first === 'sequenceDiagram') return parseSequence(read);
+  if (first === 'erDiagram') return parseModel(read);
   throw new SyntaxError(`Unsupported diagram type "${first}"`);
 }

@@ -15,7 +15,7 @@ import { JSR_SPECIFIERS } from '../../constants/jsr-specifiers.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
-const TANSTACK_AI_MCP_SPECIFIER = 'npm:@tanstack/ai-mcp@0.8.3';
+const TANSTACK_AI_MCP_SPECIFIER = 'npm:@tanstack/ai-mcp@1.5.0';
 
 /**
  * Maps all scaffold package specifiers to their JSR/npm specifiers.
@@ -42,8 +42,71 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_LOGGER_ORPC]: `${JSR_SPECIFIERS.logger}/orpc`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_TELEMETRY]: JSR_SPECIFIERS.telemetry,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]: JSR_SPECIFIERS.database,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: `${JSR_SPECIFIERS.database}/scripts`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: `${JSR_SPECIFIERS.database}/tracing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]: `${JSR_SPECIFIERS.database}/contracts`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]:
+    `${JSR_SPECIFIERS.database}/connection-strings/postgres`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MYSQL]:
+    `${JSR_SPECIFIERS.database}/connection-strings/mysql`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MSSQL]:
+    `${JSR_SPECIFIERS.database}/connection-strings/mssql`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: JSR_SPECIFIERS['database-drizzle'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/control-plane`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/telemetry`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
+    JSR_SPECIFIERS['database-drizzle-postgres'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/extensions`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/rls`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/realtime`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EFFECT]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/effect`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/testing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL]: JSR_SPECIFIERS['database-drizzle-mysql'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-mysql']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-mysql']
+  }/testing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL]: JSR_SPECIFIERS['database-drizzle-mssql'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-mssql']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-mssql']
+  }/testing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO]: JSR_SPECIFIERS['database-drizzle-turso'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-turso']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-turso']
+  }/testing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE]: JSR_SPECIFIERS['database-drizzle-sqlite'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-sqlite']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-sqlite']
+  }/testing`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE]: JSR_SPECIFIERS['plugin-auth-core'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE_CONFIG]: `${
     JSR_SPECIFIERS['plugin-auth-core']
@@ -105,7 +168,6 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_TRIGGERS_CORE_RUNTIME]: `${
     JSR_SPECIFIERS['plugin-triggers-core']
   }/runtime`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_PRISMA_ADAPTER_MYSQL]: JSR_SPECIFIERS['prisma-adapter-mysql'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE]: JSR_SPECIFIERS.aspire,
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONFIG]: `${JSR_SPECIFIERS.aspire}/config`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONSTANTS]: `${JSR_SPECIFIERS.aspire}/constants`,
@@ -152,8 +214,54 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_LOGGER_ORPC]: 'packages/logger/orpc.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_TELEMETRY]: 'packages/telemetry/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]: 'packages/database/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: 'packages/database/scripts/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: 'packages/database/prisma-tracing.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]: 'packages/database/src/contracts/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]:
+    'packages/database/connection-strings/postgres.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MYSQL]:
+    'packages/database/connection-strings/mysql.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MSSQL]:
+    'packages/database/connection-strings/mssql.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: 'packages/database-drizzle/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]:
+    'packages/database-drizzle/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]:
+    'packages/database-drizzle/src/control-plane/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY]:
+    'packages/database-drizzle/src/telemetry/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
+    'packages/database-drizzle-postgres/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]:
+    'packages/database-drizzle-postgres/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]:
+    'packages/database-drizzle-postgres/src/extensions/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS]:
+    'packages/database-drizzle-postgres/src/rls/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]:
+    'packages/database-drizzle-postgres/src/realtime/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EFFECT]:
+    'packages/database-drizzle-postgres/src/effect/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_TESTING]:
+    'packages/database-drizzle-postgres/src/testing/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL]: 'packages/database-drizzle-mysql/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL_MIGRATIONS]:
+    'packages/database-drizzle-mysql/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL_TESTING]:
+    'packages/database-drizzle-mysql/src/testing/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL]: 'packages/database-drizzle-mssql/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL_MIGRATIONS]:
+    'packages/database-drizzle-mssql/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL_TESTING]:
+    'packages/database-drizzle-mssql/src/testing/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO]: 'packages/database-drizzle-turso/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO_MIGRATIONS]:
+    'packages/database-drizzle-turso/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO_TESTING]:
+    'packages/database-drizzle-turso/src/testing/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE]: 'packages/database-drizzle-sqlite/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE_MIGRATIONS]:
+    'packages/database-drizzle-sqlite/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE_TESTING]:
+    'packages/database-drizzle-sqlite/src/testing/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE]: 'packages/plugin-auth-core/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE_CONFIG]:
     'packages/plugin-auth-core/src/config/mod.ts',
@@ -196,7 +304,6 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
     'packages/plugin-triggers-core/src/ports/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_TRIGGERS_CORE_RUNTIME]:
     'packages/plugin-triggers-core/src/runtime/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_PRISMA_ADAPTER_MYSQL]: 'packages/prisma-adapter-mysql/src/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE]: 'packages/aspire/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONFIG]: 'packages/aspire/config.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONSTANTS]: 'packages/aspire/constants.ts',

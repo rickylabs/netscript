@@ -10,7 +10,9 @@ oldUrl: /how-to/customize-fresh-ui/
 # Customize Fresh UI
 
 This recipe makes the scaffolded frontend yours: edit a route, add an island, restyle components,
-and install more UI from the registry. NetScript scaffolds a [Fresh](https://fresh.deno.dev) 2
+and install more UI from the registry.
+
+NetScript scaffolds a [Fresh](https://fresh.deno.dev)
 application at `apps/dashboard/`, built on the [`@netscript/fresh`](/reference/fresh/)
 meta-framework, and its UI components live in your repository as copied source.
 [Fresh UI & design](/web-layer/fresh-ui/) explains that model. To change the look of the whole app,
@@ -176,7 +178,7 @@ registry. `ui:add` copies source files into your app: components to
 # Add one component (or a named collection) to the dashboard app
 netscript ui:add dropzone
 
-# Add an AI / workspace primitive — e.g. the chat message renderer
+# Add one part of the chat, for example the message renderer
 netscript ui:add message
 
 # Add a whole named collection in one call (theme + all its items)

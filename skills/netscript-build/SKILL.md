@@ -1,6 +1,6 @@
 ---
 name: netscript-build
-description: 'Scaffold and build NetScript applications with the `netscript` CLI. USE FOR: init a project, contract-first flow, database lifecycle (init/generate/migrate/seed/status), add and sync plugins, add services, add UI pages and components, app chrome/navigation and theming, route renaming/moving/removal and router.ts reconciliation, generate registries. DO NOT USE FOR: monitoring, debugging, or performance analysis (use netscript-operate); Aspire orchestration (use the aspire skill).'
+description: 'Scaffold and build NetScript applications with the `netscript` CLI. USE FOR: init a project, contract-first flow, Drizzle database lifecycle (init/add/list/remove/generate/plan/migrate/deploy/push/pull/check/seed/status/studio/doctor/adopt/dto-emit/sync/validate/resolve/introspect/reset, plugin db emit), add and sync plugins, add services, add UI pages and components, app chrome/navigation and theming, route renaming/moving/removal and router.ts reconciliation, generate registries. DO NOT USE FOR: monitoring, debugging, or performance analysis (use netscript-operate); Aspire orchestration (use the aspire skill).'
 ---
 
 # NetScript Build
@@ -29,17 +29,25 @@ current verb surface with the `list_commands` MCP tool if unsure.
 | Remove a generated page    | `netscript ui:remove page <path>`                 |
 | Regenerate route modules   | `netscript generate routes`                       |
 
-## Database lifecycle
+## Database lifecycle (Drizzle ORM v1)
 
-| Step                          | Command                 |
-| ----------------------------- | ----------------------- |
-| Initialize database wiring    | `netscript db init`     |
-| Generate migrations/artifacts | `netscript db generate` |
-| Apply migrations              | `netscript db migrate`  |
-| Seed data                     | `netscript db seed`     |
-| Check status                  | `netscript db status`   |
+The primary target is named `main` in `appsettings.json` (`PrimaryDatabase: "main"`). Omit `--db`
+to target `main`, pass `--db <target>` for a secondary target, or pass `--db all`. Containerized
+engines (`postgres`, `mysql`, `mssql`) need Aspire running first; `sqlite` and local `turso` targets
+are file-backed. Application spaces compile directly from TypeScript with zero client codegen.
 
-Run in order: `init → generate → migrate → seed`, then `status` to confirm.
+| Task | Command |
+| --- | --- |
+| Target lifecycle (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`) | `netscript db init`, `netscript db add <engine>`, `netscript db list`, `netscript db remove <target>` |
+| Generate SQL migrations & preview plan | `netscript db generate`, `netscript db plan` |
+| Apply & deploy migrations | `netscript db migrate`, `netscript db deploy`, `netscript db push` (dev only) |
+| Pull, introspect, validate & reconcile history | `netscript db pull`, `netscript db introspect`, `netscript db validate`, `netscript db resolve` |
+| Verify checksums, live drift & target health | `netscript db check [--live]`, `netscript db doctor`, `netscript db status`, `netscript db studio` |
+| Seed data, emit `@database/dto`, sync Turso, adopt, reset | `netscript db seed`, `netscript db dto-emit`, `netscript db sync`, `netscript db adopt`, `netscript db reset` (dev only) |
+| Emit & verify compiled plugin Drizzle spaces | `netscript plugin db emit [--verify]` |
+
+Standard local flow: `init → generate → plan → migrate → seed`, then `status` and `check --live`
+(or `doctor`) to confirm.
 
 ## Workflows
 

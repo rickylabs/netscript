@@ -9,9 +9,9 @@ oldUrl: /how-to/restrict-worker-task-permissions/
 
 # Restrict worker task permissions
 
-This recipe gives every Deno worker task the narrowest permission set it needs. Deno tasks are the
-only worker runtime path that receives Deno permission flags, and an omitted permission object
-compiles to `--allow-all`.
+Give every Deno worker task the narrowest permission set it needs. An omitted permission object
+compiles to `--allow-all`, and only the Deno runtime path turns `permissions` into Deno flags. Start
+from a preset and allowlist the required hosts, files, environment variables and subprocesses.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ compiles to `--allow-all`.
 - The hosts, files, environment variables and subprocesses the task actually needs.
 - A production review step that rejects omitted permissions.
 
-## Step 1 — Start from a restrictive preset
+## Step 1: Start from a restrictive preset
 
 The public `permissions` constant exposes the presets `minimal`, `none`, `network`, `filesystem`,
 `readOnly`, `subprocess`, `full` and `allAccess`. Spread one and narrow each field to an allowlist:
@@ -39,7 +39,7 @@ export default defineTask('charge-customer')
   .build();
 ```
 
-## Step 2 — Check the emitted flags
+## Step 2: Check the emitted flags
 
 The Deno adapter helper `buildDenoPermissionFlags(permissions?)` turns each field into a flag:
 

@@ -42,6 +42,45 @@ const orders = (
 For A2UI surfaces, add the catalog and renderers from `@netscript/charts/a2ui` and replace
 the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 
+- Charts follow `ui:theme --primary`. The first series takes your color, and so do the shades of heat
+  maps and other scales. With a gray, the shades keep the first other series that has a hue. A series
+  that looks too much like your color gets the former first color, or a new one. Run the command
+  again to update an app that already has a color of its own.
+- `--shadows` also sets the shadow of `Questionnaire` and `ToolApprovalCard`.
+- `SidebarToggle` in a frame does not take the focus from the page around the frame. When the frame
+  gets so narrow that its sidebar becomes a drawer, `SidebarToggle` takes the focus only if it was in
+  that sidebar.
+
+- `link-preview` shows the page behind a link while the pointer or the focus is on it. Run
+  `netscript ui:add link-preview`, put one `<LinkPreview />` in the layout and mark a text with
+  `data-link-preview`. The click then opens the page that the preview has loaded.
+- `HoverCard`, the menus and `Popover` have the look of each theme. They share one surface with the
+  link preview, so a theme sets its background, border, corners and shadow in one place. The rows of
+  a menu follow the theme too, and the highlighted row stays readable with every choice of
+  `--menus`.
+- `HoverCard` shows a large picture, or the initials of the title if you pass no `avatar`.
+- `Popover` and `Tooltip` with a placement such as `bottom-start` or `right-end` line up with that
+  edge of their trigger.
+- The menus of `Menubar` open under their button and submenus open beside their row. The row of an
+  open submenu stays highlighted, and an arrow key pressed right after the opening keeps its row. A
+  long menu scrolls inside the page.
+- A submenu opens below its row when the window has no room beside the menu, as on a phone. The rest
+  of the menu goes darker, and a second tap on the row closes the submenu. With room beside the menu
+  it opens there, level with its row, and a mouse opens it by resting on the row.
+- `ContextMenu` stays open when the finger or the mouse button goes up. A right click in Firefox and
+  WebKit, and a right click or a long press in Chromium before version 156, closed it again. A second
+  right click beside an open menu opens it at the new place, with its submenus closed and the focus
+  on the first row that is not disabled. Closing it no longer scrolls the page when part of the
+  area is outside the window. Touch no longer marks the text of the area.
+- `ContextMenu` opens by a long press on the iPhone and the iPad, where Safari sends no `contextmenu`
+  event. The component sends it after half a second, so your `onContextMenu` hears it as in every
+  other browser. A tap on a link or a button in the area works as before. A text field keeps the long
+  press of Safari, and a part with `touch-action: none`, such as a slider, keeps the finger.
+- The menu of a `ContextMenu` with another `ContextMenu` inside opens at the pointer. It opened in the
+  corner of the window.
+- `ActionMenu.Content` takes `inFlow`, which opens the menu at its place in the page, and
+  `initialFocus='none'`, which leaves the focus where it is.
+
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.
 
@@ -210,6 +249,24 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   color of the text.
 - `Card.Action` next to a title without a description adds no height.
 - A link in the actions of `Alert` and `InlineNotice` starts in line with the text.
+- `ResponsiveTable`: `compact` for each column. On a narrow screen, the table becomes a list with
+  values at the start and at the end of a row, and leaves out the values that only the wide table
+  shows. Tables without it look as before.
+- `CodeBlock`: `wrap` shows a long line in full instead of scrolling it.
+- `SecretField`: `preview` shows a shortened form of the stored secret, such as `whsec_****cdef`, in
+  place of the dots.
+- `FieldGroup`: `error` says what is wrong with the whole group, such as no choice where one is needed.
+- `Select` draws its own arrow, so it looks the same in every browser. The first entry of a required
+  select has the color of a placeholder until somebody chooses.
+- A field with a mistake keeps its red border while it has the focus.
+- `AlertDialog` and `Sheet` have a solid ground in themes with translucent cards.
+- `InputGroup` draws one frame around its input. The input had a second one.
+- The account in the top bar of Bloom and Brutal has no line above it.
+- Each theme has its own charts: `charts` in `theme-preset.json` holds the marks, the axis, the grid,
+  the readout, the curve, the highlighted value and a form for each question. A new app gives them to
+  `ChartProvider`, and `netscript ui:theme --chart` changes one of them. An app that exists already
+  draws its charts as before until it takes over `lib/theme.ts` and `routes/_app.tsx`.
+- A label in a chart stands on the color of its card in every theme.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
   component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:

@@ -12,8 +12,9 @@ export const authBarrelStub: StubSource<'AUTH_CORE_CONTRACTS'> = defineStub({
  *
  * Unlike the worker/stream plugins, auth has no user-authored "leaf" sample: the active backend is
  * selected by environment (\`NETSCRIPT_AUTH_BACKEND\`) / appsettings — a CLI-owned config seam, not a
- * userland TypeScript file — and the auth service, routes, Prisma schema, and Aspire wiring all
- * resolve from the \`@netscript/plugin-auth\` dependency. The single thing a user owns and extends is
+ * userland TypeScript file — and the auth service, routes, Drizzle database space, and Aspire
+ * wiring all resolve from the \`@netscript/plugin-auth\` dependency. The single thing a user owns
+ * and extends is
  * this barrel: a typed re-export of the published auth v1 API surface that their own application code
  * imports to build auth-aware handlers and UI.
  *

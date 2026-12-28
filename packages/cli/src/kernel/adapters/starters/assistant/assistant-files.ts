@@ -47,25 +47,25 @@ export function assistantFiles(
     ['services/assistant/src/application/tasks_test.ts', TEMPLATE_KEYS.assistantServiceTasksTest],
     ['services/assistant/src/application/usage.ts', TEMPLATE_KEYS.assistantServiceUsageApp],
     [
-      'services/assistant/src/adapters/prisma-accounts.ts',
+      'services/assistant/src/adapters/drizzle-accounts.ts',
       TEMPLATE_KEYS.assistantServiceAccountStore,
     ],
     [
-      'services/assistant/src/adapters/prisma-mappers.ts',
+      'services/assistant/src/adapters/drizzle-mappers.ts',
       TEMPLATE_KEYS.assistantServiceMappers,
     ],
     [
-      'services/assistant/src/adapters/prisma-threads.ts',
+      'services/assistant/src/adapters/drizzle-threads.ts',
       TEMPLATE_KEYS.assistantServiceThreadStore,
     ],
-    ['services/assistant/src/adapters/prisma-turns.ts', TEMPLATE_KEYS.assistantServiceTurnStore],
+    ['services/assistant/src/adapters/drizzle-turns.ts', TEMPLATE_KEYS.assistantServiceTurnStore],
     [
-      'services/assistant/src/adapters/prisma-actions.ts',
+      'services/assistant/src/adapters/drizzle-actions.ts',
       TEMPLATE_KEYS.assistantServiceActionStore,
     ],
-    ['services/assistant/src/adapters/prisma-notes.ts', TEMPLATE_KEYS.assistantServiceNoteStore],
-    ['services/assistant/src/adapters/prisma-tasks.ts', TEMPLATE_KEYS.assistantServiceTaskStore],
-    ['services/assistant/src/adapters/prisma-usage.ts', TEMPLATE_KEYS.assistantServiceUsageStore],
+    ['services/assistant/src/adapters/drizzle-notes.ts', TEMPLATE_KEYS.assistantServiceNoteStore],
+    ['services/assistant/src/adapters/drizzle-tasks.ts', TEMPLATE_KEYS.assistantServiceTaskStore],
+    ['services/assistant/src/adapters/drizzle-usage.ts', TEMPLATE_KEYS.assistantServiceUsageStore],
     [
       'services/assistant/src/adapters/workers-queue.ts',
       TEMPLATE_KEYS.assistantServiceWorkersQueue,
@@ -80,7 +80,12 @@ export function assistantFiles(
     ['ai/streams-host.ts', TEMPLATE_KEYS.starterStreamsHost],
     [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.assistantSeed],
     ['starter/setup.ts', TEMPLATE_KEYS.assistantSetup],
-    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
+    [
+      'starter/steps.ts',
+      engine === 'postgres'
+        ? TEMPLATE_KEYS.starterSetupStepsPostgres
+        : TEMPLATE_KEYS.starterSetupStepsSqlite,
+    ],
     ['starter/README.md', TEMPLATE_KEYS.assistantReadme],
     ['starter/resources/workers/services.ts', TEMPLATE_KEYS.assistantJobServices],
     ['starter/resources/workers/jobs/answer.ts', TEMPLATE_KEYS.assistantAnswerJob],

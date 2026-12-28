@@ -12,7 +12,8 @@ import type {
 } from '../domain/basic-functions.ts';
 import { type A2uiDataScope, resolveJsonPointer } from '../domain/json-pointer.ts';
 import type { ErrorMessage } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
+import { safeName } from '../domain/schema/safe-text.ts';
 import {
   A2UI_BASIC_CATALOG_ID,
   A2UI_PROTOCOL_VERSION,
@@ -162,7 +163,7 @@ export function evaluateSurfaceDynamicValue(
     const effectiveCatalogId = value.catalogId ?? surface.catalogId;
     if (!effectiveCatalogId) {
       throw new Error(
-        `Function "${fnName}" has no catalogId and surface "${surface.surfaceId}" has no default catalogId.`,
+        `Function "${safeName(fnName)}" has no catalogId and its surface has no default catalogId.`,
       );
     }
     const catalog = deps.catalogs.get(effectiveCatalogId);
@@ -170,7 +171,8 @@ export function evaluateSurfaceDynamicValue(
       ? catalog.functions[fnName]
       : undefined;
     if (!catalog || !fnSchema) {
-      throw new Error(`Function "${fnName}" is not defined in catalog "${effectiveCatalogId}".`);
+      const place = catalog ? `catalog "${effectiveCatalogId}"` : 'a registered catalog';
+      throw new Error(`Function "${safeName(fnName)}" is not defined in ${place}.`);
     }
     const caller = evalCtx.caller ?? 'renderer';
     if (!isA2uiCallerAllowed(fnSchema.allowedCallers, caller)) {

@@ -252,3 +252,279 @@ Deno.test('SDK provider binds and unbinds exit hooks cleanly on Node/Bun without
     }
   }
 });
+
+Deno.test('defaultSdkLoader wires OpenTelemetry JS SDK 3.x modules and rejects removed SDK 2.x shapes', async () => {
+  const temp = await Deno.makeTempDir({ prefix: 'netscript-otel-sdk3-' });
+  const otelModUrl = new URL('../../src/adapters/otel/mod.ts', import.meta.url).href;
+  const otelApiUrl = import.meta.resolve('@opentelemetry/api');
+  try {
+    await Deno.writeTextFile(
+      `${temp}/state.ts`,
+      'export const calls: Array<readonly [string, unknown]> = [];\n',
+    );
+    await Deno.writeTextFile(
+      `${temp}/sdk-trace.ts`,
+      `import { calls } from './state.ts';
+export class BatchSpanProcessor {
+  readonly options: unknown;
+  constructor(options: unknown) {
+    this.options = options;
+    calls.push(['BatchSpanProcessor', options]);
+  }
+}
+export class TracerProvider {
+  readonly options: unknown;
+  constructor(options: unknown) {
+    this.options = options;
+    calls.push(['TracerProvider', options]);
+  }
+  getTracer(name: string) {
+    calls.push(['TracerProvider.getTracer', name]);
+    return { startSpan() { return {}; } };
+  }
+  forceFlush() {
+    calls.push(['TracerProvider.forceFlush', null]);
+    return Promise.resolve();
+  }
+  shutdown() {
+    calls.push(['TracerProvider.shutdown', null]);
+    return Promise.resolve();
+  }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/resources.ts`,
+      `import { calls } from './state.ts';
+export function resourceFromAttributes(attributes: Record<string, string>) {
+  calls.push(['resourceFromAttributes', attributes]);
+  return { attributes };
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/exporter-trace-otlp-http.ts`,
+      `import { calls } from './state.ts';
+export class OTLPTraceExporter {
+  readonly config: unknown;
+  constructor(config: unknown) {
+    this.config = config;
+    calls.push(['OTLPTraceExporter', config]);
+  }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/exporter-metrics-otlp-http.ts`,
+      `import { calls } from './state.ts';
+export class OTLPMetricExporter {
+  readonly config: unknown;
+  constructor(config: unknown) {
+    this.config = config;
+    calls.push(['OTLPMetricExporter', config]);
+  }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/sdk-metrics.ts`,
+      `import { calls } from './state.ts';
+export class PeriodicExportingMetricReader {
+  readonly options: unknown;
+  constructor(options: unknown) {
+    this.options = options;
+    calls.push(['PeriodicExportingMetricReader', options]);
+  }
+}
+export class MeterProvider {
+  readonly options: unknown;
+  constructor(options: unknown) {
+    this.options = options;
+    calls.push(['MeterProvider', options]);
+  }
+  getMeter(name: string) {
+    calls.push(['MeterProvider.getMeter', name]);
+    return {};
+  }
+  forceFlush() {
+    calls.push(['MeterProvider.forceFlush', null]);
+    return Promise.resolve();
+  }
+  shutdown() {
+    calls.push(['MeterProvider.shutdown', null]);
+    return Promise.resolve();
+  }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/core.ts`,
+      `import { calls } from './state.ts';
+export class W3CTraceContextPropagator { readonly kind = 'tracecontext'; }
+export class W3CBaggagePropagator { readonly kind = 'baggage'; }
+export class CompositePropagator {
+  readonly config: unknown;
+  constructor(config: unknown) {
+    this.config = config;
+    calls.push(['CompositePropagator', config]);
+  }
+  inject() {}
+  extract(ctx: unknown) { return ctx; }
+  fields() { return ['traceparent', 'tracestate', 'baggage']; }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/context-async-hooks.ts`,
+      `import { calls } from './state.ts';
+export class AsyncLocalStorageContextManager {
+  active() { return {}; }
+  with(_ctx: unknown, fn: (...args: unknown[]) => unknown, thisArg?: unknown, ...args: unknown[]) {
+    return fn.apply(thisArg, args);
+  }
+  bind(_ctx: unknown, target: unknown) { return target; }
+  enable() { calls.push(['ContextManager.enable', null]); return this; }
+  disable() { calls.push(['ContextManager.disable', null]); return this; }
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/deno.json`,
+      JSON.stringify({
+        imports: {
+          '@opentelemetry/api': otelApiUrl,
+          '@opentelemetry/sdk-trace': './sdk-trace.ts',
+          '@opentelemetry/resources': './resources.ts',
+          '@opentelemetry/exporter-trace-otlp-http': './exporter-trace-otlp-http.ts',
+          '@opentelemetry/exporter-metrics-otlp-http': './exporter-metrics-otlp-http.ts',
+          '@opentelemetry/sdk-metrics': './sdk-metrics.ts',
+          '@opentelemetry/core': './core.ts',
+          '@opentelemetry/context-async-hooks': './context-async-hooks.ts',
+        },
+      }),
+    );
+    await Deno.writeTextFile(
+      `${temp}/verify.ts`,
+      `import { assert, assertEquals } from ${JSON.stringify(import.meta.resolve('@std/assert'))};
+import { context, metrics, propagation, trace } from '@opentelemetry/api';
+import { createOtelSdkProvider, defaultSdkLoader } from ${JSON.stringify(otelModUrl)};
+import { calls } from './state.ts';
+
+context.disable();
+metrics.disable();
+propagation.disable();
+trace.disable();
+
+const provider = createOtelSdkProvider({
+  endpoint: 'http://127.0.0.1:4318/',
+  serviceName: 'orders',
+  serviceVersion: '1.2.3',
+  resourceAttributes: { 'deployment.environment.name': 'test' },
+});
+await provider.register();
+assertEquals(propagation.fields(), ['traceparent', 'tracestate', 'baggage']);
+trace.getTracer('probe');
+metrics.getMeter('probe');
+await provider.forceFlush();
+await provider.shutdown();
+assertEquals(propagation.fields(), []);
+
+// Re-registering after shutdown cleanly installs globals again, and repeated raw register() is idempotent.
+const rawBinding = await defaultSdkLoader({ endpoint: 'http://127.0.0.1:4318' });
+rawBinding.tracerProvider.register();
+rawBinding.tracerProvider.register();
+assertEquals(propagation.fields(), ['traceparent', 'tracestate', 'baggage']);
+assertEquals(calls.filter(([name]) => name === 'ContextManager.disable').length, 1);
+await rawBinding.tracerProvider.shutdown();
+await rawBinding.meterProvider.shutdown();
+assertEquals(propagation.fields(), []);
+
+const byName = new Map(calls);
+assertEquals(byName.get('resourceFromAttributes'), {
+  'service.name': 'unknown-service',
+});
+assertEquals(calls.find(([name]) => name === 'resourceFromAttributes')?.[1], {
+  'deployment.environment.name': 'test',
+  'service.name': 'orders',
+  'service.version': '1.2.3',
+});
+assertEquals(byName.get('OTLPTraceExporter'), { url: 'http://127.0.0.1:4318/v1/traces' });
+assertEquals(byName.get('OTLPMetricExporter'), { url: 'http://127.0.0.1:4318/v1/metrics' });
+const bspOptions = byName.get('BatchSpanProcessor') as { exporter?: { config?: { url?: string } } };
+assertEquals(bspOptions.exporter?.config?.url, 'http://127.0.0.1:4318/v1/traces');
+assert(calls.some(([name]) => name === 'TracerProvider.getTracer'));
+assert(calls.some(([name]) => name === 'MeterProvider.getMeter'));
+assert(calls.some(([name]) => name === 'TracerProvider.forceFlush'));
+assert(calls.some(([name]) => name === 'MeterProvider.forceFlush'));
+assert(calls.some(([name]) => name === 'TracerProvider.shutdown'));
+assert(calls.some(([name]) => name === 'MeterProvider.shutdown'));
+assertEquals(calls.filter(([name]) => name === 'ContextManager.enable').length, 2);
+assertEquals(calls.filter(([name]) => name === 'ContextManager.disable').length, 2);
+`,
+    );
+
+    const positive = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        '--config',
+        `${temp}/deno.json`,
+        `${temp}/verify.ts`,
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(positive.code, 0, new TextDecoder().decode(positive.stderr));
+
+    // Negative control: SDK 2.x-only shape (NodeTracerProvider without TracerProvider) is rejected.
+    await Deno.writeTextFile(
+      `${temp}/sdk-trace-v2.ts`,
+      `export class BatchSpanProcessor {}
+export class NodeTracerProvider {}
+`,
+    );
+    await Deno.writeTextFile(
+      `${temp}/deno-v2.json`,
+      JSON.stringify({
+        imports: {
+          '@opentelemetry/api': otelApiUrl,
+          '@opentelemetry/sdk-trace': './sdk-trace-v2.ts',
+          '@opentelemetry/resources': './resources.ts',
+          '@opentelemetry/exporter-trace-otlp-http': './exporter-trace-otlp-http.ts',
+          '@opentelemetry/exporter-metrics-otlp-http': './exporter-metrics-otlp-http.ts',
+          '@opentelemetry/sdk-metrics': './sdk-metrics.ts',
+          '@opentelemetry/core': './core.ts',
+          '@opentelemetry/context-async-hooks': './context-async-hooks.ts',
+        },
+      }),
+    );
+    await Deno.writeTextFile(
+      `${temp}/verify-v2.ts`,
+      `import { assertRejects } from ${JSON.stringify(import.meta.resolve('@std/assert'))};
+import { defaultSdkLoader } from ${JSON.stringify(otelModUrl)};
+
+await assertRejects(
+  () => defaultSdkLoader({}),
+  TypeError,
+  'OpenTelemetry trace SDK module has an incompatible shape',
+);
+`,
+    );
+    const negative = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        '--config',
+        `${temp}/deno-v2.json`,
+        `${temp}/verify-v2.ts`,
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(negative.code, 0, new TextDecoder().decode(negative.stderr));
+  } finally {
+    await Deno.remove(temp, { recursive: true });
+  }
+});

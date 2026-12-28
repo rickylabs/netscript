@@ -255,6 +255,25 @@ export const ways = [
   { from: 'Opened', to: 'No answer', value: 60 },
 ] as const;
 
+/** An invoice from the day on which it goes out to the day on which it is due. */
+export interface Bill {
+  readonly customer: string;
+  readonly issued: Date;
+  readonly due: Date;
+  readonly amount: number | null;
+}
+
+const june = (day: number) => new Date(Date.UTC(2026, 5, day));
+/** The day on which the invoices are read. */
+export const BILLS_READ: Date = june(24);
+export const bills: readonly Bill[] = [
+  { customer: 'Globex', issued: june(-16), due: june(13), amount: 5200 },
+  { customer: 'Initech', issued: june(-8), due: june(22), amount: 860 },
+  { customer: 'Umbrella', issued: june(10), due: june(24), amount: 1480 },
+  { customer: 'Hooli', issued: june(1), due: june(30), amount: 3900 },
+  { customer: 'Stark Industries', issued: june(20), due: june(50), amount: 12_750 },
+];
+
 /** Durations in milliseconds, with a few slow ones. */
 export function durations(count: number, middle: number, seed: number): number[] {
   return Array.from({ length: count }, (_, row) => {

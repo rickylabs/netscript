@@ -4,7 +4,7 @@ import schema from '../../../../../assets/schema/aspire-generated-surface.v1.jso
 import { assert, assertEquals, assertMatch } from '@std/assert';
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
 import { walk } from '@std/fs';
-import { SCAFFOLD_VERSIONS } from '../../../../kernel/constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
 import sourceWorkspace from '../../../../../../../deno.json' with { type: 'json' };
 
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../../../../../..');
@@ -410,7 +410,8 @@ Deno.test('Postgres generation and inspection preserve authored AppHost dependen
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
       zod: 'catalog:',
       'left-pad': 'npm:left-pad@1.3.0',
-      pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+      'drizzle-orm/postgres/client':
+        `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
     });
     assertEquals(await Deno.readTextFile(settingsPath), authoredSettings);
     assertEquals((await inspect(root)).status, 'current');

@@ -163,7 +163,7 @@
       calc(50% - var(--lift) * (var(--dot) * 0.5px + 10px));
 
     &[data-focus] {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
   }
 
@@ -190,7 +190,7 @@
       max-inline-size: min(16rem, var(--x) * 100% - var(--away));
     }
     strong {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
     a {
       pointer-events: auto;

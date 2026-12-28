@@ -1,0 +1,103 @@
+/** Fields of the finance forms besides the shared text field. */
+import type { TextareaHTMLAttributes } from 'preact';
+import { FormField, Select, type SelectOption, Textarea } from '@app/components/ui/mod.ts';
+import { PAYMENT_METHODS, type TypedPayment } from '@app/lib/money-format.ts';
+import { TextField } from './text-field.tsx';
+
+export function SelectField(
+  { name, label, id = name, options, value, help, required, choose }: {
+    readonly name: string;
+    readonly label: string;
+    readonly id?: string;
+    readonly options: readonly SelectOption[];
+    readonly value?: string;
+    readonly help?: string;
+    readonly required?: boolean;
+    /** Text of an empty first entry. The person must then choose, because nothing is chosen yet. */
+    readonly choose?: string;
+  },
+) {
+  return (
+    <FormField name={id} label={label} helpText={help}>
+      <Select
+        id={id}
+        name={name}
+        options={options}
+        placeholder={choose}
+        defaultValue={value ?? (choose ? undefined : options[0]?.value)}
+        required={required}
+        aria-describedby={help ? `${id}-description` : undefined}
+      />
+    </FormField>
+  );
+}
+
+export function TextAreaField(
+  { name, label, id = name, help, ...input }:
+    & Pick<
+      TextareaHTMLAttributes<HTMLTextAreaElement>,
+      'maxLength' | 'placeholder' | 'required' | 'rows' | 'value'
+    >
+    & {
+      readonly name: string;
+      readonly label: string;
+      readonly id?: string;
+      readonly help?: string;
+    },
+) {
+  return (
+    <FormField name={id} label={label} helpText={help}>
+      <Textarea
+        {...input}
+        id={id}
+        name={name}
+        aria-describedby={help ? `${id}-description` : undefined}
+      />
+    </FormField>
+  );
+}
+
+/** The day, the method and the reference of a payment. A refused form keeps what was typed. */
+export function PaymentFields(
+  { id = '', day, reference, placeholder, typed }: {
+    /** Tells two forms of one page apart. */
+    readonly id?: string;
+    readonly day: string;
+    readonly reference?: string;
+    readonly placeholder?: string;
+    readonly typed?: TypedPayment;
+  },
+) {
+  // The service stores the day in UTC.
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <>
+      <TextField
+        name='paidOn'
+        id={`${id}paidOn`}
+        label={day}
+        type='date'
+        required
+        value={typed?.paidOn || today}
+        max={today}
+        error={typed?.mistakes.paidOn}
+      />
+      <SelectField
+        name='method'
+        id={`${id}method`}
+        label='Method'
+        options={PAYMENT_METHODS}
+        value={typed?.method || undefined}
+      />
+      <TextField
+        name='reference'
+        id={`${id}reference`}
+        label='Reference'
+        required
+        maxLength={120}
+        placeholder={placeholder}
+        value={typed?.reference || reference}
+      />
+    </>
+  );
+}

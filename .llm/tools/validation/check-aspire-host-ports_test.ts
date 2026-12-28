@@ -225,9 +225,6 @@ Deno.test('S5 runtime literal policy holds on the shipped tree, with only reason
   assertEquals(result.findings, []);
   assertEquals(result.allowances.map((allowance) => allowance.path).sort(), [
     'plugins/auth/services/src/backend-registry.ts',
-    'plugins/auth/src/constants.ts',
-    'plugins/sagas/src/constants.ts',
-    'plugins/triggers/src/constants.ts',
   ]);
 });
 

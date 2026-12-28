@@ -57,8 +57,10 @@ export type ActionMenuTriggerProps = FreshUiElementProps & {
 
 /** Props for the menu content surface. */
 export type ActionMenuContentProps = FreshUiElementProps & {
-  /** Entry edge used by application-menu ArrowDown/ArrowUp. Defaults to first. */
-  initialFocus?: 'first' | 'last';
+  /** Row that gets the focus when the menu opens. `none` leaves it where it is. Defaults to first. */
+  initialFocus?: 'first' | 'last' | 'none';
+  /** Keep the menu where it is written, in the flow of the page, and not in a layer above it. */
+  inFlow?: boolean;
   children?: FreshUiChildren;
   onClick?: FreshUiEventHandler<MouseEvent>;
   onKeyDown?: FreshUiEventHandler<KeyboardEvent>;

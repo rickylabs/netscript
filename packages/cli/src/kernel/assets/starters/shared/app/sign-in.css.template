@@ -87,7 +87,7 @@
   font-size: var(--ns-text-small);
 }
 .signed-in strong,
-.signed-in span {
+.signed-in > div > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

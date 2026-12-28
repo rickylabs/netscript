@@ -21,7 +21,22 @@ export interface PostgresCommandOutboxWriter {
  * ```
  */
 export function bindPostgresCommandOutbox(tx: PostgresCommandClient): PostgresCommandOutboxWriter {
-  for (const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
+  for (
+    const key of [
+      '$transaction',
+      '$connect',
+      '$disconnect',
+      '$on',
+      '$use',
+      '$extends',
+      'begin',
+      'end',
+      'close',
+      'reserve',
+      'listen',
+      Symbol.asyncDispose,
+    ] as const
+  ) {
     if (typeof Reflect.get(tx, key) === 'function') {
       throw new TypeError('PostgreSQL outbox requires a callback client without root operations.');
     }

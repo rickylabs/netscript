@@ -17,7 +17,7 @@ export const examplePages = (
   { name, model }: Starter['service'],
 ): readonly string[] => [
   ...[
-    `adapters/prisma-${model.toLowerCase()}-repository.ts`,
+    `adapters/drizzle-${model.toLowerCase()}-repository.ts`,
     'adapters/record-activity.ts',
     `application/${model.toLowerCase()}.ts`,
     'domain/record-activity.ts',

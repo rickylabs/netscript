@@ -44,7 +44,7 @@ function firstPartyBackground(
 
 const WORKERS = firstPartyBackground('workers/runtime.ts', {
   Concurrency: 4,
-  ConcurrencyEnvVar: 'WORKER_CONCURRENCY',
+  ConcurrencyEnvVar: 'WORKERS_CONCURRENCY',
   PluginReferences: ['workers-api'],
 });
 const SAGAS = firstPartyBackground('sagas/runtime.ts', { PluginReferences: ['sagas-api'] });

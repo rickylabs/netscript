@@ -8,7 +8,9 @@ title: '@netscript/plugin-workers-core'
 Job, task, workflow, runtime, config and testing primitives for NetScript workers. `defineJob`,
 `defineTask` and `defineWorkflow` are typestate-gated builders: `build()` exists only once an
 entrypoint or handler is set, so an incomplete definition is a compile error rather than a runtime
-surprise. The runtime composes from injected registry, worker and storage ports with memory-backed
+surprise.
+
+The runtime composes from injected registry, worker and storage ports with memory-backed
 defaults, so the same definitions run in production and in permission-free tests. The deployable
 [`@netscript/plugin-workers`](/reference/workers/) plugin binds this core to a NetScript host; use
 the core directly for custom hosts, libraries and tests.

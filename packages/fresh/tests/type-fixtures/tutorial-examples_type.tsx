@@ -2,14 +2,14 @@ import { definePage } from '@netscript/fresh/builders';
 import {
   type DehydratedState,
   dehydrateQueryClient,
-  hydrateFromDehydrated,
+  HydrationBoundary,
+  QueryIsland,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@netscript/fresh/query';
 import { Deferred } from '@netscript/fresh/defer';
 import { z } from 'zod';
-import { useRef } from 'preact/hooks';
 
 // Define typed route contract
 import { bindRoutePattern, defineRouteContract } from '@netscript/fresh/route';
@@ -83,25 +83,26 @@ function OrdersTable(
 
 // Client island receiving server-dehydrated query state
 interface OrdersQueryIslandProps {
-  dehydratedState?: DehydratedState;
+  dehydratedState: DehydratedState;
   input: { limit: number; offset: number; status?: string };
-  initialOrders: OrderList;
-  cachedAt: number;
 }
 
 function OrdersQueryIsland(props: OrdersQueryIslandProps) {
-  const queryClient = useQueryClient();
-  const hydratedRef = useRef(false);
-  const currentKey = ordersQueryUtils.list.clientKey(props.input);
+  return (
+    <QueryIsland>
+      <HydrationBoundary state={props.dehydratedState}>
+        <OrdersQueryInner input={props.input} />
+      </HydrationBoundary>
+    </QueryIsland>
+  );
+}
 
-  if (!hydratedRef.current && props.dehydratedState) {
-    hydrateFromDehydrated(queryClient, props.dehydratedState);
-    hydratedRef.current = true;
-  }
+function OrdersQueryInner(props: Pick<OrdersQueryIslandProps, 'input'>) {
+  const queryClient = useQueryClient();
+  const currentKey = ordersQueryUtils.list.clientKey(props.input);
 
   const { data } = useQuery({
     ...ordersQueryUtils.list.queryOptions(props.input),
-    initialData: props.initialOrders,
     staleTime: 15_000,
   });
 
@@ -168,14 +169,6 @@ const ordersPage = definePage()
   .withRoute(ordersRoute)
   .withTelemetry({ enabled: true, spanName: 'dashboard.orders.view' })
   .withPolicy('balanced')
-  // cross-layer request-dedup: the cached orders slice is read once per request
-  .withResource('ordersData', async (ctx) => {
-    return await ordersQueryUtils.list.getCachedEntry({
-      limit: ctx.search.limit,
-      offset: ctx.search.offset,
-      status: ctx.search.status,
-    });
-  })
   .withResource('dehydratedQuery', async (ctx) => {
     await using queryClient = createSsrQueryClient({ signal: ctx.signal });
     const queryOptions = ordersQueryUtils.list.queryOptions({
@@ -188,7 +181,6 @@ const ordersPage = definePage()
   })
   .withLayer('ordersQuery', OrdersQueryIsland, {
     loader: async (ctx) => {
-      const entry = await ctx.resource('ordersData');
       const dehydratedState = await ctx.resource('dehydratedQuery');
       return {
         dehydratedState,
@@ -197,8 +189,6 @@ const ordersPage = definePage()
           offset: ctx.search.offset,
           status: ctx.search.status,
         },
-        initialOrders: entry.data,
-        cachedAt: entry.cachedAt,
       };
     },
   })

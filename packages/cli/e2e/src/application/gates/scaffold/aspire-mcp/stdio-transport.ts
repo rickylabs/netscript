@@ -68,11 +68,7 @@ class StdioAspireMcpTransport implements AspireMcpTransport {
     if (name === 'doctor') return parseJsonValue(text, '{');
     if (name === 'list_resources') return parseJsonAfter(text, '# RESOURCE DATA', '[');
     if (name === 'list_console_logs') {
-      return {
-        lines: isError ? [] : text.split(/\r?\n/).filter((line) => line.trim().length > 0),
-        isError,
-        notFound: /not found|could not find|unknown resource/i.test(text),
-      };
+      return parseConsoleLogsText(text, isError);
     }
     if (name === 'list_structured_logs') return structuredLogsResult(text, isError);
     return { text, isError };
@@ -129,6 +125,30 @@ class StdioAspireMcpTransport implements AspireMcpTransport {
       this.#buffer += result.value;
     }
   }
+}
+
+/** Parse Aspire MCP `list_console_logs` markdown or plain text into log lines. */
+export function parseConsoleLogsText(
+  text: string,
+  isError: boolean,
+): { readonly lines: readonly string[]; readonly isError: boolean; readonly notFound: boolean } {
+  const notFound = /not found|could not find|unknown resource/i.test(text);
+  if (isError) {
+    return { lines: [], isError, notFound };
+  }
+  const fenced = /```[^\n]*\r?\n([\s\S]*?)```/.exec(text);
+  if (fenced) {
+    const lines = fenced[1]!.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    return { lines, isError, notFound };
+  }
+  if (/^Returned 0 console logs\./mi.test(text)) {
+    return { lines: [], isError, notFound };
+  }
+  return {
+    lines: text.split(/\r?\n/).filter((line) => line.trim().length > 0),
+    isError,
+    notFound,
+  };
 }
 
 function structuredLogsResult(

@@ -188,3 +188,26 @@ Deno.test('defineConfig: rejects unrelated saga and trigger section shapes', () 
     )
   );
 });
+
+Deno.test('defineConfig: accepts turso provider and drops legacy zodGenerator field', () => {
+  const config = defineConfig(
+    {
+      name: 'turso-app',
+      databases: {
+        active: 'turso',
+        config: [
+          {
+            name: 'main',
+            provider: 'turso',
+            schema: 'database/turso',
+            zodGenerator: { output: 'generated/zod', mode: 'full' },
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof defineConfig>[0],
+  );
+
+  assertEquals(config.databases.active, 'turso');
+  assertEquals(config.databases.config[0]?.provider, 'turso');
+  assertEquals('zodGenerator' in (config.databases.config[0] ?? {}), false);
+});

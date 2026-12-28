@@ -1,0 +1,134 @@
+/** Notes on the project database, with versioned updates and turn-scoped internal lookups. */
+import { and, desc, eq, lt, or, type SQL, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { NoteStore } from '../application/notes.ts';
+import { containsText, inTx } from './drizzle-db.ts';
+import { toNote, toNoteSummary } from './drizzle-mappers.ts';
+
+const { notes, turns } = appSchema;
+
+export function createDrizzleNoteStore(database: AppDb): NoteStore {
+  return {
+    async list(userId, { search, limit, cursor }) {
+      const clauses: SQL[] = [eq(notes.userId, userId)];
+      if (search) {
+        clauses.push(or(containsText(notes.title, search), containsText(notes.body, search))!);
+      }
+      if (cursor) {
+        clauses.push(
+          or(
+            lt(notes.updatedAt, cursor.updatedAt),
+            and(eq(notes.updatedAt, cursor.updatedAt), lt(notes.id, cursor.id)),
+          )!,
+        );
+      }
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(notes)
+          .where(and(...clauses))
+          .orderBy(desc(notes.updatedAt), desc(notes.id))
+          .limit(limit + 1)
+      );
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      return { rows: page.map(toNoteSummary), hasMore };
+    },
+
+    async get(userId, noteId) {
+      const [row] = await database.spaces.app.execute((d) =>
+        d.select().from(notes).where(and(eq(notes.id, noteId), eq(notes.userId, userId))).limit(1)
+      );
+      return row ? toNote(row) : null;
+    },
+
+    async save(userId, input, now) {
+      if (!input.id) {
+        const [created] = await database.spaces.app.execute((d) =>
+          d.insert(notes)
+            .values({
+              id: crypto.randomUUID(),
+              userId,
+              title: input.title,
+              body: input.body,
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning()
+        );
+        return { ok: true, note: toNote(created!) } as const;
+      }
+
+      const noteId = input.id;
+      const expectedVersion = input.version!;
+      return await inTx(database, async (d) => {
+        const [updated] = await d.update(notes)
+          .set({
+            title: input.title,
+            body: input.body,
+            version: sql`${notes.version} + 1`,
+            updatedAt: now,
+          })
+          .where(
+            and(eq(notes.id, noteId), eq(notes.userId, userId), eq(notes.version, expectedVersion)),
+          )
+          .returning();
+        if (!updated) {
+          const [exists] = await d.select({ id: notes.id })
+            .from(notes)
+            .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+            .limit(1);
+          return exists
+            ? { ok: false, reason: 'version-conflict' } as const
+            : { ok: false, reason: 'not-found' } as const;
+        }
+        return { ok: true, note: toNote(updated) } as const;
+      });
+    },
+
+    async remove(userId, noteId) {
+      const deleted = await database.spaces.app.execute((d) =>
+        d.delete(notes)
+          .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+          .returning({ id: notes.id })
+      );
+      return deleted.length > 0;
+    },
+
+    async searchForTurn(turnId, query, limit) {
+      return await database.spaces.app.execute(async (d) => {
+        const [turn] = await d.select({ userId: turns.userId })
+          .from(turns)
+          .where(eq(turns.id, turnId))
+          .limit(1);
+        if (!turn) return null;
+        const rows = await d.select()
+          .from(notes)
+          .where(
+            and(
+              eq(notes.userId, turn.userId),
+              or(containsText(notes.title, query), containsText(notes.body, query)),
+            ),
+          )
+          .orderBy(desc(notes.updatedAt), desc(notes.id))
+          .limit(limit);
+        return rows.map(toNoteSummary);
+      });
+    },
+
+    async readForTurn(turnId, noteId) {
+      return await database.spaces.app.execute(async (d) => {
+        const [turn] = await d.select({ userId: turns.userId })
+          .from(turns)
+          .where(eq(turns.id, turnId))
+          .limit(1);
+        if (!turn) return null;
+        const [row] = await d.select()
+          .from(notes)
+          .where(and(eq(notes.id, noteId), eq(notes.userId, turn.userId)))
+          .limit(1);
+        return row ? toNote(row) : null;
+      });
+    },
+  };
+}

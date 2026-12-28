@@ -6,7 +6,7 @@
     "./island": "./island.tsx"
   },
   "imports": {
-    "preact": "npm:preact@^11.2.0"
+    "preact": "npm:preact@^11.3.0"
   },
   "compilerOptions": {
     "jsx": "react-jsx",

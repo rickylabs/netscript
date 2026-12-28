@@ -4,30 +4,50 @@ import { createListCommandsFlow } from '../src/application/flows/list-commands-f
 import type { CommandExecutorPort } from '../src/domain/command-executor-port.ts';
 import { decideCommand, DEFAULT_COMMAND_POLICY } from '../src/domain/command-policy.ts';
 
-Deno.test('default command policy is deny-wins with default deny', () => {
-  const cases: Array<[string[], boolean, string]> = [
-    [['db', 'migrate'], true, 'allow_db_migrate'],
-    [['plugin', 'install'], true, 'allow_plugin_install'],
-    [['plugin', 'doctor'], true, 'allow_plugin_doctor'],
-    [['service', 'status'], false, 'default_deny'],
-    [['plugin', 'add'], false, 'default_deny'],
-    [['ui'], false, 'default_deny'],
-    [['ui:list'], true, 'allow_ui_list'],
-    [['ui:update'], true, 'allow_ui_update'],
-    [['ui:remove'], false, 'deny_ui_remove'],
-    [['db', 'reset'], false, 'deny_db_reset'],
-    [['deploy'], false, 'deny_deploy'],
-    [['unknown'], false, 'default_deny'],
+Deno.test('default command policy enforces allow, confirm, and deny tiers with default deny', () => {
+  const cases: Array<[string[], 'allow' | 'confirm' | 'deny', boolean, boolean, string]> = [
+    [['db', 'list'], 'allow', true, false, 'allow_db_list'],
+    [['db', 'plan'], 'allow', true, false, 'allow_db_plan'],
+    [['db', 'check'], 'allow', true, false, 'allow_db_check'],
+    [['db', 'status'], 'allow', true, false, 'allow_db_status'],
+    [['db', 'doctor'], 'allow', true, false, 'allow_db_doctor'],
+    [['db', 'sync', 'status'], 'allow', true, false, 'allow_db_sync_status'],
+    [['plugin', 'db', 'emit', '--verify'], 'allow', true, false, 'allow_plugin_db_emit_verify'],
+    [['db', 'migrate'], 'confirm', false, true, 'confirm_db_migrate'],
+    [['db', 'deploy'], 'confirm', false, true, 'confirm_db_deploy'],
+    [['db', 'generate'], 'confirm', false, true, 'confirm_db_generate'],
+    [['db', 'pull'], 'confirm', false, true, 'confirm_db_pull'],
+    [['db', 'seed'], 'confirm', false, true, 'confirm_db_seed'],
+    [['db', 'init'], 'deny', false, false, 'default_deny'],
+    [['db', 'introspect'], 'deny', false, false, 'default_deny'],
+    [['db', 'reset'], 'deny', false, false, 'deny_db_reset'],
+    [['db', 'push'], 'deny', false, false, 'deny_db_push'],
+    [['db', 'studio'], 'deny', false, false, 'deny_db_studio'],
+    [['plugin', 'install'], 'allow', true, false, 'allow_plugin_install'],
+    [['plugin', 'doctor'], 'allow', true, false, 'allow_plugin_doctor'],
+    [['service', 'status'], 'deny', false, false, 'default_deny'],
+    [['plugin', 'add'], 'deny', false, false, 'default_deny'],
+    [['ui'], 'deny', false, false, 'default_deny'],
+    [['ui:list'], 'allow', true, false, 'allow_ui_list'],
+    [['ui:update'], 'allow', true, false, 'allow_ui_update'],
+    [['ui:remove'], 'deny', false, false, 'deny_ui_remove'],
+    [['deploy'], 'deny', false, false, 'deny_deploy'],
+    [['unknown'], 'deny', false, false, 'default_deny'],
   ];
-  for (const [path, allowed, rule] of cases) {
-    assertEquals(decideCommand(DEFAULT_COMMAND_POLICY, path), { allowed, rule });
+  for (const [path, tier, allowed, requiresConfirmation, rule] of cases) {
+    assertEquals(decideCommand(DEFAULT_COMMAND_POLICY, path), {
+      tier,
+      allowed,
+      requiresConfirmation,
+      rule,
+    });
   }
   assertEquals(
     decideCommand({
       allow: [{ name: 'broad', prefix: ['db'] }],
       deny: [{ name: 'specific', prefix: ['db', 'reset'] }],
     }, ['db', 'reset']),
-    { allowed: false, rule: 'specific' },
+    { tier: 'deny', allowed: false, requiresConfirmation: false, rule: 'specific' },
   );
 });
 

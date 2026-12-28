@@ -8,19 +8,18 @@ next: { label: '3 · Workspace data', href: '/tutorials/workspace/03-workspace-d
 
 # Add auth and a session
 
-In this chapter you give `my-workspace/` an identity layer: you add the official `auth` plugin,
-choose the interactive KV-backed authentication **backend**, and check the **session**
-endpoints of the `auth-api` service at the URL Aspire prints. You select the backend with one environment
-variable, and the contract is identical for every backend, so switching providers later is a
-configuration change.
+Add an identity layer to `my-workspace/` with the official `auth` plugin. Select the interactive
+KV-backed authentication backend with one environment variable, `NETSCRIPT_AUTH_BACKEND`, and check the
+`auth-api` session endpoints at the URL Aspire prints. The contract is identical for every backend, so
+switching providers later is a configuration change.
 
 {{ comp.learningPath({ steps: [
-{ label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-{ label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-{ label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-{ label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-{ label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-{ label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+{ label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+{ label: "Auth", href: "/tutorials/workspace/02-auth/" },
+{ label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+{ label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+{ label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+{ label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -42,7 +41,7 @@ netscript service list
 netscript plugin doctor
 ```
 
-## Step 1 — Add the `auth` plugin
+## Step 1: Add the `auth` plugin
 
 The `auth` plugin is an official plugin, installed the same way as `workers`, `sagas` and
 `triggers`. From the workspace root:
@@ -54,7 +53,7 @@ netscript plugin install @netscript/plugin-auth
 The installer scaffolds `@netscript/plugin-auth` into `plugins/`, registers it, and adds three
 things to your workspace: KV-backed session storage, a service entry that becomes the
 `auth-api` service, and the `/api/v1/auth/*` routes. The default `kv-oauth` backend contributes no
-Prisma schema or SQL requirement. Confirm it landed:
+Drizzle space or SQL requirement. Confirm it landed:
 
 ```sh
 netscript plugin list
@@ -73,18 +72,18 @@ The <code>@netscript/plugin-auth</code> plugin composes a single active backend 
 
 {{ /comp }}
 
-## Step 2 — Choose a backend with `NETSCRIPT_AUTH_BACKEND`
+## Step 2: Choose a backend with `NETSCRIPT_AUTH_BACKEND`
 
 The `NETSCRIPT_AUTH_BACKEND` environment variable (or the `auth.backend` appsettings key) selects the
 active backend. Three backends are valid. The default, **`kv-oauth`**, is the only one that drives
 an interactive sign-in.
 
 {{ comp.apiTable({
-caption: "Auth backends — capability matrix (NETSCRIPT_AUTH_BACKEND)",
+caption: "Auth backends: capability matrix (NETSCRIPT_AUTH_BACKEND)",
 rows: [
 { name: "kv-oauth", type: "interactive (default)", desc: "Full OAuth/OIDC redirect flow. Real signin + callback, KV-backed sessions with refresh-on-read, signout. The only backend that implements InteractiveFlowPort. Package @netscript/auth-kv-oauth." },
 { name: "workos", type: "non-interactive", desc: "WorkOS AuthKit sealed cookie under NETSCRIPT_AUTH_COOKIE_NAME (default __Host-ns_session). The CLI WorkOS preset explicitly selects wos-session to match AuthKit. Subject-wide logout uses a durable KV fence and background upstream cleanup. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-workos." },
-{ name: "better-auth", type: "non-interactive", desc: "better-auth over Prisma. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
+{ name: "better-auth", type: "non-interactive", desc: "better-auth over Drizzle ORM v1 (ns_auth space). Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
 ]
 }) }}
 
@@ -105,21 +104,20 @@ backends are for environments where sign-in happened elsewhere and NetScript onl
 from NetScript, stay on <code>kv-oauth</code>.
 {{ /comp }}
 
-## Step 3 — Confirm the backend's storage requirements
+## Step 3: Confirm the backend's storage requirements
 
-This track uses `kv-oauth`, which stores sessions in KV and contributes no `auth.prisma` schema.
+This track uses `kv-oauth`, which stores sessions in KV and contributes no `ns_auth` Drizzle space.
 Skip the auth database migration and continue to Step 4. The primary Postgres from chapter 1
 remains available for other application data.
 
-Only the non-interactive `better-auth` backend contributes `auth.prisma` and its four models:
-`AuthUser` → `auth_users`, `AuthSession` → `auth_sessions`, `AuthAccount` → `auth_accounts`, and
-`AuthVerification` → `auth_verifications`. If you intentionally choose that backend in another
-application, select it before installation (or reinstall with `--force` after changing it), then
-run `netscript db init`, `netscript db generate` and `netscript db status` with Aspire running.
-WorkOS verifies sealed cookies and keeps durable revocation state in KV; it also contributes no
-SQL schema.
+Only the non-interactive `better-auth` backend contributes the `ns_auth` Drizzle space and its four
+tables: `auth_users`, `auth_sessions`, `auth_accounts`, and `auth_verifications`. If you
+intentionally choose that backend in another application, select it before installation (or
+reinstall with `--force` after changing it), then run `netscript db init`, `netscript db generate`,
+`netscript db migrate` and `netscript db status` with Aspire running. WorkOS verifies sealed cookies
+and keeps durable revocation state in KV; it also contributes no SQL schema.
 
-## Step 4 — Configure the kv-oauth backend
+## Step 4: Configure the kv-oauth backend
 
 The `kv-oauth` backend needs a real OAuth/OIDC provider (a client id, a secret and a redirect URI)
 and a key that protects the session token at rest. Set them before you start the service:
@@ -149,7 +147,7 @@ ships provider presets with the correct endpoints: <code>github</code>, <code>go
 <code>clerk</code>. You pass one to <code>createKvOAuthBackend</code> in Step 5.
 {{ /comp }}
 
-## Step 5 — Compose the backend in code
+## Step 5: Compose the backend in code
 
 When you wire the backend yourself, for a custom service entry or a test, the interactive `kv-oauth`
 backend is one `await` call. You pass a provider preset from `providers.*` and get back an object
@@ -157,33 +155,33 @@ that satisfies the `AuthBackendPort` seam defined by `@netscript/plugin-auth-cor
 is `kv-oauth`, the optional `InteractiveFlowPort`):
 
 {{ comp.tabbedCode({ tabs: [
-{
-label: "Compose the kv-oauth backend",
-lang: "ts",
-code: "// services/auth/src/backend.ts\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// providers.google(...) is a preset that fills the OIDC endpoints for you.\nexport const backend = await createKvOAuthBackend({\n provider: providers.google({\n clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n }),\n});\n\n// backend implements AuthBackendPort AND the optional InteractiveFlowPort,\n// so the auth-api signin + callback endpoints are live on this backend.\nconsole.log(backend.name); // 'kv-oauth'"
-},
-{
-label: "Custom OIDC provider",
-lang: "ts",
-code: "// Same factory, but define the OIDC provider yourself when your IdP is\n// not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n id: 'my-idp',\n clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
-}
+  {
+    label: "Compose the kv-oauth backend",
+    lang: "ts",
+    code: "// services/auth/src/backend.ts\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// providers.google(...) is a preset that fills the OIDC endpoints for you.\nexport const backend = await createKvOAuthBackend({\n  provider: providers.google({\n    clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n    clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n    redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  }),\n});\n\n// backend implements AuthBackendPort AND the optional InteractiveFlowPort,\n// so the auth-api signin + callback endpoints are live on this backend.\nconsole.log(backend.name); // 'kv-oauth'"
+  },
+  {
+    label: "Custom OIDC provider",
+    lang: "ts",
+    code: "// Same factory, but define the OIDC provider yourself when your IdP is\n// not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n  id: 'my-idp',\n  clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n  clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n  authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n  tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n  userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n  redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
+  }
 ] }) }}
 
 `@netscript/plugin-auth-core` defines the seam the auth plugin composes against: the
 `AuthBackendPort` contract and the registry helpers that resolve one backend from many.
 
 {{ comp.apiTable({
-caption: "@netscript/plugin-auth-core — the seam the backend satisfies",
+caption: "@netscript/plugin-auth-core: the seam the backend satisfies",
 rows: [
-{ name: "AuthBackendPort", type: "type", desc: "The contract every backend implements — the auth-api surface is identical across all three backends because they all satisfy this port." },
+{ name: "AuthBackendPort", type: "type", desc: "The contract every backend implements: the auth-api surface is identical across all three backends because they all satisfy this port." },
 { name: "createAuthBackendRegistry / resolveBackend", type: "function", desc: "Build a registry of named backends and resolve the single active one (DEFAULT_AUTH_BACKEND_NAME is the fallback)." },
-{ name: "AuthSession", type: "type", desc: "The normalized session the store persists — id, subject, state, scopes, claims, issuedAt / expiresAt." },
+{ name: "AuthSession", type: "type", desc: "The normalized session the store persists: id, subject, state, scopes, claims, issuedAt / expiresAt." },
 { name: "createHmacSessionTokenCrypto", type: "function", desc: "HMAC-signs the opaque session token so the cookie value cannot be forged." },
 { name: "authContractV1", type: "contract", desc: "The six-route auth contract: signin, signout, revokeSession, callback, session, me." }
 ]
 }) }}
 
-## Step 6 — Verify a session through the app
+## Step 6: Verify a session through the app
 
 The auth contract has six operations: `signin`, `signout`, `revokeSession`, `callback`, `session`
 and `me`. Inspect the live service with `list_api_services` → `list_service_operations` →
@@ -215,7 +213,7 @@ For HTTP cookie-jar diagnostics outside the app, follow the
 
 ## What you built
 
-An identity layer for your workspace: the `auth` plugin composed onto the interactive `kv-oauth`
-backend, KV-backed sessions with no auth SQL tables, and the `auth-api` service answering at the URL Aspire prints with
-the six-route contract. The app can now tell a signed-in team member from a stranger. Next, you give
-it something to protect: an isolated database for team records.
+The workspace has an identity layer: the `auth` plugin composed onto the interactive `kv-oauth`
+backend, KV-backed sessions with no auth SQL tables, and the `auth-api` service answering at the URL
+Aspire prints with the six-route contract. The app can tell a signed-in team member from a stranger.
+The next step adds an isolated database for team records.

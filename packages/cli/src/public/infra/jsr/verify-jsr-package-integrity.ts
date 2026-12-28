@@ -1,5 +1,17 @@
 import { JsrRequestError, readJsrResource } from './read-jsr-resource.ts';
+import type { DbEngine } from '../../../kernel/domain/db-engine.ts';
 import type { ValidatedPluginDescriptor } from '../../features/plugins/install/jsr-plugin-validator-port.ts';
+
+const DRIZZLE_SPACE_FILES: ReadonlySet<string> = new Set([
+  'schema.ts',
+  'dto.ts',
+  'migrations.generated.ts',
+  'space.generated.ts',
+]);
+
+function pluginSpaceDialectDir(engine: DbEngine): string {
+  return engine === 'turso' ? 'sqlite' : engine;
+}
 
 /** Fetcher used to read published package files for integrity verification. */
 export interface JsrPackageFileFetcher {
@@ -7,11 +19,11 @@ export interface JsrPackageFileFetcher {
   fetchFile(url: string): Promise<Uint8Array>;
 }
 
-/** Published Prisma fragment resolved from a validated JSR package descriptor. */
+/** Published Drizzle database space file resolved from a validated JSR package descriptor. */
 export interface JsrPackageSchemaFragment {
   /** Slash-normalized package path from JSR version metadata. */
   readonly path: string;
-  /** UTF-8 Prisma schema content fetched from the published package. */
+  /** UTF-8 file content fetched from the published package. */
   readonly content: string;
 }
 
@@ -60,24 +72,28 @@ export class WebJsrPackageFileFetcher implements JsrPackageFileFetcher {
   }
 }
 
-/** Fetch published Prisma fragments and migration sidecars below the package's `database` directory. */
+/** Fetch published Drizzle space files below the package's `database/<dialect>/` directory. */
 export async function fetchJsrPackageSchemaFragments(
   descriptor: ValidatedPluginDescriptor,
+  engine: DbEngine = 'postgres',
   fetcher: JsrPackageFileFetcher = new WebJsrPackageFileFetcher(),
 ): Promise<readonly JsrPackageSchemaFragment[]> {
-  const schemaFiles = Object.entries(descriptor.versionMetadata.files)
+  const dialectDir = pluginSpaceDialectDir(engine);
+  const prefix = `database/${dialectDir}/`;
+  const spaceFiles = Object.entries(descriptor.versionMetadata.files)
     .map(([metadataPath, expected]) => ({
       metadataPath,
       path: normalizeJsrPackagePath(metadataPath),
       expected,
     }))
-    .filter(({ path }) =>
-      path.startsWith('database/') &&
-      (path.endsWith('.prisma') || path.endsWith('.migration.sql'))
-    )
+    .filter(({ path }) => {
+      if (!path.startsWith(prefix)) return false;
+      const rel = path.slice(prefix.length);
+      return DRIZZLE_SPACE_FILES.has(rel);
+    })
     .sort((left, right) => left.path.localeCompare(right.path));
 
-  return await Promise.all(schemaFiles.map(async ({ metadataPath, path, expected }) => {
+  return await Promise.all(spaceFiles.map(async ({ metadataPath, path, expected }) => {
     if (typeof expected !== 'string' || expected.length === 0) {
       throw new Error(
         `Plugin package integrity check failed for ${descriptor.package.packageSpecifier}: ` +
@@ -96,9 +112,13 @@ export async function fetchJsrPackageSchemaFragments(
   }));
 }
 
-/** Build the searched package location shown when a declared schema cannot resolve. */
-export function jsrPackageSchemaSearchPath(descriptor: ValidatedPluginDescriptor): string {
-  return `jsr:${descriptor.package.packageSpecifier}@${descriptor.version}/database/**/*.prisma`;
+/** Build the searched package location shown when a declared Drizzle space cannot resolve. */
+export function jsrPackageSchemaSearchPath(
+  descriptor: ValidatedPluginDescriptor,
+  engine: DbEngine = 'postgres',
+): string {
+  const dialectDir = pluginSpaceDialectDir(engine);
+  return `jsr:${descriptor.package.packageSpecifier}@${descriptor.version}/database/${dialectDir}/space.generated.ts`;
 }
 
 function jsrPackageFileUrl(descriptor: ValidatedPluginDescriptor, path: string): string {

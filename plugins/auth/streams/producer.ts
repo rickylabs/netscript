@@ -168,6 +168,35 @@ export function emitSigninFailed(
   return event;
 }
 
+const STREAM_REDACTED_CLAIM_KEYS: ReadonlySet<string> = new Set([
+  'workosUser',
+  'accessTokenClaims',
+  'email',
+  'email_verified',
+  'emailVerified',
+  'name',
+  'displayName',
+  'firstName',
+  'lastName',
+  'picture',
+  'imageUrl',
+  'profilePictureUrl',
+  'metadata',
+  'externalId',
+  'phone',
+  'address',
+]);
+
+function sanitizeSessionForStream(session: AuthSession): AuthSession {
+  const safeClaims: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(session.claims)) {
+    if (!STREAM_REDACTED_CLAIM_KEYS.has(key)) {
+      safeClaims[key] = value;
+    }
+  }
+  return { ...session, claims: safeClaims };
+}
+
 function publishAuthSession(
   session: AuthSession,
   event: AuthStreamEvent,
@@ -178,7 +207,7 @@ function publishAuthSession(
     if (!streamProducer) {
       return;
     }
-    streamProducer.upsert('authSession', session);
+    streamProducer.upsert('authSession', sanitizeSessionForStream(session));
   } catch (error) {
     console.warn('[Auth Stream] Durable stream emit skipped:', error);
   } finally {

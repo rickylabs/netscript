@@ -8,7 +8,7 @@ import {
 
 const PASS: AspireCommandResult = { code: 0, stdout: '', stderr: '', timedOut: false };
 
-Deno.test('bounded Aspire walk runs restore, start, then waits for postgres', async () => {
+Deno.test('bounded Aspire walk runs restore, start, then waits for main', async () => {
   const commands: readonly string[][] = [];
   const mutable = commands as string[][];
   await runBoundedAspireWalk('/project/aspire/apphost.mts', '/project', 42_000, (command) => {
@@ -21,6 +21,7 @@ Deno.test('bounded Aspire walk runs restore, start, then waits for postgres', as
     ['aspire', 'start'],
     ['aspire', 'wait'],
   ]);
+  assertEquals(commands[2][2], 'main');
   assertEquals(commands[2].includes('42'), true);
 });
 

@@ -135,6 +135,11 @@ export const data_display_3: readonly ComponentContract[] = [
         'kind': 'boolean',
         'default': false,
       },
+      'wrap': {
+        'kind': 'boolean',
+        'default': false,
+        'description': 'Wraps long lines inside the block instead of scrolling.',
+      },
       'footer': {
         'kind': 'boolean',
         'default': false,
@@ -307,6 +312,11 @@ export const data_display_3: readonly ComponentContract[] = [
           'false',
         ],
       },
+      'data-wrap': {
+        'values': [
+          'true',
+        ],
+      },
       'data-line-variant': {
         'values': [
           'default',
@@ -337,6 +347,7 @@ export const data_display_3: readonly ComponentContract[] = [
       'header',
       'copy',
       'lineNumbers',
+      'wrap',
       'footer',
       'scrollbar',
     ],

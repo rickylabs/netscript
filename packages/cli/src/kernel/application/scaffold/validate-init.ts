@@ -10,7 +10,7 @@ import { deriveDefaultAppName } from '../../domain/scaffold/app-name.ts';
 import { applyStarter } from '../../domain/scaffold/starters.ts';
 import { DEFAULT_STARTER_REGISTRY } from '../registries/starter-registry.ts';
 
-const PRISMA_MODEL_NAME_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
+const MODEL_NAME_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
 
 function singularize(value: string): string {
   if (value.endsWith('ies') && value.length > 3) {
@@ -102,6 +102,16 @@ export async function validateOptions(
 
   // 7. Validate example service fields (only when enabled).
   const dbEngine = options.dbEngine ?? SCAFFOLD_DEFAULTS.DB_ENGINE;
+  const rawDriver = options.databaseDriver as string | undefined;
+  if (rawDriver !== undefined && rawDriver !== 'drizzle') {
+    throw new ScaffoldValidationError(
+      rawDriver === 'prisma'
+        ? 'Prisma scaffolding has been removed. NetScript scaffolds Drizzle ORM v1 by default; use `netscript db adopt` to migrate an existing Prisma database.'
+        : `Unsupported database driver "${rawDriver}". Supported driver: drizzle.`,
+      { databaseDriver: rawDriver },
+    );
+  }
+  const databaseDriver = 'drizzle' as const;
   const includeExampleService = options.includeExampleService ?? false;
   let serviceName: string | undefined;
   let servicePort: number | undefined;
@@ -142,10 +152,10 @@ export async function validateOptions(
   const modelName = options.modelName ?? toPascalName(singularize(
     serviceName ?? options.serviceName ?? SCAFFOLD_DEFAULTS.SERVICE_NAME,
   ));
-  if (!PRISMA_MODEL_NAME_PATTERN.test(modelName)) {
+  if (!MODEL_NAME_PATTERN.test(modelName)) {
     throw new ScaffoldValidationError(
       `Invalid model name "${modelName}". Model names must be PascalCase identifiers.`,
-      { modelName, pattern: String(PRISMA_MODEL_NAME_PATTERN) },
+      { modelName, pattern: String(MODEL_NAME_PATTERN) },
     );
   }
 
@@ -163,6 +173,7 @@ export async function validateOptions(
     noGit: options.noGit,
     noAspire: options.noAspire,
     dbEngine,
+    databaseDriver,
     cache: options.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED,
     cacheBackend: options.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND,
     includeExampleService,

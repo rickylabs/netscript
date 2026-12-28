@@ -27,6 +27,7 @@ import type { ServiceLifecycleTracker } from '../runtime/started-service.ts';
 import type {
   ContextFactory,
   DbContext,
+  DbExecutionContextResolver,
   ServiceEnvironment,
   ServiceHandlerContext,
   ServiceRouter,
@@ -80,6 +81,7 @@ export function buildServicePipelineConfig(params: {
   readonly boundContractAuth: BoundContractAuthorizerEntry | undefined;
   readonly procedureRateLimitStages: readonly PreparedProcedureRateLimitStage[];
   readonly lifecycleTracker: ServiceLifecycleTracker | undefined;
+  readonly dbExecutionContext?: DbExecutionContextResolver;
 }): ProcedurePipelineConfig {
   const auth = buildServiceProcedureAuthConfig(params);
   return {
@@ -88,6 +90,7 @@ export function buildServicePipelineConfig(params: {
     ...(auth ? { auth } : {}),
     rateLimitStages: params.procedureRateLimitStages,
     ...(params.lifecycleTracker ? { lifecycle: params.lifecycleTracker } : {}),
+    ...(params.dbExecutionContext ? { dbExecutionContext: params.dbExecutionContext } : {}),
   };
 }
 

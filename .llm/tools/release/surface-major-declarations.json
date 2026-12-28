@@ -1,4 +1,83 @@
 {
   "schemaVersion": 1,
-  "declarations": []
+  "declarations": [
+    {
+      "package": "@netscript/plugin-auth",
+      "export": ".",
+      "symbol": "AUTH_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via AUTH_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-auth",
+      "export": "./plugin",
+      "symbol": "AUTH_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via AUTH_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-auth",
+      "export": "./public",
+      "symbol": "AUTH_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via AUTH_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-sagas",
+      "export": ".",
+      "symbol": "SAGAS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via SAGAS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-sagas",
+      "export": "./aspire",
+      "symbol": "SAGAS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via SAGAS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-sagas",
+      "export": "./plugin",
+      "symbol": "SAGAS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via SAGAS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-sagas",
+      "export": "./public",
+      "symbol": "SAGAS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via SAGAS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-sagas",
+      "export": "./runtime",
+      "symbol": "SAGAS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via SAGAS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-triggers",
+      "export": ".",
+      "symbol": "TRIGGERS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via TRIGGERS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-triggers",
+      "export": "./aspire",
+      "symbol": "TRIGGERS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via TRIGGERS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-triggers",
+      "export": "./plugin",
+      "symbol": "TRIGGERS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via TRIGGERS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-triggers",
+      "export": "./public",
+      "symbol": "TRIGGERS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via TRIGGERS_API_SERVICE_NAME."
+    },
+    {
+      "package": "@netscript/plugin-triggers",
+      "export": "./services",
+      "symbol": "TRIGGERS_API_DEFAULT_PORT",
+      "reason": "Removed overdue deprecated compatibility constant scheduled for removal in 0.0.8; use Aspire service discovery via TRIGGERS_API_SERVICE_NAME."
+    }
+  ]
 }

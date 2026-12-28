@@ -11,7 +11,7 @@ through Aspire discovery.**
 Calling your own services should not mean hand-writing fetch wrappers, duplicating types, and
 hardcoding ports. This package derives the entire client surface from the contracts your services
 already publish: one `defineServices` call over a contract map yields fully inferred oRPC clients,
-server-side cache-backed query factories, and browser-side TanStack Query utilities — all sharing
+server-side cache-backed query factories, and browser-side TanStack Query utilities, all sharing
 the same input and output types, none of them duplicated.
 
 Where a service lives is not your problem either. Clients resolve URLs lazily through the
@@ -20,34 +20,34 @@ and deployed endpoints without a registry or a config file.
 
 ## Why teams use it
 
-- **One contract map, three surfaces** — `defineServices` assembles typed clients, query factories,
+- **One contract map, three surfaces**: `defineServices` assembles typed clients, query factories,
   and query utils from a single service map; each entry defaults its service name and query path to
   the map key.
-- **Typed service clients** — `createServiceClient` builds a fully inferred oRPC client from a
+- **Typed service clients**: `createServiceClient` builds a fully inferred oRPC client from a
   shared contract router; input and output types come from the contract, never from you.
-- **Typed request contributions** — explicit versioned tuples add required per-call context and
+- **Typed request contributions**: explicit versioned tuples add required per-call context and
   declared HTTP headers without exposing transport links, retries, fetch, or upstream types.
-- **Declaration-safe procedure metadata** — `ProcedureMetaFromNode` on `./ports` and `ProcedureMeta`
+- **Declaration-safe procedure metadata**: `ProcedureMetaFromNode` on `./ports` and `ProcedureMeta`
   on `./ports` and `./query` recover the exact NetScript-owned metadata carried by direct clients,
   `defineServices`, and query actions without exposing upstream oRPC types.
-- **Aspire service discovery** — `./discovery` resolves service URLs and database/KV connections
+- **Aspire service discovery**: `./discovery` resolves service URLs and database/KV connections
   from orchestrator-injected environment variables, lazily at call time.
-- **Cache-aware query factories** — `createQueryFactories` is the golden path: one call over a
+- **Cache-aware query factories**: `createQueryFactories` is the golden path: one call over a
   resource-to-config map returns server-side query helpers for every resource, backed by the shared
-  KV cache with stale-while-revalidate semantics. Each generated action takes its input directly —
+  KV cache with stale-while-revalidate semantics. Each generated action takes its input directly:
   `queryOptions(input)`. `createQueryFactory` builds the same helpers for a single resource.
-- **TanStack Query integration** — `createNetScriptQueryClient` gives browser and island code
+- **TanStack Query integration**: `createNetScriptQueryClient` gives browser and island code
   server-first defaults, invalidation bridging, and KV-backed persistence.
-- **Distributed tracing built in** — every client call is wrapped in an outbound span and carries
+- **Distributed tracing built in**: every client call is wrapped in an outbound span and carries
   the W3C `traceparent` header, so client and server spans join one distributed trace.
-- **Native auto-update configuration** — `./auto-update` validates the app-pinned release endpoint
+- **Native auto-update configuration**: `./auto-update` validates the app-pinned release endpoint
   and Ed25519 key, resolves the current Deno Desktop `os-arch` release URL, and exposes typed
   staged/manual and rollback events.
-- **Type-safe Desktop RPC** — `./desktop` adapts a per-window Deno bind channel to a real
+- **Type-safe Desktop RPC**: `./desktop` adapts a per-window Deno bind channel to a real
   MessagePort and oRPC link, preserving the existing service contract without ambient webview
   declarations.
-- **In-process service link** — `./in-process` dispatches typed oRPC calls directly to a mounted
-  `ServiceApp` over Web Platform `Request` / `Response` with HTTP middleware, RFC 0001
+- **In-process service link**: `./in-process` dispatches typed oRPC calls directly to a mounted
+  `ServiceApp` over Web Platform `Request` / `Response` with HTTP middleware, client
   contributions, W3C tracing, abort lifecycle, and composition-root `AsyncLocalStorage` isolation.
 
 ## Architecture
@@ -80,7 +80,7 @@ the pre-release line. Scaffolded NetScript workspaces carry the pinned entry in 
 
 ## Quick example
 
-```ts
+```ts no-check:imports consumer-owned contract module
 import { defineServices } from '@netscript/sdk/presets';
 import { ordersContract } from './contracts/orders.ts';
 
@@ -155,7 +155,7 @@ names; construction rejects malformed descriptors, duplicates, reserved names, a
 protocol versions. Preparation failures use `SdkClientContributionError` with stable codes and
 framework-authored, redacted messages.
 
-```ts
+```ts no-check:imports consumer-owned contract module
 import {
   createLocaleSdkClientContribution,
   defineSdkClientContribution,
@@ -221,7 +221,7 @@ Every contribution declares one response-cache mode:
 - `invariant` leaves existing server and TanStack key shapes unchanged.
 - `partitioned` appends sorted `[contributionId, value]` pairs to full keys. Partition values are
   intentionally visible in caches and developer tools, so they must be stable, printable, non-secret
-  identifiers—not credentials, session ids, personal data, or reversible encodings.
+  identifiers, not credentials, session ids, personal data, or reversible encodings.
 - `direct-only` keeps `services.clients.<name>` but omits that service from both `queries` and
   `queryUtils`, at type level and runtime.
 
@@ -256,15 +256,17 @@ effect must add the explicit call above. Existing Fresh bootstraps that call `de
 the default provider without another change. Cache engine symbols such as `KvCacheStore` and
 `cacheQuery` now come from `@netscript/sdk/cache`, not the root.
 
-### Two query dialects — pick one per data layer
+<a id="two-query-dialects--pick-one-per-data-layer"></a>
 
-`queries.*` and `queryUtils.*` are not interchangeable, and their call shapes differ by exactly one
+### Choose `queries.*` or `queryUtils.*`
+
+Use one of them per data layer. `queries.*` and `queryUtils.*` are not interchangeable, and their call shapes differ by exactly one
 pair of braces.
 
 |                      | `queries.*` (`createQueryFactories`)                                                                      | `queryUtils.*` (`createServiceQueryUtils`)                        |
 | -------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Call shape           | `queryOptions(input)`                                                                                     | `queryOptions({ input })`                                         |
-| Server KV cache tier | yes — stale-while-revalidate, `prefetch`, `getCachedData`, `invalidate`                                   | **no**                                                            |
+| Server KV cache tier | yes (stale-while-revalidate, `prefetch`, `getCachedData`, `invalidate`)                                   | **no**                                                            |
 | Use it for           | the golden path: server and framework-neutral code, and islands that should read through the shared cache | a thin oRPC-to-TanStack remap when no server cache tier is wanted |
 
 Prefer `queries.*`. Reach for `queryUtils.*` only when the narrower surface is what you actually
@@ -329,7 +331,7 @@ to produce complete topology.
 ### In-process service link
 
 On server or single-process hosts, `@netscript/sdk/in-process` dispatches typed oRPC calls directly
-to a mounted `ServiceApp` without opening a TCP socket while preserving HTTP middleware, RFC 0001
+to a mounted `ServiceApp` without opening a TCP socket while preserving HTTP middleware, client
 contributions, response-cache partitioning, W3C tracing, abort propagation, and composition-root
 `AsyncLocalStorage.snapshot()` isolation:
 
@@ -399,7 +401,7 @@ without network fallback and omits socket peer metadata (`remoteAddr`), so servi
 Inside a Deno Desktop webview, reuse the same contract as the runtime router without declaring a
 parallel bindings surface:
 
-```ts
+```ts no-check:imports consumer-owned contract module
 import { createDesktopServiceClient } from '@netscript/sdk/desktop';
 import { ordersContract } from './contracts/orders.ts';
 
@@ -462,12 +464,12 @@ and Linux apply on relaunch.
 | `./query-client/hydration` | `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig` |
 | `./query-client`     | `createNetScriptQueryClient`, `createServiceQueryUtils`, `createKvCachePersister` |
 | `./cache`            | `KvCacheStore`, `cacheQuery`, explicit cache-provider wiring                      |
-| `./collections`      | `createQueryCollection` — live client-side collections                            |
+| `./collections`      | `createQueryCollection`: live client-side collections                            |
 | `./streams`          | `createStreamProducer`, `defineStreamSchema`, durable-stream helpers              |
 | `./streams/consumer` | `createFetchStreamEventSourceV1`, `bindStreamEventSourceV1`, consumer contracts   |
-| `./telemetry`        | `otelMiddleware` — the outbound-tracing middleware type surface                   |
-| `./auto-update`      | `startAutoUpdate`, `createReleaseClient` — signed native Deno Desktop updates     |
-| `./desktop`          | `createDesktopServiceClient`, `createDesktopRpcLink` — contract-true webview RPC  |
+| `./telemetry`        | `otelMiddleware`: the outbound-tracing middleware type surface                   |
+| `./auto-update`      | `startAutoUpdate`, `createReleaseClient`: signed native Deno Desktop updates     |
+| `./desktop`          | `createDesktopServiceClient`, `createDesktopRpcLink`: contract-true webview RPC  |
 | `./ports`            | structural client/query and contribution contracts, upstream-type-free            |
 
 The always-current symbol list is
@@ -477,8 +479,8 @@ The always-current symbol list is
 
 Service clients derive the HTTP method, GET deduplication, and cache group from the contract and its
 NetScript procedure metadata through one SDK-owned policy decision. Use the optional
-`transportPolicy.method` callback only when adapting that final method—for example, a future
-POST-only transport. Request contributions receive procedure path, metadata, input, their context
+`transportPolicy.method` callback only when adapting that final method (for example, a future
+POST-only transport). Request contributions receive procedure path, metadata, input, their context
 projection, signal, and the resolved destination; they never receive the HTTP method or control
 retry, deduplication, tracing, fetch, or link plugins.
 
@@ -552,7 +554,7 @@ returned URL and appends its RPC path. To keep Aspire's key names, compose the p
 `resolveServiceUrlFromSources` from `./discovery` over an explicit environment bag; it reads no
 runtime global and returns `undefined` instead of throwing.
 
-```ts
+```ts no-check:imports consumer-owned contract module
 import { createServiceClient } from '@netscript/sdk/client';
 import { resolveServiceUrlFromSources } from '@netscript/sdk/discovery';
 import { ordersContract } from './contracts/orders.ts';
@@ -575,13 +577,25 @@ but are intentional no-ops. Configure explicit addresses through service discove
 (or `resolveServiceUrl` where no environment exists), and pass a per-call `AbortSignal` instead of
 `timeout`. Neither option changes discovery, dispatch, or cancellation behavior.
 
+## Permissions
+
+- **In-process and pure subpaths (`./presets`, `./query`, `./query-client`, `./query-client/hydration`, `./collections`, `./in-process`, `./ports`, `./streams`, `./streams/consumer`, `./streams/collections`, `./telemetry`, `./auto-update`, `./desktop`):**
+  require `--allow-net` when making remote HTTP/SSE calls under Deno (no permissions for
+  `./in-process` or injected-fetch unit tests).
+- **`./client`:** requires `--allow-net` for remote RPC calls and `--allow-env` for default Aspire
+  service discovery (passing an explicit `resolveServiceUrl` callback avoids environment lookups).
+- **`./streams/react`:** requires `--allow-env` (`NODE_ENV`) when imported under Deno.
+- **Server discovery and cache (`./discovery`, `./cache`, `./cache/db-invalidation`):** require
+  `--allow-env` for Aspire `services__*` and KV connection variables, `--allow-net` for remote
+  services/Redis, and `--unstable-kv` for Deno KV cache stores.
+
 ## Docs
 
-- **Services & SDK — the pillar this package implements**:
+- **Services & SDK** (the pillar this package implements):
   [rickylabs.github.io/netscript/services-sdk/](https://rickylabs.github.io/netscript/services-sdk/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/sdk/](https://rickylabs.github.io/netscript/reference/sdk/)
-- **How-to — discover services**:
+- **How-to** (discover services):
   [rickylabs.github.io/netscript/how-to/discover-services/](https://rickylabs.github.io/netscript/how-to/discover-services/)
 - **API docs on JSR**: [jsr.io/@netscript/sdk/doc](https://jsr.io/@netscript/sdk/doc)
 
@@ -594,7 +608,7 @@ exports or registers the cache engine; use `./cache` plus explicit registration 
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Supported Collection runtime
@@ -626,6 +640,7 @@ is terminal; create a fresh binding before resubscribing. The how-to compares th
 adapter with Fresh's multi-type StreamDB, including their different schema and recovery contracts.
 
 The [Expo reference](../../resources/examples/expo-streams/README.md) includes checked fetch types,
-a complete React Native screen, and an executable Hermes probe. See the
-[streams how-to](https://netscript.dev/durable-workflows/expo-streams/) for replay and lifecycle.
-Native Hermes and Expo network integration still require the recorded device acceptance run.
+a complete React Native screen, and an executable Hermes probe. Automated tests run on Deno and do
+not exercise Hermes or Expo networking; run the reference app on a device to check native behavior.
+See the [streams how-to](https://netscript.dev/durable-workflows/expo-streams/) for replay and
+lifecycle.

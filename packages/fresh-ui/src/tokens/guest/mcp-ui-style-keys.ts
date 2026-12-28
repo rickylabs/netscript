@@ -2,7 +2,7 @@
  * Exact 76 MCP Apps (`2026-01-26`) standard CSS custom-property keys and typed
  * DTCG-derived `mcp-ui-styles.json` bundle contracts.
  *
- * Mirrors `McpUiStyleVariableKey` from pinned `npm:@modelcontextprotocol/ext-apps@2.0.4/src/spec.types.ts`.
+ * Mirrors `McpUiStyleVariableKey` from pinned `npm:@modelcontextprotocol/ext-apps@2.2.0/src/spec.types.ts`.
  *
  * @module
  */

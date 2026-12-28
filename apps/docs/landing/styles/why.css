@@ -1,0 +1,83 @@
+/* The letter */
+.why .sec__head {
+  align-items: start;
+}
+
+.letter {
+  grid-column: 3 / -1;
+  max-width: 44em;
+  color: var(--muted);
+  font-size: 19px;
+  line-height: 31px;
+  letter-spacing: -.006em;
+  text-wrap: pretty;
+}
+
+.letter p + p {
+  margin-top: 1.1em;
+}
+
+.letter__key {
+  margin-block: clamp(48px, 5.6vw, 88px);
+  color: var(--ink);
+  font-weight: 500;
+  font-size: clamp(30px, 4.35vw, 68px);
+  line-height: 1.12;
+  letter-spacing: -.036em;
+  text-wrap: balance;
+}
+
+.why__end .letter {
+  grid-row: 1;
+}
+
+.letter__by {
+  grid-area: 1 / 1 / 2 / 3;
+  align-self: end;
+  margin-bottom: .25em;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+}
+
+.letter__by span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 26px;
+  letter-spacing: 0;
+}
+
+@media (min-width: 900px) {
+  .why .title {
+    position: sticky;
+    top: 104px;
+  }
+}
+
+@media (max-width: 899px) {
+  .letter {
+    grid-column: 1;
+    margin-top: 12px;
+    font-size: 18px;
+    line-height: 29px;
+  }
+
+  .letter__key {
+    line-height: 1.16;
+    letter-spacing: -.03em;
+    text-wrap: pretty;
+  }
+
+  .why__end .letter {
+    margin-top: 0;
+  }
+
+  .letter__by {
+    grid-area: auto / 1;
+  }
+}

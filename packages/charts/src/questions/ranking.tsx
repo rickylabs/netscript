@@ -33,7 +33,7 @@ import { negativeText, unreadableText } from '../model/figure-problems.ts';
 import { readFigureRows, readValues, sumOf, within } from '../model/figure-rows.ts';
 import { lastOrder, placePath, placesOf } from '../model/places.ts';
 import { useAwake } from '../runtime/environment.ts';
-import { useCurve, useForm, useMessages } from '../runtime/settings.ts';
+import { useCurve, useFormWithData, useMessages } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
 import { useTexts } from '../runtime/use-texts.ts';
@@ -81,7 +81,10 @@ export interface RankingProps<Row> extends ChartProps {
   readonly sure?: RowAmount<Row>;
   /** The names of `value` and `sure`, for the key above the bars. */
   readonly keys?: readonly [value: string, sure: string];
-  /** The names of the two moments, the earlier one first. */
+  /**
+   * The names of the two moments, the earlier one first. The form `trends` writes them below its
+   * lines.
+   */
   readonly labels?: readonly [before: string, now: string];
   /** The color of the rows that a reader should find first. Rows without one become quiet. */
   readonly focus?: (row: Row) => Tone | undefined;
@@ -89,7 +92,9 @@ export interface RankingProps<Row> extends ChartProps {
   readonly replay?: string;
   /** Where the name of a row leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'ranking'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'ranking'>;
 }
 
@@ -112,8 +117,8 @@ const NEEDS: Partial<Record<FormOf<'ranking'>, 'before' | 'history'>> = {
   bump: 'history',
   trends: 'history',
 };
-/** The rings that fit into each other. */
-const RINGS = 5;
+/** The rings that fit into each other. The theme has as many colors. */
+const RINGS = 8;
 
 /**
  * Show the rows of a list against each other. Every row has its name and its value as text.
@@ -147,9 +152,9 @@ const RINGS = 5;
  */
 export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const { title, data, focus, href, replay } = props;
-  const wish = useForm('ranking', FORMS, props.form);
-  const need = NEEDS[wish];
-  const form = need && !props[need] ? 'bars' : wish;
+  const lacks = (form: FormOf<'ranking'>) => form in NEEDS && !props[NEEDS[form]!];
+  const wish = useFormWithData('ranking', FORMS, lacks, props.form, props.suggest);
+  const form = lacks(wish) ? 'bars' : wish;
   const texts = useTexts(props);
   const messages = useMessages(RANKING_ENGLISH, props.messages);
   const curve = useCurve();
@@ -209,7 +214,7 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const wordsOf = (row: number) => [
     form === 'range' && words(`${earlier} ${texts.full(before!.raw[row])}`),
     sure && form !== 'range' && words(`${props.keys?.[1] ?? ''} ${texts.full(sure.raw[row])}`),
-    need === 'history' &&
+    NEEDS[form] === 'history' &&
     words(`${earlier} – ${later}: ${rawHistories[row].map(texts.full).join(', ')}`),
   ];
 
@@ -303,7 +308,11 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
 
   const rings = (blank: boolean): VNode => (
     <>
-      <div data-part='rings' aria-hidden='true'>
+      <div
+        data-part='rings'
+        aria-hidden='true'
+        style={variables({ '--count': Math.min(data.length, RINGS) })}
+      >
         {values.slice(0, RINGS).map((value, i) => (
           <div
             key={keys[i]}
@@ -399,6 +408,14 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
             {wordsOf(i)}
           </li>
         ))}
+        {form === 'trends' && props.labels && !blank && (
+          <li data-part='ends' aria-hidden='true'>
+            <div>
+              <span>{earlier}</span>
+              <span>{later}</span>
+            </div>
+          </li>
+        )}
       </ol>
     </>
   );

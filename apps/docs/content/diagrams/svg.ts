@@ -1,55 +1,47 @@
-import type { Drawing, Mark } from './types.ts';
+import type { Drawing, Mark, Part } from './types.ts';
 
 const escape = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-
-export const roles: Record<string, string> = {
-  ink: 'fg',
-  muted: 'muted-fg',
-  canvas: 'bg',
-  plate: 'depth-plate',
-  well: 'depth-well',
-  line: 'depth-line',
-  edge: 'depth-edge',
-  control: 'depth-control',
-  wallT: 'depth-wall-top',
-  wallR: 'depth-wall-right',
-  qL: 'depth-left-quiet',
-  qB: 'depth-bottom-quiet',
-  sL: 'depth-left-signal',
-  sB: 'depth-bottom-signal',
-};
-const token = (name: string): string => {
-  if (!roles[name]) throw new Error('Unknown diagram colour ' + name);
-  return `var(--ns-${roles[name]})`;
-};
+const n = (value: number): number => Math.round(value * 100) / 100;
 
 function element(m: Mark): string {
+  const name = (extra = '') => `class="${m.c.split(' ').map((c) => `dg-${c}`).join(' ')}${extra}"`;
+  if (m.t === 'path') return `<path ${name()} d="${m.d}"/>`;
+  if (m.t === 'dot') return `<circle ${name()} cx="${n(m.x)}" cy="${n(m.y)}" r="${m.r}"/>`;
   if (m.t === 'rect') {
-    const stroke = m.stroke ? ` stroke="${token(m.stroke)}"` : '';
-    const fill = m.fill ? token(m.fill) : 'none';
-    return `<rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" fill="${fill}"${stroke}/>`;
+    const round = m.r ? ` rx="${n(m.r)}"` : '';
+    return `<rect ${name()} x="${n(m.x)}" y="${n(m.y)}" width="${n(m.w)}" height="${
+      n(m.h)
+    }"${round}/>`;
   }
-  if (m.t === 'fill') return `<path d="${m.d}" fill="${token(m.c)}"/>`;
-  if (m.t === 'line') {
-    const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
-    return `<path d="${m.d}" fill="none" stroke="${token(m.c)}" stroke-width="${m.w}"${dash}/>`;
-  }
-  if (m.size < 12) throw new Error('Diagram labels need at least 12 px.');
-  const anchor = m.anchor && m.anchor !== 'start' ? ` text-anchor="${m.anchor}"` : '';
-  const weight = m.bold ? ' font-weight="500"' : '';
-  const family = m.mono ? ' font-family="var(--ns-font-mono)"' : '';
-  const color = token(m.c ?? 'ink');
-  return `<text x="${m.x}" y="${m.y}" font-size="${m.size}" fill="${color}"${anchor}${weight}${family}>${
+  const anchor = m.anchor ? ` text-anchor="${m.anchor}"` : '';
+  return `<text ${name(m.code ? ' dg-code' : '')} x="${n(m.x)}" y="${n(m.y)}"${anchor}>${
     escape(m.s)
   }</text>`;
 }
 
-/** Write a drawing as SVG. Colours stay CSS variables, so one file serves light and dark. */
-export function toSvg(drawing: Drawing, label: string): string {
-  const { w, h, marks } = drawing;
-  const size = `width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"`;
-  const body = marks.map(element).join('');
-  return `<svg class="diagram" ${size} role="img" aria-label="${escape(label)}">${body}</svg>`;
+function part(
+  p: Part,
+  shapes: ReadonlyMap<string, string>,
+  groups?: ReadonlyMap<string, string>,
+): string {
+  const shape = shapes.get(p.id);
+  const classes = ['dg-' + p.kind, ...(p.kind === 'node' && shape ? ['dg-is-' + shape] : [])];
+  const ends = p.from ? ` data-from="${escape(p.from)}" data-to="${escape(p.to!)}"` : '';
+  const group = groups?.get(p.id);
+  const inside = group && p.kind === 'node' ? ` data-group="${escape(group)}"` : '';
+  const move = p.at ? ` transform="translate(${p.at.x} ${p.at.y})"` : '';
+  return `<g class="${classes.join(' ')}" data-part="${escape(p.id)}"${inside}${ends}${move}>${
+    p.marks.map(element).join('')
+  }</g>`;
+}
+
+/** The drawing without the element around it. Colours come from the style sheet. */
+export function svgBody(
+  drawing: Drawing,
+  shapes: ReadonlyMap<string, string>,
+  groups?: ReadonlyMap<string, string>,
+): string {
+  return drawing.parts.map((p) => part(p, shapes, groups)).join('');
 }

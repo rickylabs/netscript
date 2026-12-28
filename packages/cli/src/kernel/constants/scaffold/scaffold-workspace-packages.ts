@@ -6,6 +6,12 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'config',
   'cron',
   'database',
+  'database-drizzle',
+  'database-drizzle-postgres',
+  'database-drizzle-mysql',
+  'database-drizzle-mssql',
+  'database-drizzle-turso',
+  'database-drizzle-sqlite',
   'email',
   'fresh',
   'fresh-runtime',
@@ -43,9 +49,8 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'watchers',
 ] as const;
 
-export const SCAFFOLD_ENGINE_WORKSPACE_PACKAGES: Readonly<Record<string, readonly string[]>> = {
-  mysql: ['prisma-adapter-mysql'],
-} as const;
+export const SCAFFOLD_ENGINE_WORKSPACE_PACKAGES: Readonly<Record<string, readonly string[]>> =
+  {} as const;
 
 /** Published plugin connectors that generated projects may install after scaffolding. */
 export const SCAFFOLD_CONNECTOR_PACKAGES = [

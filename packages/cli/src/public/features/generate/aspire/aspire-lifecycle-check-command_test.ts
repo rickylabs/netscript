@@ -75,7 +75,7 @@ Deno.test('public db add and remove leave the Aspire surface current', async () 
     await invoke('generate', 'aspire', '--project-root', root);
     await invoke('db', 'add', 'sqlite', '--project-root', root);
     await assertCurrent(root);
-    await invoke('db', 'remove', 'sqlite', '--project-root', root);
+    await invoke('db', 'remove', 'main', '--project-root', root);
     await assertCurrent(root);
   });
 });

@@ -3,7 +3,7 @@ import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'lume/deps/dom.ts';
 import type { DocsSiteManifest, ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
-import { localReferences, validateManifest } from './manifest-validate.ts';
+import { isChannelSwitchLink, localReferences, validateManifest } from './manifest-validate.ts';
 
 const [file, dist, ...routes] = Deno.args;
 const manifest: DocsSiteManifest = JSON.parse(await Deno.readTextFile(file));
@@ -85,7 +85,8 @@ Deno.test('the full manifest rejects duplicates, missing outputs, dangling edges
       }),
     /Dangling/,
   );
-  for (const to of [dead.href, '/netscript/next/web-layer/builders/']) {
+  const parent = new URL('../', baseUrl);
+  for (const to of [dead.href, parent.pathname + 'web-layer/builders/']) {
     throws(
       () => validateManifest({ ...manifest, redirects: [{ ...redirects[0], to }] }),
       /Dangling|escapes/,
@@ -93,9 +94,9 @@ Deno.test('the full manifest rejects duplicates, missing outputs, dangling edges
   }
   for (
     const html of [
-      '<a href="/netscript/next/web-layer/builders/">Bad</a>',
-      "<img src='https://rickylabs.github.io/netscript/next/design-system/token-contract/'>",
-      '<iframe data-preview-url="/netscript/next/"></iframe>',
+      `<a href="${parent.pathname}web-layer/builders/">Bad</a>`,
+      `<img src='${parent.href}design-system/token-contract/'>`,
+      `<iframe data-preview-url="${parent.pathname}"></iframe>`,
     ]
   ) {
     throws(() => invalid({ articleHtml: html }), /escapes/);
@@ -133,14 +134,14 @@ for (const route of routes) {
     for (
       const selector of [
         '.docs-logo',
-        route === '/' ? '.docs-wide' : '[data-scope="app-shell"]',
+        '[data-version-switcher]',
+        '.docs-page > main article.ns-prose',
         '[data-side="bottom"]',
         ...(record.headings.some((h) => h.level > 1 && h.id)
           ? ['[aria-label="On this page"]']
           : []),
-        ...(route === '/'
-          ? []
-          : ['[aria-label="Breadcrumb"]', '[data-scope="sidebar"] a[aria-current="page"]']),
+        '[aria-label="Breadcrumb"]',
+        '.docs-nav a[aria-current="page"]',
       ]
     ) {
       ok(doc.querySelector(selector), route + ' needs ' + selector);
@@ -152,22 +153,20 @@ for (const route of routes) {
     }));
     deepStrictEqual(record.headings, headings);
     deepStrictEqual(
-      [...doc.querySelectorAll('.manifest-reader aside nav a')].map((a) => a.getAttribute('href')),
+      [...doc.querySelectorAll('.docs-toc nav a')].map((a) => a.getAttribute('href')),
       headings.filter((h) => h.level > 1 && h.id).map((h) =>
         new URL(baseUrl).pathname + route.slice(1) + '#' + h.id
       ),
     );
-    // Fresh places component examples in their own frame. Builder styles belong to /create/.
+    // Fresh adds the button that opens the list of sections on a phone.
+    actual.querySelector('.docs-inpage')?.remove();
+    // Fresh draws the frame of an example with the styles of the article.
     if (route.startsWith('/design-system/components/')) {
       expected.querySelector('link[href$="/assets/fresh-ui/docs.css"]')?.remove();
     }
-    // Compare every element and attribute, normalizing only the presentation spans in TS fences.
+    // Compare every element and attribute, normalizing only the presentation spans of the code.
     for (const tree of [actual, expected]) {
-      for (
-        const code of tree.querySelectorAll(
-          'pre > code.language-typescript, pre > code.language-tsx, pre > code.language-ts',
-        )
-      ) {
+      for (const code of tree.querySelectorAll('pre > code[class*="language-"]')) {
         const source = code.textContent;
         code.textContent = source;
       }
@@ -213,7 +212,7 @@ Deno.test('captured links, frames, redirects and every ranked result stay inside
       ) {
         for (const attr of ['href', 'src', 'data-preview-url', 'data-charts', 'content']) {
           const value = el.getAttribute(attr);
-          if (value === null) continue;
+          if (value === null || isChannelSwitchLink(el, attr, value)) continue;
           const url = new URL(
             attr === 'content' ? value.replace(/^\d+;\s*url=/i, '') : value,
             current,

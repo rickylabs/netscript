@@ -28,7 +28,7 @@ type ChartForm = typeof chartForms[number];
 type BreakdownKey = 'device' | 'country' | 'browser';
 
 const KPI_ICONS: Readonly<Record<string, string>> = {
-  Visitors: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+  Visitors: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
   'Page views': 'M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
   'Bounce rate': 'M9 14 4 9l5-5 M20 20v-7a4 4 0 0 0-4-4H4',
   'Time per visit': 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',

@@ -7,7 +7,7 @@ export function accessToken(iat: number = issuedAt): string {
   return `header.${btoa(JSON.stringify({ iat, exp: iat + 3600 }))}.signature`;
 }
 
-export function sessionClient(): WorkosSessionClient {
+export function sessionClient(iat: number = issuedAt): WorkosSessionClient {
   return {
     userManagement: {
       loadSealedSession({ sessionData }) {
@@ -16,7 +16,7 @@ export function sessionClient(): WorkosSessionClient {
           authenticated: true as const,
           user: { id: subject },
           sessionId: id,
-          accessToken: accessToken(),
+          accessToken: accessToken(iat),
         };
         return {
           authenticate: () => Promise.resolve(result),

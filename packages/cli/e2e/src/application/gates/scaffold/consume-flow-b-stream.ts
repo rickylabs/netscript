@@ -7,13 +7,13 @@ import {
   type StreamSseConsumerEventV1,
   type StreamSseReplayStateV1,
 } from '@netscript/plugin-streams-core/sse';
-import { SpanStatusCode, trace } from 'npm:@opentelemetry/api@^1.9.0';
+import { SpanStatusCode, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import {
-  BasicTracerProvider,
   type ReadableSpan,
   SimpleSpanProcessor,
   type SpanExporter,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { createTelemetryProvider, type SdkLoader } from '@netscript/telemetry/otel';
 import {
   createLiveAspireTelemetryQuery,
@@ -54,7 +54,7 @@ if (!endpoint) throw new Error('Aspire OTLP/HTTP endpoint was not found');
 
 // The consumer's own exporting tracer provider, captured by `createFlowBSdkLoader` during
 // `provider.register()` below. Must be declared before that top-level await executes.
-let flowBTracerProvider: BasicTracerProvider | undefined;
+let flowBTracerProvider: TracerProvider | undefined;
 
 // The dashboard runs with anonymous access disabled (the MCP smoke needs the dashboard API
 // key), so its OTLP receiver rejects unauthenticated exports with HTTP 401 — exactly what the
@@ -331,8 +331,8 @@ function createFlowBSdkLoader(
 ): SdkLoader {
   return () => {
     const exporter = createOtlpJsonSpanExporter(endpoint, headers);
-    const processor = new SimpleSpanProcessor(exporter);
-    const tracerProvider = new BasicTracerProvider({ spanProcessors: [processor] });
+    const processor = new SimpleSpanProcessor({ exporter });
+    const tracerProvider = new TracerProvider({ spanProcessors: [processor] });
     flowBTracerProvider = tracerProvider;
     return Promise.resolve({
       tracerProvider: {

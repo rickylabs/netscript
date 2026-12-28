@@ -5,5 +5,18 @@
   "flavor": null,
   "density": "comfortable",
   "sourceDensity": "Comfortable",
-  "style": "style-bloom"
+  "style": "style-bloom",
+  "charts": {
+    "marks": "solid",
+    "axis": "inside",
+    "grid": "none",
+    "readout": "flag",
+    "curve": "smooth",
+    "forms": {
+      "time": "slim",
+      "share": "bubbles",
+      "ranking": "rings",
+      "spread": "mirror"
+    }
+  }
 }

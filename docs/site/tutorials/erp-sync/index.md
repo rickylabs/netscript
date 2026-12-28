@@ -9,11 +9,9 @@ order: 3
 
 # ERP Sync
 
-This track builds the sync service for a team midway through an ERP migration. **SAP**, the legacy
-system, is still the system of record. **Microsoft Dynamics**, its replacement, goes live in
-stages, so for months the two run in parallel and Dynamics is only as correct as the sync that
-feeds it. The integration is a **file export**, not an API: SAP drops a file every night, and the
-service has to ingest it.
+Build the SAP-to-Microsoft Dynamics sync for a team midway through a staged ERP migration. SAP, the
+legacy system of record, and its replacement run in parallel for months, so Dynamics is only as
+correct as the sync that feeds it. SAP drops a file every night for the service to ingest.
 
 The service watches for the SAP export drops, turns each one into a durable background job,
 transforms legacy rows into Dynamics' shape, absorbs backfill bursts behind a queue, and re-syncs
@@ -32,21 +30,7 @@ chapters in order.
 
 ## The arc
 
-```text
-SAP export job drops products_2024.csv     (a file lands in .data/incoming/products)
-        │  defineFileWatch trigger fires on 'create'
-        ▼
-enqueueJob('import-products')              (a durable worker job)
-        │  the job parses + records the raw SAP rows
-        ▼
-normalize-sap transform task               (sandboxed deno subprocess: SAP shape → Dynamics shape)
-        │
-        ▼
-queue provider (Deno KV → Redis/RabbitMQ)  (sized for backfill bursts in config)
-        │
-        ▼
-cron / scheduled trigger                   (nightly re-sync until cutover)
-```
+{{ comp.diagram({ src: "/assets/diagrams/erp-arc.svg", alt: "A SAP export job drops products_2024.csv into .data/incoming/products. A file watch or the nightly scheduled trigger enqueues import-products. The queue provider hands the job to a worker, which parses and records the raw SAP rows and passes them to the normalize-sap transform task." }) }}
 
 Each chapter ends on something you can observe: a JSON body, a log line or a file on disk. The
 exception is the Python variant of the transform in chapter 3, a step for your own host, because
@@ -56,27 +40,27 @@ non-Deno runtimes are not sandboxed and need their interpreter installed.
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold the workspace",
+    title: "1. Scaffold the workspace",
     body: "Create <code>my-erp/</code> with <code>netscript init</code>, add the <strong>workers</strong> and <strong>triggers</strong> plugins, and boot under Aspire.",
     href: "/tutorials/erp-sync/01-scaffold/"
   },
   {
-    title: "2 · Import job",
+    title: "2. Import job",
     body: "Watch <code>.data/incoming/products</code> with <code>defineFileWatch</code> and turn every <code>products_*.csv</code> into a durable <code>defineJobHandler</code> job that parses the rows.",
     href: "/tutorials/erp-sync/02-import-job/"
   },
   {
-    title: "3 · Polyglot transform",
+    title: "3. Polyglot transform",
     body: "Build and run the SAP→Dynamics transform as a sandboxed <code>deno</code> task with explicit <code>.permissions()</code>, then see the Python variant.",
     href: "/tutorials/erp-sync/03-polyglot-transform/"
   },
   {
-    title: "4 · Queue & cron",
+    title: "4. Queue & cron",
     body: "Pick a <code>QueueProvider</code>, size worker concurrency in config, and add a <code>defineScheduledTrigger</code> cron for the nightly re-sync.",
     href: "/tutorials/erp-sync/04-queue-and-cron/"
   },
   {
-    title: "5 · Deploy locally",
+    title: "5. Deploy locally",
     body: "Run workers, triggers, queue and cron processors on one machine under <code>aspire start</code>, read them from the dashboard, and see where local stops and production starts.",
     href: "/tutorials/erp-sync/05-deploy/"
   }

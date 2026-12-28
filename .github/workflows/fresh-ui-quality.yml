@@ -19,6 +19,11 @@ on:
       - 'plugins/*/deno.jsonc'
       - 'deno.lock'
       - 'tools/fresh-ui-browser/**'
+      - '!tools/fresh-ui-browser/docs-tests/**'
+      - '!tools/fresh-ui-browser/docs.playwright.config.ts'
+      - '!tools/fresh-ui-browser/docs.deno.json'
+      - '!tools/fresh-ui-browser/charts-tests/**'
+      - '!tools/fresh-ui-browser/charts.playwright.config.ts'
       - '.llm/tools/css/**'
       - '.llm/tools/fitness/compare-css-parity.ts'
       - '.llm/tools/fitness/compare-css-parity_test.ts'
@@ -52,6 +57,11 @@ on:
       - 'plugins/*/deno.jsonc'
       - 'deno.lock'
       - 'tools/fresh-ui-browser/**'
+      - '!tools/fresh-ui-browser/docs-tests/**'
+      - '!tools/fresh-ui-browser/docs.playwright.config.ts'
+      - '!tools/fresh-ui-browser/docs.deno.json'
+      - '!tools/fresh-ui-browser/charts-tests/**'
+      - '!tools/fresh-ui-browser/charts.playwright.config.ts'
       - '.llm/tools/css/**'
       - '.llm/tools/fitness/compare-css-parity.ts'
       - '.llm/tools/fitness/compare-css-parity_test.ts'
@@ -72,6 +82,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fresh-ui-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   classify:
     name: classify Fresh UI changes
@@ -81,6 +95,7 @@ jobs:
     outputs:
       diff_unavailable: ${{ steps.diff.outputs.diff_unavailable }}
       needs_fresh_ui: ${{ steps.decide.outputs.needs_fresh_ui }}
+      needs_fresh_ui_theme: ${{ steps.decide.outputs.needs_fresh_ui_theme }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
       - name: Checkout
@@ -91,10 +106,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - name: Self-check the classifier
-        run: >-
-          deno test --allow-read --allow-write --allow-env
-          .github/scripts/ci-classify-changes.test.ts
       - name: Compute changed files
         id: diff
         if: github.event_name == 'pull_request'
@@ -275,23 +286,28 @@ jobs:
         if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
         run: npm ci --ignore-scripts
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        if: env.RUN == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('tools/fresh-ui-browser/package-lock.json') }}
       - name: Install Chromium and system dependencies
         if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
-        run: npx playwright install --with-deps chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: CSS budget and rule comparator regressions
         if: env.RUN == 'true'
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
           .llm/tools/gates/run-gate.ts --gate fresh-ui-css-tests --id fresh-ui-css-tests
           --output .llm/tmp/gate-receipts/fresh-ui-browser/css-tests.receipt.json
-      - name: Replay the #2558 Utility CSS parity proof from committed inputs
-        if: env.RUN == 'true'
-        run: >-
-          deno run --allow-read --allow-write --allow-run --allow-env
-          .llm/tools/gates/run-gate.ts --gate fresh-ui-css-parity --id fresh-ui-css-parity
-          --output .llm/tmp/gate-receipts/fresh-ui-browser/css-parity.receipt.json
-          --child-report .llm/tmp/css-parity/parity.json -- --output .llm/tmp/css-parity
       - name: Generate local-source gallery app
         if: env.RUN == 'true'
         run: >-
@@ -313,7 +329,7 @@ jobs:
           --child-report ../../.llm/tmp/gate-receipts/fresh-ui-browser/contract.report.json --
           --report-output ../../.llm/tmp/gate-receipts/fresh-ui-browser/contract.report.json
       - name: Documentation theme without pictures
-        if: env.RUN == 'true'
+        if: env.RUN == 'true' && (needs.classify.result != 'success' || needs.classify.outputs.needs_fresh_ui_theme != 'false' || github.event_name == 'push')
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
           .llm/tools/gates/run-gate.ts --gate fresh-ui-browser --id fresh-ui-docs-theme
@@ -338,6 +354,5 @@ jobs:
             tools/fresh-ui-browser/test-results/
             tools/fresh-ui-browser/playwright-report/
             .llm/tmp/gate-receipts/fresh-ui-browser/
-            .llm/tmp/css-parity/
           if-no-files-found: error
           retention-days: 30

@@ -4,7 +4,7 @@
     { "name": "Gin + GORM", "value": 11687 },
     { "name": "ASP.NET Core", "value": 8086 },
     { "name": "Spring Boot", "value": 6205 },
-    { "name": "NetScript-next", "value": 5934, "own": true },
+    { "name": "NetScript", "value": 5934, "own": true },
     { "name": "NestJS", "value": 2676 },
     { "name": "Next.js", "value": 1432 }
   ]

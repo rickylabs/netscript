@@ -48,6 +48,14 @@ Deno.test('schema', async (t) => {
     assertEquals(json.includes('Mssql'), true);
     assertEquals(json.includes('Mysql'), true);
     assertEquals(json.includes('Sqlite'), true);
+    assertEquals(json.includes('Turso'), true);
+    assertEquals(json.includes('AutoMigrate'), true);
+    assertEquals(json.includes('AutoSeed'), true);
+    assertEquals(json.includes('ApprovedExtensions'), true);
+    assertEquals(json.includes('RoleScoped'), true);
+    assertEquals(json.includes('CdcProjections'), true);
+    assertEquals(json.includes('Studio'), true);
+    assertEquals(json.includes('SyncUrlEnv'), true);
   });
 });
 

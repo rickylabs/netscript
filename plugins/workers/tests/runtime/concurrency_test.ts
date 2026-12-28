@@ -9,11 +9,6 @@ function envOf(values: Record<string, string>): (name: string) => string | undef
   return (name) => values[name];
 }
 
-function recordWarnings(): { readonly messages: string[]; warn: (message: string) => void } {
-  const messages: string[] = [];
-  return { messages, warn: (message) => messages.push(message) };
-}
-
 /** Every concurrency name and default the plugin publishes, read from its real metadata. */
 function emittedConcurrencyMetadata() {
   const builder = new MemoryAspireBuilder();
@@ -53,54 +48,17 @@ Deno.test('workers metadata emits one concurrency name and the runtime reads it'
   });
   assertEquals(defaults.aspireDeclaredEnv, defaults.scaffoldProvider);
 
-  // The runtime must honour exactly the emitted name, without falling back to an alias.
-  const { messages, warn } = recordWarnings();
+  // The runtime must honour exactly the emitted name.
   const concurrency = resolveWorkersConcurrency({
     readEnv: envOf({ [emitted]: defaults.scaffoldProvider }),
-    warn,
   });
   assertEquals(concurrency, Number(defaults.scaffoldProvider));
-  assertEquals(messages, []);
 });
 
-Deno.test('resolveWorkersConcurrency defaults to 1 when no name is set', () => {
+Deno.test('resolveWorkersConcurrency defaults to 1 when WORKERS_CONCURRENCY is unset or blank', () => {
   assertEquals(resolveWorkersConcurrency({ readEnv: envOf({}) }), 1);
   assertEquals(resolveWorkersConcurrency({ readEnv: envOf({ WORKERS_CONCURRENCY: '  ' }) }), 1);
-});
-
-Deno.test('resolveWorkersConcurrency prefers the canonical name over the deprecated alias', () => {
-  const { messages, warn } = recordWarnings();
-  const concurrency = resolveWorkersConcurrency({
-    readEnv: envOf({ WORKERS_CONCURRENCY: '4', WORKER_CONCURRENCY: '9' }),
-    warn,
-  });
-  assertEquals(concurrency, 4);
-  assertEquals(messages, []);
-});
-
-Deno.test('resolveWorkersConcurrency reads the deprecated singular name with a warning', () => {
-  const { messages, warn } = recordWarnings();
-  const concurrency = resolveWorkersConcurrency({
-    readEnv: envOf({ WORKER_CONCURRENCY: '3' }),
-    warn,
-  });
-  assertEquals(concurrency, 3);
-  assertEquals(messages.length, 1);
-  assertEquals(messages[0].includes('rename it to WORKERS_CONCURRENCY'), true);
-});
-
-Deno.test('resolveWorkersConcurrency warns about the deprecated alias once per process', () => {
-  const original = console.warn;
-  const messages: unknown[] = [];
-  console.warn = (...args: unknown[]) => void messages.push(args);
-  try {
-    const readEnv = envOf({ WORKER_CONCURRENCY: '2' });
-    assertEquals(resolveWorkersConcurrency({ readEnv }), 2);
-    assertEquals(resolveWorkersConcurrency({ readEnv }), 2);
-  } finally {
-    console.warn = original;
-  }
-  assertEquals(messages.length, 1);
+  assertEquals(resolveWorkersConcurrency({ readEnv: envOf({ WORKER_CONCURRENCY: '3' }) }), 1);
 });
 
 Deno.test('resolveWorkersConcurrency rejects a value that is not a positive integer', () => {

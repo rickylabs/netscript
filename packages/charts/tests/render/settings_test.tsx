@@ -1,12 +1,29 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { CHART_QUESTIONS, CHART_SETTINGS, firstKnown } from '../../src/domain/questions.ts';
 import { ENGLISH, fill } from '../../src/domain/messages.ts';
+import type { ChartContent } from '../../src/domain/content.ts';
+import { Cohort } from '../../src/questions/cohort.tsx';
+import { Compare } from '../../src/questions/compare.tsx';
+import { Days } from '../../src/questions/days.tsx';
+import { Funnel } from '../../src/questions/funnel.tsx';
+import { Goal } from '../../src/questions/goal.tsx';
+import { Hours } from '../../src/questions/hours.tsx';
 import { OverTime } from '../../src/questions/over-time.tsx';
+import { Ranking } from '../../src/questions/ranking.tsx';
+import { Rows } from '../../src/questions/rows.tsx';
+import { Share } from '../../src/questions/share.tsx';
+import { Spread } from '../../src/questions/spread.tsx';
 import { ChartProvider, ChartScope } from '../../src/runtime/chart-provider.tsx';
 import { mergeSettings } from '../../src/runtime/settings.ts';
 import { SETTINGS } from '../browser/settings.ts';
 import { count, html, SENT } from './fixtures.tsx';
 
+const PARTS = {
+  title: 'Plans',
+  data: [{ plan: 'Team', seats: 7 }, { plan: 'Free', seats: 3 }],
+  name: 'plan',
+  value: 'seats',
+} as const;
 const formOf = (page: string) => /data-form="(\w+)"/.exec(page)?.[1];
 const sharedOf = (page: string) =>
   JSON.parse(/<script type="application\/json"[^>]*>(.*?)<\/script>/.exec(page)?.[1] ?? 'null');
@@ -27,6 +44,80 @@ Deno.test('the own value of a chart comes first, then the scope, then the app, t
     )),
     'line',
   );
+});
+
+Deno.test('a theme chooses over the form that suits the data, and the chart over both', () => {
+  const settings = { forms: { time: 'bars', share: 'waffle' } } as const;
+  const themed = (chart: ChartContent) =>
+    formOf(html(<ChartProvider settings={settings}>{chart}</ChartProvider>));
+  assertEquals(formOf(html(<OverTime {...SENT} suggest='slim' />)), 'slim');
+  assertEquals(themed(<OverTime {...SENT} suggest='slim' />), 'bars');
+  assertEquals(themed(<OverTime {...SENT} suggest='slim' form='line' />), 'line');
+  assertEquals(themed(<Share {...PARTS} suggest='bubbles' />), 'waffle');
+  assertEquals(formOf(html(<Share {...PARTS} suggest='bubbles' />)), 'bubbles');
+});
+
+Deno.test('the form that suits the data steps in when the form of the theme lacks its data', () => {
+  const settings = { forms: { time: 'pair', ranking: 'trends', goal: 'pace' } } as const;
+  const themed = (chart: ChartContent) =>
+    formOf(html(<ChartProvider settings={settings}>{chart}</ChartProvider>));
+  const history = () => [1, 2, 3];
+  const against = { y: 'declined', label: 'Declined' } as const;
+  const goal = { title: 'Goal', value: 4, goal: 5 } as const;
+  assertEquals(themed(<Ranking {...PARTS} history={history} suggest='rings' />), 'trends');
+  assertEquals(themed(<Ranking {...PARTS} suggest='rings' />), 'rings');
+  assertEquals(themed(<OverTime {...SENT} suggest='line' />), 'pair');
+  assertEquals(themed(<OverTime {...SENT} against={against} suggest='line' />), 'line');
+  assertEquals(themed(<Goal {...goal} suggest='dial' />), 'dial');
+  // Without a form that suits the data, or when it lacks data too, the chart has a simple one.
+  assertEquals(themed(<Ranking {...PARTS} />), 'bars');
+  assert(!html(<Ranking {...PARTS} form='trends' />).includes('Before'));
+  assertEquals(themed(<Ranking {...PARTS} suggest='range' />), 'bars');
+  assertEquals(themed(<OverTime {...SENT} against={against} />), 'area');
+  assertEquals(themed(<Goal {...goal} />), 'arc');
+  // An unknown name, such as one from a newer version, falls through like in every other chart.
+  assertEquals(themed(<Ranking {...PARTS} form={'later' as 'bars'} suggest='rings' />), 'rings');
+  // The own form of a chart does not give way to the one of the theme or of the data.
+  assertEquals(themed(<Ranking {...PARTS} form='table' suggest='rings' />), 'bars');
+});
+
+Deno.test('each question takes the form that suits the data', () => {
+  const rows = { title: 'Teams', data: [{ team: 'Support', members: 42, before: 35 }] } as const;
+  const named = { ...rows, name: 'team', value: 'members' } as const;
+  const cells = {
+    title: 'Weeks',
+    data: [{ start: 'May', week: '1', members: 42 }],
+    row: 'start',
+    column: 'week',
+    value: 'members',
+  } as const;
+  const charts: [ChartContent, string][] = [
+    [<Ranking key='1' {...named} suggest='rings' />, 'rings'],
+    [<Funnel key='2' {...named} suggest='center' />, 'center'],
+    [<Compare key='3' {...named} before='before' suggest='bars' />, 'bars'],
+    [<Goal key='4' title='Goal' value={4} goal={5} suggest='dial' />, 'dial'],
+    [<Hours key='5' {...cells} suggest='dots' />, 'dots'],
+    [<Cohort key='6' {...cells} suggest='bars' />, 'bars'],
+    [
+      <Days key='7' {...rows} day={() => SENT.data[0].day} value='members' suggest='strip' />,
+      'strip',
+    ],
+    [
+      <Rows key='8' {...named} parts={[{ value: 'members', label: 'Members' }]} suggest='steps' />,
+      'steps',
+    ],
+    [
+      <Spread
+        key='9'
+        title='Ages'
+        label='People'
+        data={[{ from: 0, to: 9, count: 3 }]}
+        suggest='dots'
+      />,
+      'dots',
+    ],
+  ];
+  for (const [chart, form] of charts) assertEquals(formOf(html(chart)), form);
 });
 
 Deno.test('a scope keeps what it does not change', () => {

@@ -9,9 +9,127 @@ import { siteAddress } from './options.ts';
 import { join } from '@std/path';
 import { APP_ROOT } from './app.ts';
 
+const LANDING_SHEETS = [
+  'tokens',
+  'base',
+  'controls',
+  'header',
+  'code',
+  'hero',
+  'why',
+  'levels',
+  'contracts',
+  'client',
+  'pages',
+  'interface',
+  'components',
+  'jobs',
+  'live',
+  'sign-in',
+  'agents',
+  'plugins',
+  'trace',
+  'deploy',
+  'benchmarks',
+  'included',
+  'start',
+  'desktop',
+  'closing',
+  'no-script',
+];
+
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
 
-/** Keep interaction styles intact. Each route requests only the registry surfaces it uses. */
+/** A sheet that the Lume build of the documentation uses as well. */
+const readShared = (name: string) =>
+  Deno.readTextFileSync(join(APP_ROOT, '../../docs/site/styles', name + '.css'));
+
+/** Collapse CSS whitespace and comments while leaving quoted string literals verbatim. */
+export function minifyCss(css: string): string {
+  const strings: string[] = [];
+  const placeholder = (s: string) => `__CSSSTR_${strings.push(s) - 1}__`;
+  const stripped = css
+    .replace(
+      /\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g,
+      (m) => m.startsWith('/*') ? '' : placeholder(m),
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([{};,>])\s*/g, '$1')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/:\s+/g, ':')
+    .replaceAll(';}', '}')
+    .trim();
+  return stripped.replace(/__CSSSTR_(\d+)__/g, (_, i) => strings[Number(i)]);
+}
+
+/** The addresses of the font files at the place where the site is published. */
+function resolveFonts(css: string): string {
+  return css.replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/'));
+}
+
+/** The styles of the landing page. A chapter stands after the parts that it changes. */
+export async function writeLandingStyles(): Promise<string> {
+  const file = 'docs-ui/landing.css';
+  const css = LANDING_SHEETS.map((name) =>
+    Deno.readTextFileSync(join(APP_ROOT, 'landing/styles', name + '.css'))
+  );
+  await Deno.writeTextFile(
+    join(APP_ROOT, 'static', file),
+    minifyCss(resolveFonts(read('fonts') + css.join('\n'))),
+  );
+  return file;
+}
+
+/** The styles of the charts below the first figure of the benchmarks. */
+export function benchmarkCharts(): string {
+  return minifyCss(read('benchmark-charts'));
+}
+
+/** The names of the variables that `css` reads. */
+function readersOf(css: string): Set<string> {
+  return new Set(Array.from(css.matchAll(/var\(\s*(--[\w-]+)/g), (match) => match[1]));
+}
+
+/**
+ * The colours and sizes of the landing page, as far as `css` uses them. In the documentation
+ * `--line` is a whole border, as the code blocks expect, so the colour of a thin line is `--hair`
+ * here.
+ */
+export function buildPalette(css: string): string {
+  const tokens = minifyCss(Deno.readTextFileSync(join(APP_ROOT, 'landing/styles/tokens.css')))
+    .replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\}/g, '')
+    .replace(/--line\b/g, '--hair');
+  // What the frame sets itself stays out, or a sheet that arrives later would undo it.
+  const frame = new Set(Array.from(read('docs').matchAll(/[{;\s](--[\w-]+)\s*:/g), (m) => m[1]));
+  const blocks = Array.from(tokens.matchAll(/([^{}]+)\{([^{}]+)\}/g), ([, selector, body]) => ({
+    selectors: selector.split(','),
+    values: body.split(';').map((line): [string, string] => {
+      const colon = line.indexOf(':');
+      return [line.slice(0, colon), line.slice(colon + 1)];
+    }),
+  }));
+  const parts = [':root', "[data-scheme='dark']"].map((selector) => ({
+    selector,
+    values: blocks.filter(({ selectors }) => selectors.includes(selector)).flatMap((b) => b.values),
+  }));
+  const used = readersOf(css);
+  // A colour can point to another colour.
+  for (let size = -1; size < used.size;) {
+    size = used.size;
+    for (const [name, value] of parts.flatMap(({ values }) => values)) {
+      if (used.has(name)) { for (const reader of readersOf(value)) used.add(reader); }
+    }
+  }
+  return parts.map(({ selector, values }) =>
+    `${selector}{${
+      values.filter(([name]) => used.has(name) && !frame.has(name)).map((pair) => pair.join(':'))
+        .join(';')
+    }}`
+  ).join('');
+}
+
+/** Each route has one sheet: the frame, its own parts and the roles of the registry that they use. */
 export async function writeStyles(pages: ManifestPage[]): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
   const dir = join(APP_ROOT, 'static/docs-ui');
@@ -21,52 +139,59 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     const file = 'docs-ui/' + name + '.css';
     if (output.has(file)) return file;
     output.add(file);
-    const readers = Array.from((css + external).matchAll(/var\(\s*(--ns-[\w-]+)/g), (m) => m[1]);
-    const registry = buildRegistryCss({
-      theme: parseThemeDocument(theme),
-      components,
-      readers: [...readers, '--ns-icon-stroke-width'],
-    });
+    // The frame sets the roles that it knows. The registry adds the others and the components.
+    const own = new Set(Array.from(css.matchAll(/(--ns-[\w-]+)\s*:/g), (match) => match[1]));
+    const readers = [...readersOf(css + external)]
+      .filter((name) => name.startsWith('--ns-') && !own.has(name));
+    const registry = components.length || readers.length
+      ? buildRegistryCss({ theme: parseThemeDocument(theme), components, readers })
+      : '';
     await Deno.writeTextFile(
       join(APP_ROOT, 'static', file),
-      registry + css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' '),
+      minifyCss(registry + buildPalette(css + external) + css),
     );
     return file;
   }
-  const common =
-    read('fonts').replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/')) +
-    read('docs');
-  await sheet('search', ['command-palette', 'dialog'], read('search'));
-  result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
+  const frame = resolveFonts(read('fonts') + read('docs'));
+  await sheet('search', [], read('search'));
+  await sheet('viewer', [], readShared('diagram') + readShared('figures') + read('viewer'));
+  await sheet('menus', [], read('lists') + read('menus'));
+  result['/docs/'] = await sheet('hub', [], frame + read('hub'));
+  result['/explore/'] = await sheet('explore', [], frame + read('tools') + read('explorer'));
   result['/benchmarks/'] = await sheet(
     'benchmarks',
     [],
-    common + baseChart + ranking + read('benchmarks'),
+    frame + read('tools') + baseChart + ranking + read('benchmarks'),
+    read('benchmark-charts'),
   );
+  const article = frame +
+    ['sections', 'manifest-shell', 'lists', 'article'].map(read).join('');
+  const code = read('code');
   for (const { logicalUrl: path, articleHtml: html } of pages) {
-    const home = path === '/';
-    if (path === '/create/') {
-      const builder = Deno.readTextFileSync(
-        new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
+    if (path === '/') result[path] = await writeLandingStyles();
+    else if (path === '/create/') {
+      // The theme builder brings its own styles, and needs only the fonts of the docs.
+      const file = result[path] = 'docs-ui/fonts.css';
+      await Deno.writeTextFile(
+        join(APP_ROOT, 'static', file),
+        minifyCss(resolveFonts(read('fonts'))),
       );
-      result[path] = await sheet('builder', [], common, builder);
-    } else if (path === '/comparisons/benchmarks/') {
-      result[path] = await sheet(
-        'comparison',
-        ['sheet'],
-        common +
-          Deno.readTextFileSync(
-            new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
-          ),
+    } else if (html.includes('class="ns-design"')) {
+      const design = Deno.readTextFileSync(
+        new URL('../../../docs/site/_components/design/styles.css', import.meta.url),
       );
+      result[path] = await sheet('design', [], article + read('design') + code, design);
     } else {
-      const components: string[] = html.includes('assets/docs/pg18.css') ? [] : ['sheet'];
-      if (!home && !html.includes('assets/docs/pg18.css')) components.push('sidebar-shell');
-      if (html.includes('class="ns-card"')) components.push('card');
+      const hasCode = /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
+      const hasFigure = html.includes('class="ns-diagram"');
+      const hasTree = html.includes('ns-file-tree--root');
+      const name = ['article', hasCode && 'code', hasFigure && 'figure', hasTree && 'tree'];
       result[path] = await sheet(
-        components.join('-') || 'enterprise',
-        components,
-        common + read('article') + read('code') + (home ? read('home') : ''),
+        name.filter(Boolean).join('-'),
+        [],
+        article + (hasCode ? code : '') +
+          (hasFigure ? readShared('diagram') + readShared('figures') : '') +
+          (hasTree ? readShared('file-tree') : ''),
       );
     }
   }

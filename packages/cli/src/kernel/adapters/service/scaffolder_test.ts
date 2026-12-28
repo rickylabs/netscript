@@ -7,7 +7,6 @@ import { checkGeneratedFiles } from '../../../../../../.llm/tools/testing/check-
 
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { join } from 'jsr:@std/path@^1';
-import { writeCrudZodBarrel } from '../../../../../database/scripts/mod.ts';
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import { Scaffolder } from '../scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../scaffold/template-adapter.ts';
@@ -194,7 +193,7 @@ Deno.test('shared contract scaffolder creates service contracts and aggregates v
       importMode: 'jsr',
       force: false,
       imports: {
-        '@database/zod': '../database/postgres/schema/.generated/zod/crud.ts',
+        '@database/zod': '../database/postgres/spaces/app/dto.ts',
       },
     },
   });
@@ -258,30 +257,23 @@ Deno.test('shared contract scaffolder creates service contracts and aggregates v
   );
   assertEquals(
     contractsDenoJson.imports['@database/zod'],
-    '../database/postgres/schema/.generated/zod/crud.ts',
+    '../database/postgres/spaces/app/dto.ts',
   );
 
   const compileRoot = await Deno.makeTempDir();
   try {
-    const zodOutputDir = join(compileRoot, 'database', 'postgres', 'schema', '.generated', 'zod');
-    await Deno.mkdir(join(zodOutputDir, 'schemas', 'models'), { recursive: true });
-    await Deno.mkdir(join(zodOutputDir, 'schemas', 'variants', 'input'), { recursive: true });
-    await Deno.mkdir(join(zodOutputDir, 'schemas', 'objects'), { recursive: true });
+    const appSpaceDir = join(compileRoot, 'database', 'postgres', 'spaces', 'app');
+    await Deno.mkdir(appSpaceDir, { recursive: true });
     await Deno.mkdir(join(compileRoot, 'contracts', 'versions', 'v1'), { recursive: true });
     await Deno.mkdir(join(compileRoot, 'stubs'), { recursive: true });
 
     await Promise.all([
       Deno.writeTextFile(
-        join(zodOutputDir, 'schemas', 'models', 'Cycle.schema.ts'),
-        "import { z } from 'zod';\nexport const CycleSchema = z.object({ id: z.number() });\n",
-      ),
-      Deno.writeTextFile(
-        join(zodOutputDir, 'schemas', 'variants', 'input', 'Cycle.input.ts'),
-        "import { z } from 'zod';\nexport const CycleInputSchema = z.object({ id: z.number() });\n",
-      ),
-      Deno.writeTextFile(
-        join(zodOutputDir, 'schemas', 'objects', 'CycleUpdateInput.schema.ts'),
-        "import { z } from 'zod';\nexport const CycleUpdateInputObjectZodSchema = z.object({ id: z.number().optional() });\n",
+        join(appSpaceDir, 'dto.ts'),
+        "import { z } from 'zod';\n" +
+          'export const CycleSchema = z.strictObject({ id: z.int(), name: z.string(), status: z.string(), createdAt: z.iso.datetime() });\n' +
+          'export const CycleCreateInput = z.object({ name: z.string(), status: z.string().optional() });\n' +
+          'export const CycleUpdateInput = CycleCreateInput.partial();\n',
       ),
       Deno.writeTextFile(
         join(compileRoot, 'contracts', 'versions', 'v1', 'cycles.contract.ts'),
@@ -300,7 +292,6 @@ Deno.test('shared contract scaffolder creates service contracts and aggregates v
         'export function createCrudContract(_options: unknown) { const procedure = { meta(_meta: unknown) { return this; } }; return { list: procedure, getById: procedure, create: procedure, update: procedure, delete: procedure }; }\n',
       ),
     ]);
-    await writeCrudZodBarrel({ zodOutputDir, modelName: 'Cycle' });
 
     const workspace = JSON.parse(generateDenoJson({
       name: 'test-project',

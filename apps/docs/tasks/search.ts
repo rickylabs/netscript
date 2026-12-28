@@ -4,7 +4,9 @@ import { close, createIndex } from 'pagefind';
 import { join } from '@std/path';
 import type { Reference } from '../reference/types.ts';
 import type { Hit } from '../client/rank.ts';
-import { checkStudy } from './search-study.ts';
+import { HUB_INTRO, HUB_TITLE } from '../content/hub-model.ts';
+import { DESCRIPTION } from '../landing/page.ts';
+import { checkHub, checkStudy } from './search-study.ts';
 
 // Vocabulary readers use for tasks whose title uses different words.
 const topics: Record<string, string> = {
@@ -25,31 +27,68 @@ const topics: Record<string, string> = {
   'cli-reference': 'netscript deploy uninstall',
 };
 
+const LONGEST_SENTENCE = 130;
+
+/** The first sentence of a paragraph, as plain text and no longer than a result shows. */
+function openingOf(paragraph: string): string {
+  const text = paragraph.replace(/<[^>]+>/g, '')
+    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+    .replace(/\s+/g, ' ').trim();
+  const sentence = text.match(/^.*?[.?!](?=\s|$)/)?.[0] ?? text;
+  return sentence.length > LONGEST_SENTENCE
+    ? sentence.slice(0, LONGEST_SENTENCE).replace(/\W*\s\S*$/, '') + ' …'
+    : sentence;
+}
+
+/** The sentence that opens each section of an article, by the id of its heading. */
+function openings(html: string): Map<string, string> {
+  const sections = html.matchAll(
+    /<h[2-6][^>]* id="([^"]+)"[^>]*>(?:(?!<\/h\d>).)*<\/h\d>\s*<p>(.*?)<\/p>/gs,
+  );
+  return new Map(Array.from(sections, ([, id, paragraph]) => [id, openingOf(paragraph)]));
+}
+
 export function manifestEntries(manifest: DocsSiteManifest, reference: Reference): Hit[] {
   const hits: Hit[] = [];
   const url = (path: string) => resolveDocsUrl(manifest.baseUrl, path);
   const lanes = new Map(manifest.navigation.navLanes.map((l) => [l.id, l.label]));
+  // A page without a description of its own has the one of the site.
+  const general = manifest.pages.find((page) => page.logicalUrl === '/')?.description;
   for (const page of manifest.pages) {
-    if (page.indexingPolicy !== 'index') continue;
+    // The landing page has replaced the article at `/`.
+    if (page.indexingPolicy !== 'index' || page.logicalUrl === '/') continue;
     const key = page.logicalUrl.slice(1, -1);
     const common = {
       page: page.title,
-      summary: page.description,
+      summary: page.description && page.description !== general
+        ? page.description
+        : openingOf(page.articleHtml.match(/<p[^>]*>(.*?)<\/p>/s)?.[1] ?? page.title),
       scope: lanes.get(page.lane)!,
       url: url(page.logicalUrl),
     };
     const text = page.markdownTwin!.content;
-    hits.push({ ...common, kind: 'Title', name: page.title, keywords: topics[key] });
+    // The steps between the area and the page.
+    const steps = page.breadcrumbs.slice(1, -1).map((step) => step.label)
+      .filter((label) => label !== common.scope);
+    hits.push({
+      ...common,
+      kind: 'Title',
+      name: page.title,
+      keywords: topics[key],
+      place: steps.join(' / ') || undefined,
+    });
     if (text.includes('A task was canceled')) {
       hits.push({ ...common, kind: 'Error', name: 'A task was canceled' });
     }
+    const opening = openings(page.articleHtml);
     for (const heading of page.headings) {
       if (heading.id && heading.level > 1) {
         hits.push({
           ...common,
           kind: 'Heading',
-          summary: page.title,
+          summary: opening.get(heading.id) ?? page.title,
           name: heading.text,
+          level: heading.level,
           url: url(page.logicalUrl + '#' + heading.id),
         });
       }
@@ -70,6 +109,7 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
             name: symbol.name,
             summary: symbol.description.slice(0, 180) || mod.specifier,
             url: section ? url(page.logicalUrl + '#' + section.id) : common.url,
+            place: symbol.kind,
           });
         }
       }
@@ -83,15 +123,20 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
     }
   }
   for (
-    const [path, title] of [['explore', 'System Explorer'], ['benchmarks', 'NetScript benchmarks']]
+    const [path, title, summary = title] of [
+      ['/', 'NetScript', DESCRIPTION],
+      ['/docs/', HUB_TITLE, HUB_INTRO],
+      ['/explore/', 'System Explorer'],
+      ['/benchmarks/', 'NetScript benchmarks'],
+    ]
   ) {
     hits.push({
       kind: 'Title',
       name: title,
       page: title,
       scope: lanes.get('concepts')!,
-      url: url('/' + path + '/'),
-      summary: title,
+      url: url(path),
+      summary,
     });
   }
   return hits;
@@ -104,6 +149,7 @@ export async function buildSearch(
 ): Promise<void> {
   const index = manifestEntries(manifest, reference);
   checkStudy(index);
+  checkHub(index);
   await Deno.writeTextFile(join(dist, 'search.json'), JSON.stringify(index));
   try {
     const { index: fullText, errors } = await createIndex();

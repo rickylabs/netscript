@@ -16,8 +16,4 @@ export type {
   TriggersDenoServiceSpec,
   TriggersEnvSource,
 } from './triggers-contribution.ts';
-export {
-  TRIGGERS_API_DEFAULT_PORT,
-  TRIGGERS_API_SERVICE_NAME,
-  TRIGGERS_PLUGIN_ID,
-} from '../constants.ts';
+export { TRIGGERS_API_SERVICE_NAME, TRIGGERS_PLUGIN_ID } from '../constants.ts';

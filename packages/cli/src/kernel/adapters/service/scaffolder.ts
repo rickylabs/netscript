@@ -12,6 +12,10 @@ import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ScaffolderPort, TemplatePort } from '../../ports/template-port.ts';
 import type { ScaffoldResult } from '../../domain/core-types.ts';
 import { generateServiceDenoJson } from '../../templates/service/generate-service-deno-json.ts';
+import {
+  generateDrizzleServiceMain,
+  generateDrizzleServiceRepository,
+} from '../../templates/drizzle/generate-drizzle-service.ts';
 import type { ServiceScaffoldOptions, ServiceScaffoldResult } from '../../domain/service-shape.ts';
 import { TEMPLATE_KEYS, type TemplateKey } from '../../assets/manifest.ts';
 import { renderTemplateAssetSync } from '../templates/template-asset.ts';
@@ -56,6 +60,8 @@ export class ServiceScaffolder {
     const entityName = toKebabCase(
       options.hasDatabase ? (options.modelName ?? options.serviceName) : options.serviceName,
     );
+    const isDrizzleDb = Boolean(options.hasDatabase);
+    const authTemplate = serviceAuthTemplate();
     const templateVars = {
       entityName,
       serviceName: options.serviceName,
@@ -63,7 +69,7 @@ export class ServiceScaffolder {
       projectName: options.projectName,
       servicePort: String(options.servicePort),
       searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
-      ...serviceAuthTemplate(),
+      ...authTemplate,
     };
     await this.writeGenerated(
       join(serviceDir, SCAFFOLD_FILES.DENO_JSON),
@@ -74,20 +80,39 @@ export class ServiceScaffolder {
         localBase: options.localBase,
         packagesAsWorkspaceMembers: options.packagesAsWorkspaceMembers,
         hasDatabase: options.hasDatabase,
+        dbEngine: options.dbEngine,
+        databaseDriver: options.databaseDriver,
         authServiceName,
       }),
       options.force,
       filesCreated,
       filesSkipped,
     );
-    await this.writeRendered(
-      options.hasDatabase ? TEMPLATE_KEYS.serviceMain : TEMPLATE_KEYS.serviceMainMemory,
-      join(srcDir, SCAFFOLD_FILES.MAIN),
-      templateVars,
-      options.force,
-      filesCreated,
-      filesSkipped,
-    );
+    if (isDrizzleDb) {
+      await this.writeGenerated(
+        join(srcDir, SCAFFOLD_FILES.MAIN),
+        generateDrizzleServiceMain({
+          serviceName: options.serviceName,
+          entityName,
+          modelName: options.modelName || options.serviceName,
+          servicePort: options.servicePort,
+          authImports: authTemplate.authImports,
+          authPolicy: authTemplate.authPolicy,
+        }),
+        options.force,
+        filesCreated,
+        filesSkipped,
+      );
+    } else {
+      await this.writeRendered(
+        TEMPLATE_KEYS.serviceMainMemory,
+        join(srcDir, SCAFFOLD_FILES.MAIN),
+        templateVars,
+        options.force,
+        filesCreated,
+        filesSkipped,
+      );
+    }
     await this.writeRendered(
       TEMPLATE_KEYS.serviceRouter,
       join(srcDir, 'router.ts'),
@@ -113,11 +138,10 @@ export class ServiceScaffolder {
       filesSkipped,
     );
 
-    const layers: readonly [string, TemplateKey][] = options.hasDatabase
+    const layers: readonly [string, TemplateKey][] = isDrizzleDb
       ? [
         [`domain/${entityName}.ts`, TEMPLATE_KEYS.serviceDomainEntity],
         [`application/${entityName}.ts`, TEMPLATE_KEYS.serviceApplicationEntity],
-        [`adapters/prisma-${entityName}-repository.ts`, TEMPLATE_KEYS.servicePrismaRepository],
         [`domain/${entityName}_test.ts`, TEMPLATE_KEYS.serviceDomainEntityTest],
       ]
       : [
@@ -129,6 +153,21 @@ export class ServiceScaffolder {
       ];
     for (const role of ['domain', 'application', 'adapters']) {
       await this.createDir(join(srcDir, role), directoriesCreated);
+    }
+    if (isDrizzleDb) {
+      await this.writeGenerated(
+        join(srcDir, `adapters/drizzle-${entityName}-repository.ts`),
+        generateDrizzleServiceRepository({
+          serviceName: options.serviceName,
+          entityName,
+          modelName: options.modelName || options.serviceName,
+          servicePort: options.servicePort,
+          dbEngine: options.dbEngine,
+        }),
+        options.force,
+        filesCreated,
+        filesSkipped,
+      );
     }
     const activityLayers: readonly [string, TemplateKey][] = [
       ['domain/record-activity.ts', TEMPLATE_KEYS.serviceRecordActivity],

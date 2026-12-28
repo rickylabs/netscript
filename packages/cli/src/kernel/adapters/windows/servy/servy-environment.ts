@@ -126,7 +126,7 @@ export function buildServiceEnvironment(
   env[`${dbPrefix}_JDBCCONNECTIONSTRING`] = jdbcUri;
 
   // Legacy ${provider}DB_ family: POSTGRESDB_HOST, POSTGRESDB_URI, etc.
-  // Consumed by packages/service define-service.ts ENGINE_CONFIGS and prisma.config.ts
+  // Consumed by packages/service define-service.ts ENGINE_CONFIGS and database helpers
   // Aspire injects POSTGRESDB_USERNAME (not _USER) — inject both for compat.
   env[`${dbNamePrefix}_HOST`] = dbHost;
   env[`${dbNamePrefix}_PORT`] = dbPort;

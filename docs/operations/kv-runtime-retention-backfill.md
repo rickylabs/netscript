@@ -2,7 +2,7 @@
 
 Run this checkout operator tool with a service identity that can open the saga and trigger Deno KV
 stores. It is independent of HTTP reads and phone/web sessions. Configure the actual database paths;
-pass the same path twice if both plugins share one store. This migration does not archive to Prisma.
+pass the same path twice if both plugins share one store. This migration does not archive to a SQL database.
 
 Create a policy file matching the application's configured `completedDays` and `kvDays`, including
 all topic overrides. Defaults are explicit so an operator never silently shortens a custom window.

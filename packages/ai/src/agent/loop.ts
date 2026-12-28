@@ -22,11 +22,11 @@
  */
 
 import type { AgentChunk } from '../contracts/chunk.ts';
-import type { Message } from '../contracts/message.ts';
+import type { Message, ThinkingBlock } from '../contracts/message.ts';
 import type { ModelId, ModelRef } from '../contracts/model.ts';
 import type { ToolCall, ToolResult } from '../contracts/tool.ts';
-import type { Usage } from '../contracts/usage.ts';
-import type { ChatModelProviderPort } from '../ports/chat-client.ts';
+import type { CompletionTokensDetails, PromptTokensDetails, Usage } from '../contracts/usage.ts';
+import type { ChatFinishReason, ChatModelProviderPort } from '../ports/chat-client.ts';
 import type { TelemetryPort, TelemetrySpan } from '../ports/telemetry.ts';
 import { createNoopTelemetryPort } from '../ports/telemetry.ts';
 import type { ToolInvocationOptions, ToolRegistryPort } from '../ports/tool-registry.ts';
@@ -115,10 +115,19 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
     activeController = controller;
     const signal = combineSignals(options?.signal, controller.signal);
 
-    const aggregate: MutableUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    const aggregate: MutableUsage = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      promptDetails: {},
+      completionDetails: {},
+    };
     let sawUsage = false;
     const working: Message[] = [...input.messages];
     const modelId = resolveModelId(input.model);
+    const threadId = input.threadId !== undefined && input.threadId.trim().length > 0
+      ? input.threadId
+      : crypto.randomUUID();
     const runSpan = telemetry.startSpan('gen_ai.chat', {
       'gen_ai.provider.name': provider.id,
       'gen_ai.request.model': modelId,
@@ -153,7 +162,10 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
         });
 
         let assistantText = '';
+        let pendingThinkingText = '';
+        const turnThinking: ThinkingBlock[] = [];
         const turnToolCalls: ToolCall[] = [];
+        let turnFinishReason: ChatFinishReason | undefined;
         let turnErrored = false;
 
         try {
@@ -164,6 +176,7 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
                 system: input.system,
                 tools: input.tools,
                 options: input.options,
+                threadId,
                 context: input.context,
               },
               { signal },
@@ -179,9 +192,30 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
                 break;
               }
               case 'reasoning': {
-                // Reasoning deltas are surfaced verbatim but not folded into the
-                // committed assistant transcript text (they are a separate trace).
-                yield { type: 'reasoning', delta: event.delta };
+                if (event.redacted && event.signature !== undefined) {
+                  if (pendingThinkingText.length > 0) {
+                    turnThinking.push({ content: pendingThinkingText });
+                    pendingThinkingText = '';
+                  }
+                  turnThinking.push({
+                    content: '',
+                    signature: event.signature,
+                    redacted: true,
+                  });
+                } else if (event.signature !== undefined) {
+                  turnThinking.push({
+                    content: pendingThinkingText + event.delta,
+                    signature: event.signature,
+                  });
+                  pendingThinkingText = '';
+                } else if (event.delta.length > 0) {
+                  pendingThinkingText += event.delta;
+                }
+                if (event.delta.length > 0) {
+                  // Reasoning deltas are surfaced verbatim but not folded into the
+                  // committed assistant transcript text (they are a separate trace).
+                  yield { type: 'reasoning', delta: event.delta };
+                }
                 break;
               }
               case 'tool-call': {
@@ -196,6 +230,7 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
                 break;
               }
               case 'finish': {
+                turnFinishReason = event.finishReason;
                 if (event.usage) {
                   sawUsage = true;
                   addUsage(aggregate, event.usage);
@@ -206,6 +241,12 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
               }
               case 'error': {
                 turnErrored = true;
+                if (event.usage) {
+                  sawUsage = true;
+                  addUsage(aggregate, event.usage);
+                  recordUsage(turnSpan, event.usage);
+                  yield { type: 'usage', usage: event.usage };
+                }
                 turnSpan.recordException(event.cause ?? event.message);
                 yield { type: 'error', error: event.message, cause: event.cause };
                 break;
@@ -231,13 +272,22 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
           return;
         }
 
-        const assistantMessage: Message = turnToolCalls.length > 0
-          ? { role: 'assistant', content: assistantText, toolCalls: turnToolCalls }
-          : { role: 'assistant', content: assistantText };
+        if (pendingThinkingText.length > 0) {
+          turnThinking.push({ content: pendingThinkingText });
+        }
+
+        const assistantMessage: Message = {
+          role: 'assistant',
+          content: assistantText,
+          ...(turnToolCalls.length > 0 ? { toolCalls: turnToolCalls } : {}),
+          ...(turnThinking.length > 0 ? { thinking: turnThinking } : {}),
+        };
         working.push(assistantMessage);
         yield { type: 'message', message: assistantMessage };
 
-        if (turnToolCalls.length === 0) {
+        // Do not dispatch tool calls when the turn was truncated (`length`):
+        // tool call arguments may be incomplete or malformed.
+        if (turnToolCalls.length === 0 || turnFinishReason === 'length') {
           state = 'done';
           yield doneChunk(sawUsage, aggregate);
           return;
@@ -271,7 +321,7 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
       yield doneChunk(sawUsage, aggregate);
     } finally {
       if (sawUsage) {
-        recordUsage(runSpan, aggregate);
+        recordUsage(runSpan, buildAggregateUsage(aggregate));
       }
       runSpan.end();
       if (activeController === controller) {
@@ -293,18 +343,72 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
   };
 }
 
-/** Mutable accumulator mirror of the readonly {@linkcode Usage} core fields. */
+type MutablePromptDetails = { -readonly [K in keyof PromptTokensDetails]?: number };
+type MutableCompletionDetails = { -readonly [K in keyof CompletionTokensDetails]?: number };
+
+/** Mutable accumulator mirror of the readonly {@linkcode Usage} fields. */
 interface MutableUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  promptDetails: MutablePromptDetails;
+  completionDetails: MutableCompletionDetails;
 }
 
-/** Sum a turn's real usage into the run aggregate (core token fields only). */
+const PROMPT_DETAIL_KEYS: readonly (keyof PromptTokensDetails)[] = [
+  'cachedTokens',
+  'cacheWriteTokens',
+  'cacheWrite1hTokens',
+  'audioTokens',
+  'imageTokens',
+  'textTokens',
+  'documentTokens',
+];
+
+const COMPLETION_DETAIL_KEYS: readonly (keyof CompletionTokensDetails)[] = [
+  'reasoningTokens',
+  'audioTokens',
+  'imageTokens',
+  'textTokens',
+];
+
+/** Sum a turn's real usage (including cache and reasoning details) into the run aggregate. */
 function addUsage(aggregate: MutableUsage, usage: Usage): void {
   aggregate.promptTokens += usage.promptTokens;
   aggregate.completionTokens += usage.completionTokens;
   aggregate.totalTokens += usage.totalTokens;
+  const promptDetails = usage.promptTokensDetails;
+  if (promptDetails !== undefined) {
+    for (const key of PROMPT_DETAIL_KEYS) {
+      const value = promptDetails[key];
+      if (typeof value === 'number') {
+        aggregate.promptDetails[key] = (aggregate.promptDetails[key] ?? 0) + value;
+      }
+    }
+  }
+  const completionDetails = usage.completionTokensDetails;
+  if (completionDetails !== undefined) {
+    for (const key of COMPLETION_DETAIL_KEYS) {
+      const value = completionDetails[key];
+      if (typeof value === 'number') {
+        aggregate.completionDetails[key] = (aggregate.completionDetails[key] ?? 0) + value;
+      }
+    }
+  }
+}
+
+function buildAggregateUsage(aggregate: MutableUsage): Usage {
+  const hasPromptDetails = Object.keys(aggregate.promptDetails).length > 0;
+  const hasCompletionDetails = Object.keys(aggregate.completionDetails).length > 0;
+  return {
+    promptTokens: aggregate.promptTokens,
+    completionTokens: aggregate.completionTokens,
+    totalTokens: aggregate.totalTokens,
+    ...(hasPromptDetails ? { promptTokensDetails: { ...aggregate.promptDetails } } : {}),
+    ...(hasCompletionDetails
+      ? { completionTokensDetails: { ...aggregate.completionDetails } }
+      : {}),
+  };
 }
 
 /** Record provider-reported usage on an injected telemetry span. */
@@ -312,6 +416,30 @@ function recordUsage(span: TelemetrySpan, usage: Usage): void {
   span.setAttribute('gen_ai.usage.input_tokens', usage.promptTokens);
   span.setAttribute('gen_ai.usage.output_tokens', usage.completionTokens);
   span.setAttribute('netscript.ai.usage.total_tokens', usage.totalTokens);
+  if (usage.promptTokensDetails?.cachedTokens !== undefined) {
+    span.setAttribute(
+      'gen_ai.usage.cache_read.input_tokens',
+      usage.promptTokensDetails.cachedTokens,
+    );
+  }
+  if (usage.promptTokensDetails?.cacheWriteTokens !== undefined) {
+    span.setAttribute(
+      'gen_ai.usage.cache_creation.input_tokens',
+      usage.promptTokensDetails.cacheWriteTokens,
+    );
+  }
+  if (usage.promptTokensDetails?.cacheWrite1hTokens !== undefined) {
+    span.setAttribute(
+      'netscript.ai.usage.cache_write_1h_tokens',
+      usage.promptTokensDetails.cacheWrite1hTokens,
+    );
+  }
+  if (usage.completionTokensDetails?.reasoningTokens !== undefined) {
+    span.setAttribute(
+      'netscript.ai.usage.reasoning_tokens',
+      usage.completionTokensDetails.reasoningTokens,
+    );
+  }
 }
 
 /** Build the terminal `done` chunk, carrying aggregate usage when any was seen. */
@@ -319,12 +447,7 @@ function doneChunk(sawUsage: boolean, aggregate: MutableUsage): AgentChunk {
   if (!sawUsage) {
     return { type: 'done' };
   }
-  const usage: Usage = {
-    promptTokens: aggregate.promptTokens,
-    completionTokens: aggregate.completionTokens,
-    totalTokens: aggregate.totalTokens,
-  };
-  return { type: 'done', usage };
+  return { type: 'done', usage: buildAggregateUsage(aggregate) };
 }
 
 /**
@@ -368,6 +491,7 @@ function toToolMessage(result: ToolResult, call: ToolCall): Message {
     content: result.content,
     toolCallId: result.toolCallId,
     name: call.name,
+    ...(result.state === 'error' ? { isError: true } : {}),
   };
 }
 

@@ -1,0 +1,15 @@
+flowchart TB
+  accTitle: One active sign-in backend
+  env["<code>NETSCRIPT_AUTH_BACKEND</code><br/>default: kv-oauth"]
+  plugin(["<code>@netscript/plugin-auth</code><br/>auth-api, resolves one active backend"]):::strong
+  subgraph backends["Exactly one of these, all satisfy AuthBackendPort"]
+    kv["<code>auth-kv-oauth</code><br/>interactive<br/>full redirect flow<br/>KV sessions"]
+    workos["<code>auth-workos</code><br/>non-interactive<br/>verify wos-session<br/>hosted AuthKit"]
+    better["<code>auth-better-auth</code><br/>non-interactive<br/>verify better-auth<br/>Drizzle-backed (ns_auth)"]
+  end
+  principal["Principal<br/>scheme: custom"]
+  app(["Your app"])
+  env --> plugin
+  plugin --> backends
+  backends --> principal
+  principal --> app

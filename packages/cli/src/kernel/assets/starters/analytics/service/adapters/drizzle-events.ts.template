@@ -1,0 +1,103 @@
+/** Events and the salts of the days on the project database. */
+import { and, count, eq, lt } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { EventStore, SaltStore } from '../application/intake.ts';
+import { inTx, isDbError } from './drizzle-db.ts';
+
+const { analyticsEvents, changedDays, dailySalts, sites } = appSchema;
+
+/** Rolls back a duplicate event transaction so no stale changed-day mark is committed. */
+class DuplicateEvent extends Error {}
+
+export function createDrizzleSaltStore(database: AppDb): SaltStore {
+  const find = async (day: string): Promise<string | undefined> => {
+    const [row] = await database.spaces.app.execute((d) =>
+      d.select({ salt: dailySalts.salt })
+        .from(dailySalts)
+        .where(eq(dailySalts.day, day))
+        .limit(1)
+    );
+    return row?.salt;
+  };
+
+  return {
+    async getOrCreate(day, createSalt) {
+      const existing = await find(day);
+      if (existing) return existing;
+      const inserted = await database.spaces.app.execute((d) =>
+        d.insert(dailySalts)
+          .values({ day, salt: createSalt() })
+          .onConflictDoNothing({ target: dailySalts.day })
+          .returning({ salt: dailySalts.salt })
+      );
+      if (inserted[0]) return inserted[0].salt;
+      // At midnight, two requests can both find no salt. The second one takes the salt of the first.
+      const winner = await find(day);
+      if (!winner) throw new Error(`Failed to resolve salt for day ${day}.`);
+      return winner;
+    },
+
+    async deleteBefore(day) {
+      const deleted = await database.spaces.app.execute((d) =>
+        d.delete(dailySalts)
+          .where(lt(dailySalts.day, day))
+          .returning({ day: dailySalts.day })
+      );
+      return deleted.length;
+    },
+  };
+}
+
+export function createDrizzleEventStore(database: AppDb): EventStore {
+  return {
+    async store({ properties, occurredAt, ...event }) {
+      const { siteId, eventId, day } = event;
+      const alreadyStored = await database.spaces.app.execute(async (d) => {
+        const [known] = await d.select({ eventId: analyticsEvents.eventId })
+          .from(analyticsEvents)
+          .where(and(eq(analyticsEvents.siteId, siteId), eq(analyticsEvents.eventId, eventId)))
+          .limit(1);
+        if (known) return true;
+        const [siteCount] = await d.select({ total: count() })
+          .from(sites)
+          .where(eq(sites.id, siteId));
+        return Number(siteCount?.total ?? 0) === 0;
+      });
+      if (alreadyStored) return false;
+
+      try {
+        return await inTx(database, async (d) => {
+          // The mark comes first. It makes a second delivery of the event, and a rebuild of the day,
+          // wait for the end of this transaction.
+          const changedAt = new Date();
+          await d.insert(changedDays)
+            .values({ siteId, day, changedAt })
+            .onConflictDoUpdate({
+              target: [changedDays.siteId, changedDays.day],
+              set: { changedAt },
+            });
+          const [known] = await d.select({ eventId: analyticsEvents.eventId })
+            .from(analyticsEvents)
+            .where(and(eq(analyticsEvents.siteId, siteId), eq(analyticsEvents.eventId, eventId)))
+            .limit(1);
+          if (known) throw new DuplicateEvent();
+          await d.insert(analyticsEvents).values({
+            ...event,
+            occurredAt: new Date(occurredAt),
+            propertiesText: properties ? JSON.stringify(properties) : null,
+          });
+          return true;
+        });
+      } catch (error) {
+        if (error instanceof DuplicateEvent) return false;
+        if (
+          isDbError(error, 'db.constraint.unique') ||
+          isDbError(error, 'db.constraint.foreign_key')
+        ) {
+          return false;
+        }
+        throw error;
+      }
+    },
+  };
+}

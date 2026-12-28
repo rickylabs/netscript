@@ -137,7 +137,7 @@ Deno.test('listener fault splice fails closed on missing markers and double regi
     'generated register-infrastructure helper has no garnet health-check attachment',
   );
   assertThrows(
-    () => injectListenerFaultHealthChecks(withoutHealthAttachment(source, 'postgres_listener')),
+    () => injectListenerFaultHealthChecks(withoutHealthAttachment(source, 'main_listener')),
     Error,
     'generated register-infrastructure helper has no postgres health-check attachment',
   );
@@ -173,7 +173,7 @@ Deno.test('listener fault splice supports one Garnet container attachment withou
 function generatedInfrastructure(): string {
   return generateRegisterInfrastructure({
     databases: {
-      postgres: {
+      main: {
         Enabled: true,
         Engine: 'Postgres',
         Mode: 'Container',
@@ -187,14 +187,14 @@ function generatedInfrastructure(): string {
         Mode: 'Container',
       },
     },
-    primaryDatabase: 'postgres',
+    primaryDatabase: 'main',
     primaryCache: 'garnet',
   });
 }
 
 function withSingleQuotedHealthKeys(source: string): string {
   return source
-    .replaceAll('"postgres_listener"', "'postgres_listener'")
+    .replaceAll('"main_listener"', "'main_listener'")
     .replaceAll('"garnet_resp"', "'garnet_resp'");
 }
 

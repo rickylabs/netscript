@@ -7,6 +7,10 @@ export interface Hit {
   summary: string;
   scope: string;
   keywords?: string;
+  /** Where a page stands in its area, or what a symbol is. */
+  place?: string;
+  /** The level of a heading. */
+  level?: number;
 }
 
 const VARIABLE_PART =
@@ -116,7 +120,7 @@ export function findsWord(excerpt: string, query: string): boolean {
     .some(([, found]) => starts.some((start) => found.toLowerCase().includes(start)));
 }
 
-export function rank(index: Hit[], query: string): Hit[] {
+export function rank(index: readonly Hit[], query: string): Hit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const words = q.split(/\s+/).filter((w) => !STOP_WORDS.has(w));
@@ -124,13 +128,15 @@ export function rank(index: Hit[], query: string): Hit[] {
   const queryErrorWords = errorWords(pattern);
   const scored: [number, Hit][] = [];
   for (const hit of index) {
-    const name = hit.name.toLowerCase();
+    const name = readable(hit.name, q);
     let score: number;
     if (name === q || (hit.kind === 'Error' && matchesError(hit.name, pattern, queryErrorWords))) {
       score = priority[hit.kind];
     } else if (
       words.length && hit.keywords && words.every((w) => hit.keywords!.toLowerCase().includes(w))
     ) score = hit.scope === 'Guides' ? 4.5 : 5;
+    // A page about the word stands before the names that begin with it.
+    else if (hit.kind === 'Title' && wordStart(name, q)) score = 5.5;
     else if (name.startsWith(q)) score = 6;
     else if (name.includes(q)) score = 7;
     else if (
@@ -140,12 +146,47 @@ export function rank(index: Hit[], query: string): Hit[] {
     else continue;
     scored.push([score, hit]);
   }
+  if (words.length > 1 && !index.some((hit) => readable(hit.name, q).includes(q))) {
+    scored.push(...spreadWords(index, words));
+  }
   const seen = new Set<string>();
-  return scored.sort(([a], [b]) => a - b).flatMap(([, hit]) => {
+  // Of two names that match alike, the one that ends with the word is about it.
+  const ends = ({ name }: Hit) => Number(!wordEnd(readable(name, q), q));
+  return scored.sort(([a, x], [b, y]) => a - b || ends(x) - ends(y)).flatMap(([, hit]) => {
     if (seen.has(hit.url)) return [];
     seen.add(hit.url);
     return [hit];
   });
+}
+
+/** A name as the query writes it: "fresh ui" also means `fresh-ui`. */
+function readable(name: string, query: string): string {
+  const text = name.toLowerCase();
+  return query.includes(' ') ? text.replaceAll('-', ' ') : text;
+}
+
+/**
+ * The hits of a question whose words stand in different places, such as "drizzle rls": each word is
+ * in the name, on the page, in its place or in its sentence. They follow every other hit.
+ */
+function* spreadWords(index: readonly Hit[], words: readonly string[]): Generator<[number, Hit]> {
+  for (const hit of index) {
+    const name = hit.name.toLowerCase();
+    const text = [name, hit.page, hit.place, hit.summary].join(' ').toLowerCase();
+    if (!words.every((word) => text.includes(word))) continue;
+    yield [10 - words.filter((word) => name.includes(word)).length / words.length, hit];
+  }
+}
+
+/** Whether the name ends with the query as a whole word. */
+function wordEnd(name: string, query: string): boolean {
+  return name.endsWith(query) && wordStart(name.slice(-query.length - 1), query);
+}
+
+/** Whether a word of the name begins with the query. */
+function wordStart(name: string, query: string): boolean {
+  const start = name.indexOf(query);
+  return start === 0 || (start > 0 && !/[\p{L}\p{N}]/u.test(name[start - 1]));
 }
 
 // A missing letter in a task word must never outrank a literal name.

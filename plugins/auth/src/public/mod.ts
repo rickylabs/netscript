@@ -39,6 +39,35 @@ const builtAuthManifest: PluginManifest = definePlugin(
     targets: ['browser', 'server'],
   }])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
+  .withDatabaseSpaces([{
+    id: 'ns_auth',
+    dialect: 'postgres',
+    module: '@netscript/plugin-auth/database/postgres',
+    export: 'nsAuthSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-auth/database/postgres',
+        export: 'nsAuthSpace',
+      },
+      mysql: {
+        module: '@netscript/plugin-auth/database/mysql',
+        export: 'nsAuthSpace',
+      },
+      mssql: {
+        module: '@netscript/plugin-auth/database/mssql',
+        export: 'nsAuthSpace',
+      },
+      sqlite: {
+        module: '@netscript/plugin-auth/database/sqlite',
+        export: 'nsAuthSpace',
+      },
+      turso: {
+        module: '@netscript/plugin-auth/database/sqlite',
+        export: 'nsAuthTursoSpace',
+      },
+    },
+    when: { configKey: 'NETSCRIPT_AUTH_BACKEND', equals: 'better-auth' },
+  }])
   .withRuntimeConfigTopics([{ name: AUTH_PLUGIN_ID }])
   .withMetadata({
     repository: 'https://github.com/rickylabs/netscript',
@@ -68,6 +97,5 @@ const authManifest: PluginManifest = Object.freeze({
 /** Plugin manifest for NetScript auth. */
 export const authPlugin: PluginManifest = authManifest;
 
-export { AUTH_API_DEFAULT_PORT } from '../constants.ts';
 export { AUTH_API_SERVICE_NAME, AUTH_PLUGIN_ID, AUTH_PLUGIN_VERSION } from '../constants.ts';
 export type { AuthApiServiceName, AuthPluginId, AuthPluginVersion } from '../constants.ts';

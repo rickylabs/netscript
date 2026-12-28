@@ -52,9 +52,9 @@ Deno.test('defineService rejects malformed policies before middleware and databa
       port: 0,
       auth: { public: true, reason: 'Replaced with untyped input below' },
       db: {
-        $queryRaw(): Promise<unknown> {
+        checkHealth() {
           startupCalls += 1;
-          return Promise.resolve(1);
+          return Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 });
         },
       },
       middleware: [async (_c, next) => {

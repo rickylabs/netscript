@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import { h, render as renderDom } from 'preact';
-import { render as renderToString } from 'npm:preact-render-to-string@^6.8.3';
+import { render as renderToString } from 'npm:preact-render-to-string@^6.8.4';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { createA2uiSurfaceStore, createOriginCheckedLinkPolicy } from '@netscript/ai/a2ui';
 import { A2UI_MCP_CATALOG_ID, MCP_CATALOG_DEFINITION } from '@netscript/ai/a2ui/mcp';

@@ -44,10 +44,13 @@ export function verifyWorkersPlugin(): PluginVerificationResult {
         message: 'expected workers.workflows stream topic contribution',
       },
     ],
-    databaseSchemas: [{
-      path: './database/workers.prisma',
-      engine: 'postgres',
-      message: 'expected the workers Prisma database schema contribution',
+    databaseSpaces: [{
+      id: 'ns_workers',
+      dialect: 'postgres',
+      module: '@netscript/plugin-workers/database/postgres',
+      export: 'nsWorkersSpace',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'expected the ns_workers multi-dialect database space contribution',
     }],
     contractVersions: [{
       version: 'v1',

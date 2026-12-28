@@ -689,7 +689,7 @@ Deno.test('PluginWorkspaceMutator keeps package id separate from the instance na
   );
 });
 
-for (const backend of [undefined, 'kv', 'prisma'] as const) {
+for (const backend of [undefined, 'kv', 'database'] as const) {
   Deno.test(`PluginWorkspaceMutator aligns DB-enabled saga projection with ${backend ?? 'default'} store`, async () => {
     const fs = new MemoryFileSystemAdapter();
     await fs.writeFile(

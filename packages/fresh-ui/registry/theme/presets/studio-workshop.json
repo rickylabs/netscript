@@ -4,5 +4,19 @@
   "language": "studio",
   "flavor": "workshop",
   "density": "comfortable",
-  "sourceDensity": "Chunky"
+  "sourceDensity": "Chunky",
+  "charts": {
+    "marks": "hatch",
+    "axis": "left",
+    "grid": "dots",
+    "readout": "note",
+    "curve": "smooth",
+    "highlight": "peak",
+    "forms": {
+      "time": "bars",
+      "share": "blocks",
+      "ranking": "bars",
+      "spread": "bars"
+    }
+  }
 }

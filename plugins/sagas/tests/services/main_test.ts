@@ -1,12 +1,12 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import createSagasService from '../../services/src/main.ts';
 
-Deno.test('Prisma projection API rejects missing host delegates before listening or registry loading', async () => {
+Deno.test('Database projection API rejects missing ns_sagas handle before listening or registry loading', async () => {
   let dbCalls = 0;
   await assertRejects(
     () =>
       createSagasService({
-        env: { PORT: '0', NETSCRIPT_SAGA_PROJECTION: 'prisma' },
+        env: { PORT: '0', NETSCRIPT_SAGA_PROJECTION: 'database' },
         db: {
           getClient: () => {
             dbCalls++;
@@ -18,9 +18,31 @@ Deno.test('Prisma projection API rejects missing host delegates before listening
         logger: undefined,
       }),
     Error,
-    'Sagas database client is missing required Prisma delegates.',
+    'Drizzle saga projection requires a database handle with the ns_sagas space.',
   );
   assertEquals(dbCalls, 1);
+});
+
+Deno.test('Removed prisma projection API selector fails closed with migration guidance', async () => {
+  let dbCalls = 0;
+  await assertRejects(
+    () =>
+      createSagasService({
+        env: { PORT: '0', NETSCRIPT_SAGA_PROJECTION: 'prisma' },
+        db: {
+          getClient: () => {
+            dbCalls++;
+            return Promise.resolve({});
+          },
+        },
+        contracts: undefined,
+        kv: undefined,
+        logger: undefined,
+      }),
+    Error,
+    'nextAction',
+  );
+  assertEquals(dbCalls, 0);
 });
 
 Deno.test('the saga factory validates auth before reading environment or opening a listener', async () => {

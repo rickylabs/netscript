@@ -33,6 +33,11 @@
   background: var(--ns-muted);
   border-radius: var(--ns-radius-badge);
 }
+/* An avatar has its own ground. */
+.ns-item > [data-part='media']:has(> .ns-avatar) {
+  min-inline-size: 0;
+  background: none;
+}
 .ns-item [data-part='title'] {
   font-size: var(--ns-text-strong);
   font-weight: var(--ns-weight-strong);

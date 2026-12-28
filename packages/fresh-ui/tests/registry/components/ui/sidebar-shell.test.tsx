@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { SidebarShell } from '../../../../registry/components/ui/sidebar-shell.tsx';
 import SidebarToggle from '../../../../registry/islands/SidebarToggle.tsx';
 

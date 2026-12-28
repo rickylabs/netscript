@@ -21,6 +21,12 @@ Deno.test('registry enumerates the complete v1 contract surface', () => {
         ? /local preview link/
         : tool.name === 'view_registry_item'
         ? /exact UI registry copy bytes/
+        : tool.name === 'db_plan'
+        ? /planHash/
+        : tool.name === 'db_export_ddl'
+        ? /cursor-paged slices/
+        : tool.name === 'db_pull'
+        ? /stagedDiffHash/
         : /bounded summary/,
     );
   }
@@ -100,20 +106,20 @@ Deno.test('docs drift proof: documentation reflects registered tool surface and 
     new URL('../../../docs/site/ai/agent-tooling.md', import.meta.url),
   );
 
-  assertEquals(TOOL_NAMES.length, 28);
+  assertEquals(TOOL_NAMES.length, 35);
   assertEquals(TOOL_NAMES.includes('record_drift'), true);
 
   assert(
-    readme.includes('28 token-bounded tools'),
-    'README.md does not state 28 token-bounded tools',
+    readme.includes('35 token-bounded tools'),
+    'README.md does not state 35 token-bounded tools',
   );
   assert(
-    refMcp.includes('28 token-bounded tools') || refMcp.includes('28 tools'),
-    'reference/mcp/index.md missing 28 tools count',
+    refMcp.includes('35 token-bounded tools') || refMcp.includes('35 tools'),
+    'reference/mcp/index.md missing 35 tools count',
   );
   assert(
-    agentTooling.includes('Twenty-eight tools') || agentTooling.includes('28 tools'),
-    'agent-tooling.md missing 28 tools count',
+    agentTooling.includes('Thirty-five tools') || agentTooling.includes('35 tools'),
+    'agent-tooling.md missing 35 tools count',
   );
 
   for (const toolName of TOOL_NAMES) {
@@ -166,6 +172,11 @@ Deno.test('registry declares semantic truncation and envelope policies per tool'
   const viewItem = registry.find((tool) => tool.name === 'view_registry_item')!;
   assertEquals(viewItem.truncation, 'exempt');
   assertEquals(viewItem.envelopeCheck, true);
+  for (const name of ['db_plan', 'db_export_ddl', 'db_pull']) {
+    const dbTool = registry.find((tool) => tool.name === name)!;
+    assertEquals(dbTool.truncation, 'exempt');
+    assertEquals(dbTool.envelopeCheck, true);
+  }
   const search = registry.find((tool) => tool.name === 'search_docs')!;
   assertEquals(search.truncation, undefined);
   assertEquals(search.envelopeCheck, undefined);

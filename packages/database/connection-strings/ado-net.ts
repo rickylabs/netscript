@@ -1,7 +1,7 @@
 import {
   AdoNetConnectionStringSyntaxError,
   tokenizeAdoNetConnectionString,
-} from '../adapters/connection-strings/tokenize-ado-net.ts';
+} from './tokenize-ado-net.ts';
 
 const shared = new Map([
   ['server', 'host'],

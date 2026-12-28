@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from '@std/assert';
 import { join } from 'jsr:@std/path@^1.0.0';
 import { cutPreviewRelease, preparePreviewBundle } from './cut-preview.ts';
 import {
+  CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS,
   isAllowedPreparedReleaseDiffPath,
   PREVIEW_GENERATED_OUTPUTS,
 } from './generated-outputs.ts';
@@ -43,7 +44,41 @@ Deno.test('every generated package version is refreshed by release preparation',
 });
 
 Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS and allowlist covers 100% of discoverPreparedReleaseFiles', async () => {
-  assertEquals(PREVIEW_GENERATED_OUTPUTS, PREPARED_RELEASE_GENERATED_OUTPUTS);
+  const previewSet = new Set(PREVIEW_GENERATED_OUTPUTS);
+  const preparedSet = new Set(PREPARED_RELEASE_GENERATED_OUTPUTS);
+  const optionalSet = new Set(CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS);
+  assertEquals(
+    previewSet.size,
+    PREVIEW_GENERATED_OUTPUTS.length,
+    'PREVIEW_GENERATED_OUTPUTS must not contain duplicate paths',
+  );
+  assertEquals(
+    optionalSet.size,
+    CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS.length,
+    'CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS must not contain duplicate paths',
+  );
+  for (const optionalPath of CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS) {
+    assert(
+      previewSet.has(optionalPath),
+      `CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS entry must appear in PREVIEW_GENERATED_OUTPUTS: ${optionalPath}`,
+    );
+  }
+  const activePreviewOutputs = PREVIEW_GENERATED_OUTPUTS.filter(
+    (path) => preparedSet.has(path) || !optionalSet.has(path),
+  );
+  assertEquals(activePreviewOutputs, PREPARED_RELEASE_GENERATED_OUTPUTS);
+  for (const extraPath of PREVIEW_GENERATED_OUTPUTS.filter((path) => !preparedSet.has(path))) {
+    assert(
+      optionalSet.has(extraPath),
+      `Undocumented extra path in PREVIEW_GENERATED_OUTPUTS: ${extraPath}`,
+    );
+    await assertRejects(
+      () => Deno.stat(extraPath),
+      Deno.errors.NotFound,
+      undefined,
+      `Cross-train optional path absent from PREPARED_RELEASE_GENERATED_OUTPUTS must not exist on disk: ${extraPath}`,
+    );
+  }
   const root = Deno.cwd().replace(/\\/g, '/');
   const discovered = await discoverPreparedReleaseFiles(Deno.cwd());
   assert(
@@ -430,6 +465,82 @@ Deno.test('two-stage controller bundle flow: preparePreviewBundle + reviewed-mai
         }),
       Error,
       'modified disallowed non-release path(s): packages/mcp/mod.ts',
+    );
+
+    // Rename-hides-deletion regression (N1): moving a reviewed source file onto an allowed path
+    // (such as a new nested deno.lock) must still report and reject the deleted source path.
+    const renameBundle = join(bundleDir, 'rename.bundle');
+    await preparePreviewBundle(
+      {
+        root: prepDir,
+        version: '0.1.0-alpha.2',
+        stage: 'alpha',
+        sourceCommitSha: shaNext,
+        bundlePath: renameBundle,
+      },
+      {
+        prepare: async (root, version) => {
+          const base = await mockPrepare(root, version);
+          const sourcePath = `${root}/packages/mcp/mod.ts`;
+          const movedLockPath = `${root}/packages/mcp/smuggled/deno.lock`;
+          await Deno.mkdir(`${root}/packages/mcp/smuggled`, { recursive: true });
+          await Deno.rename(sourcePath, movedLockPath);
+          return { ...base, files: [...base.files, sourcePath, movedLockPath] };
+        },
+        runner: runCommand,
+      },
+    );
+    await assertRejects(
+      () =>
+        tagPreparedPreviewBundle({
+          root: workDir,
+          bundlePath: renameBundle,
+          version: '0.1.0-alpha.2',
+          stage: 'alpha',
+          sourceCommitSha: shaNext,
+          trustedWorkflowRevision: shaMain,
+          trustedPaths: FIXTURE_TRUSTED_PATHS,
+        }),
+      Error,
+      'modified disallowed non-release path(s): packages/mcp/mod.ts',
+    );
+
+    // Cross-train optional creation regression (N2): creating an absent cross-train optional path
+    // in R that did not exist in S must fail closed.
+    const absentOptionalPath = CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS[0];
+    const optionalCreateBundle = join(bundleDir, 'optional-create.bundle');
+    await preparePreviewBundle(
+      {
+        root: prepDir,
+        version: '0.1.0-alpha.2',
+        stage: 'alpha',
+        sourceCommitSha: shaNext,
+        bundlePath: optionalCreateBundle,
+      },
+      {
+        prepare: async (root, version) => {
+          const base = await mockPrepare(root, version);
+          const fullPath = `${root}/${absentOptionalPath}`;
+          await Deno.mkdir(fullPath.slice(0, fullPath.lastIndexOf('/')), { recursive: true });
+          await Deno.writeTextFile(fullPath, '// smuggled absent optional output\n');
+          return { ...base, files: [...base.files, fullPath] };
+        },
+        runner: runCommand,
+      },
+    );
+    await assertRejects(
+      () =>
+        tagPreparedPreviewBundle({
+          root: workDir,
+          bundlePath: optionalCreateBundle,
+          version: '0.1.0-alpha.2',
+          stage: 'alpha',
+          sourceCommitSha: shaNext,
+          trustedWorkflowRevision: shaMain,
+          trustedPaths: FIXTURE_TRUSTED_PATHS,
+        }),
+      Error,
+      `may only update existing cross-train optional path(s) in place, found: A ${absentOptionalPath}`,
     );
 
     // Cut alpha.2 cleanly, then confirm alpha.3 trying to skip alpha.2 and chain to alpha.1 fails (F5).

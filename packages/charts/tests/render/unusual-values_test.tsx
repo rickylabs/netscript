@@ -256,7 +256,7 @@ Deno.test('a text with words and numbers keeps its own direction', () => {
       '10 to 15',
       '15 to 20',
       '20 or more',
-      'The last column counts all values of 20 or more',
+      'The last column counts all values of 20 or more.',
     ]
   ) assert(spread.includes(text), `${text} in ${spread.join(', ')}`);
   const chart = texts(html(

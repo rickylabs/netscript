@@ -59,6 +59,7 @@ export const POST_V1_SUPPORT: readonly string[] = [
   'flow-diagram',
   'sidebar-support',
   'section-navigation',
+  'link-preview',
   'notification-actions',
   'notification-bell',
   'notification-drawer',

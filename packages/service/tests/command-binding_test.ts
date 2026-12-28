@@ -258,7 +258,7 @@ Deno.test('only three recognized conflicts reach the contract mapper, other erro
       bindCommand(
         executor,
         command(() => {
-          throw Object.assign(new Error('private'), { status: 400, code: 'P2003' });
+          throw Object.assign(new Error('private'), { status: 400, code: '23503' });
         }),
         policy,
       ),

@@ -17,7 +17,12 @@ const fullManifest: VerifiablePluginManifest & { readonly defineTopic: () => voi
     streamTopics: [{ name: 'example.jobs' }],
     telemetry: [{ name: 'example' }],
     runtimeConfigTopics: [{ name: 'example', schemaPath: './runtime/example.schema.json' }],
-    databaseSchemas: [{ path: './database/example.prisma', engine: 'postgres' }],
+    databaseSpaces: [{
+      id: 'ns_example',
+      dialect: 'postgres',
+      module: '@example/plugin-full/database/postgres',
+      export: 'nsExampleSpace',
+    }],
     contractVersions: [{ version: 'v1', loader: './contracts/v1/mod.ts' }],
     e2e: [{ name: 'example-health', command: 'deno task example:e2e' }],
     aspire: './src/aspire/mod.ts',
@@ -49,10 +54,12 @@ const fullExpectations: PluginExpectations = {
     schemaPath: './runtime/example.schema.json',
     message: 'expected the example runtime config topic contribution',
   }],
-  databaseSchemas: [{
-    path: './database/example.prisma',
-    engine: 'postgres',
-    message: 'expected the example database schema contribution',
+  databaseSpaces: [{
+    id: 'ns_example',
+    dialect: 'postgres',
+    module: '@example/plugin-full/database/postgres',
+    export: 'nsExampleSpace',
+    message: 'expected the example database space contribution',
   }],
   contractVersions: [{
     version: 'v1',
@@ -172,16 +179,21 @@ Deno.test('verifyPlugin reports a runtime config topic schemaPath mismatch', () 
   assertEquals(result.findings, ['expected the example runtime config topic contribution']);
 });
 
-Deno.test('verifyPlugin reports a database schema mismatch', () => {
+Deno.test('verifyPlugin reports a database space mismatch', () => {
   const manifest: VerifiablePluginManifest = {
     ...fullManifest,
     contributions: {
       ...fullManifest.contributions,
-      databaseSchemas: [{ path: './database/example.prisma', engine: 'sqlite' }],
+      databaseSpaces: [{
+        id: 'ns_example',
+        dialect: 'sqlite',
+        module: '@example/plugin-full/database/sqlite',
+        export: 'nsExampleSpace',
+      }],
     },
   };
   const result = verifyPlugin(manifest, fullExpectations);
-  assertEquals(result.findings, ['expected the example database schema contribution']);
+  assertEquals(result.findings, ['expected the example database space contribution']);
 });
 
 Deno.test('verifyPlugin reports a contract version mismatch', () => {

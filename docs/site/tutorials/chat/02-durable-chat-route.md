@@ -8,17 +8,16 @@ next: { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" }
 
 # The durable chat route
 
-This chapter builds the chat backend: a session route that runs a model turn and persists it
-behind an `authorize` hook, the one stream proxy the browser reads through, and the model call on
-`@tanstack/ai`.
+Build the chat backend with an `authorize`-gated session route, a model call through `@tanstack/ai`,
+and one stream proxy for browser reads. The route runs and persists each model turn.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -31,21 +30,21 @@ replays it from the durable session.
 You need the `chat-app/` workspace from [chapter 1](/tutorials/chat/01-scaffold/), with
 `aspire start` running and `ANTHROPIC_API_KEY` set.
 
-## The four seams
+## Durable-chat functions {#the-four-seams}
 
 `@netscript/fresh/ai` has one function per job. This chapter uses three of them; chapter 3 uses
 the fourth, `createNetScriptChatConnection`, in the island.
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/ai — the durable-chat seams used here",
+  caption: "@netscript/fresh/ai: the durable-chat seams used here",
   rows: [
     { name: "toNetScriptChatResponse", type: "session route", desc: "Turn a server chat stream into a durable session Response; authorize-gated (→ 403 on deny)." },
-    { name: "resolveChatSnapshot", type: "history seed", desc: "Materialize the transcript so far, reduced through projectChatSnapshot — the model's context." },
+    { name: "resolveChatSnapshot", type: "history seed", desc: "Materialize the transcript so far, reduced through projectChatSnapshot. It is the model's context." },
     { name: "createNetScriptChatStreamProxy", type: "the one proxy", desc: "The single durable chat-stream proxy the browser reads through; attaches streams auth server-side." }
   ]
 }) }}
 
-## Step 1 — The model call
+## Step 1: The model call
 
 `chat()` from `@tanstack/ai` returns an async iterable of stream chunks, which is the `source`
 shape `toNetScriptChatResponse` persists. `anthropicText()` reads `ANTHROPIC_API_KEY` from the
@@ -55,20 +54,21 @@ environment, so no key appears in code:
 import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 
-const adapter = anthropicText('claude-sonnet-4-5');
+const adapter = anthropicText('claude-sonnet-5-5');
 const source = chat({
   adapter,
   messages: [{ role: 'user', content: 'Hello!' }],
+  threadId: 'demo-1',
   systemPrompts: ['You are a helpful assistant.'],
 });
 // `source` is an AsyncIterable of TanStack stream chunks.
 ```
 
 {{ comp callout { type: "note", title: "Where the @netscript/ai engine fits" } }}
-NetScript also ships a provider-neutral engine, the <a href="/ai/engine/">@netscript/ai</a> package on JSR. Its entry seam is a model registry with self-registering providers: <code>import '@netscript/ai/anthropic'</code> registers the Anthropic provider, and <code>getModel('anthropic:claude-sonnet-4-5')</code> resolves a model handle. The agent loop, tool registry and MCP transports live behind its other subpaths (<a href="/reference/ai/">reference</a>). This route stays on <code>@tanstack/ai</code> because the durable session plane persists and reduces TanStack chunk streams, while the engine's chat clients stream the engine's own event vocabulary. The two wire shapes differ.
+NetScript also ships a provider-neutral engine, the <a href="/ai/engine/">@netscript/ai</a> package on JSR. Its entry seam is a model registry with self-registering providers: <code>import '@netscript/ai/anthropic'</code> registers the Anthropic provider, and <code>getModel('anthropic:claude-sonnet-5-5')</code> resolves a model handle. The agent loop, tool registry and MCP transports live behind its other subpaths (<a href="/reference/ai/">reference</a>). This route stays on <code>@tanstack/ai</code> because the durable session plane persists and reduces TanStack chunk streams, while the engine's chat clients stream the engine's own event vocabulary. The two wire shapes differ.
 {{ /comp }}
 
-## Step 2 — The route contract
+## Step 2: The route contract
 
 Give the dynamic route a typed identity. `createRouteReference` from `@netscript/fresh/route`
 infers the `{ sessionId }` path param from the `[sessionId]` pattern, so the id the server reads
@@ -85,7 +85,7 @@ export const chatTurnRoute = createRouteReference('/api/chat/[sessionId]');
 // chatTurnRoute.href({ path: { sessionId } }) -> "/api/chat/<id>"  (the island posts here in ch. 3)
 ```
 
-## Step 3 — The session route
+## Step 3: The session route
 
 This route runs one turn and persists it. It reads the transcript so far through
 `resolveChatSnapshot`, so the model has context, calls the model, and hands the stream to
@@ -115,8 +115,9 @@ export const handler = {
     const messages = snapshot.messages.map((m) => ({ role: m.role, content: m.content }));
 
     const source = chat({
-      adapter: anthropicText('claude-sonnet-4-5'),
+      adapter: anthropicText('claude-sonnet-5-5'),
       messages,
+      threadId: sessionId,
       systemPrompts: ['You are a helpful assistant.'],
     });
 
@@ -148,7 +149,7 @@ prompt in the route. Pick one place, never both.
   `initialOffset: snapshot.offset` so native `MESSAGES_SNAPSHOT` chunks keep stored history.
   Native tool and data parts replay on both the seed and live paths.
 
-## Step 4 — The one stream proxy
+## Step 4: The one stream proxy
 
 The browser must not hold streams credentials, so it never talks to the durable-streams service
 directly. It reads through one proxy that attaches auth on the server. Mount
@@ -213,8 +214,7 @@ A provider error, such as a bad or missing <code>ANTHROPIC_API_KEY</code>, surfa
 
 ## What you built
 
-A session route that runs a model turn and persists it behind a required `authorize` gate, and
-the one proxy the browser reads through. Each turn is written to the durable session before
-anything renders it, so an accepted reply outlives the request that produced it. Every later
-chapter builds on this. Next, you give the backend a face: copy the fresh-ui chat components and
-hydrate an island.
+A session route runs a model turn and persists it behind a required `authorize` gate, and the
+browser reads through one proxy. Each turn is written to the durable session before anything renders
+it, so an accepted reply outlives the request that produced it. The next step copies the fresh-ui
+chat components and hydrates an island.

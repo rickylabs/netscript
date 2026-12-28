@@ -8,17 +8,16 @@ next: { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call
 
 # The chat UI
 
-This chapter gives the chat backend a face. You copy the fresh-ui `ai` component collection into
-your app, seed the first paint from `resolveChatSnapshot`, and hydrate a chat island that drives
-`createNetScriptChatConnection`.
+Copy the fresh-ui `ai` components into the app, seed first paint with `resolveChatSnapshot`, and
+hydrate an island driven by `createNetScriptChatConnection`.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -31,7 +30,7 @@ from app-owned copies of the fresh-ui chat components.
 You need the session route and stream proxy from [chapter 2](/tutorials/chat/02-durable-chat-route/),
 with `aspire start` running.
 
-## Step 1 — Copy the AI component collection
+## Step 1: Copy the AI component collection
 
 The chat primitives are **copy-source**: the CLI copies them into your app, and you own them from
 then on. The `ai` collection installs the chat surface in one command: message, prompt-input,
@@ -48,18 +47,18 @@ wires the styles and merges any required imports. [Customize Fresh UI](/web-laye
 explains the ownership model.
 
 {{ comp.apiTable({
-  caption: "The ai collection — the pieces this track uses",
+  caption: "The ai collection: the pieces this track uses",
   rows: [
     { name: "message", type: "chat message", desc: "Author + time, inline markup (bold / code / [n] citation chips), tool-call + chart/code blocks, follow-up chips, typing indicator. Exports Message, renderInline, TypingIndicator." },
     { name: "prompt-input", type: "composer", desc: "Auto-grow textarea + toolbar. Presentational <form>; onSubmit(text, meta) reads the field." },
     { name: "markdown", type: "renderer", desc: "Sanitized streaming-markdown component + pipeline for assistant prose." },
-    { name: "chat-render", type: "block parser (lib)", desc: "parseBlocks(input): RenderPart[] — turns assistant markdown into typed rich blocks. Never throws." },
+    { name: "chat-render", type: "block parser (lib)", desc: "parseBlocks(input): RenderPart[] turns assistant markdown into typed rich blocks. Never throws." },
     { name: "tool-call-card", type: "tool disclosure", desc: "Tool invocation + result as a <details> with a status badge (used in chapter 4)." },
     { name: "citation-chip", type: "citation", desc: "Inline [n] source marker that pairs with a sources list (used in chapter 4)." }
   ]
 }) }}
 
-## Step 2 — Seed the first paint
+## Step 2: Seed the first paint
 
 Build the page with the `definePage` builder. Resolve the transcript so far with
 `resolveChatSnapshot` as a [request-scoped resource](/web-layer/resources/), then pass it to the
@@ -107,7 +106,7 @@ context. Importing from `@netscript/fresh/builders` directly drops that binding.
 <code>resolveChatSnapshot</code> reduces the session through <code>projectChatSnapshot</code>, the <strong>same</strong> reducer the live path uses, so a tool card rendered at first paint does not jump or vanish when the first live chunk arrives.
 {{ /comp }}
 
-## Step 3 — The chat island
+## Step 3: The chat island
 
 The island holds the snapshot in a signal and opens a durable connection pointed at the proxy
 from chapter 2. On submit, it appends the user message with `connection.send`, fires the model
@@ -183,11 +182,11 @@ subscription leaks.
 This island re-materializes each turn once it <strong>settles</strong>. That keeps the code simple, and reload durability already works. The connection also exposes <code>subscribe(signal)</code> for token-by-token chunks; <a href="/tutorials/chat/06-live-streaming/">chapter 6</a> switches the island to that live subscription.
 {{ /comp }}
 
-{{ comp callout { type: "note", title: "Why not useIslandQuery for the transcript?" } }}
+{{ comp callout { type: "note", title: "useIslandQuery reads services, not the transcript" } }}
 <code>useIslandQuery</code> and <code>useLiveQuery</code> read a <strong>typed service contract</strong>: a cache-first read of data behind an oRPC service, as the <a href="/tutorials/live-dashboard/04-definePage-QueryIsland/">live-dashboard track</a> shows. The chat transcript is a <strong>durable session stream</strong>, not a service query, so it is read through <code>createNetScriptChatConnection</code> and reduced by the one projection. A sidebar listing past conversations from a service would be a good fit for a <code>useIslandQuery</code> island; the transcript stays on the durable connection.
 {{ /comp }}
 
-## Step 4 — Rich blocks with chat-render
+## Step 4: Rich blocks with chat-render
 
 Assistant replies are markdown and can embed fenced data blocks (`chart`, `donut`, `table`,
 `stats`, `line`). `parseBlocks` from the copied `chat-render` parser turns that markdown into typed
@@ -227,7 +226,7 @@ const renderPart = (part: RenderPart) => {
 `parseBlocks` never throws: an unrecognized fence falls back to a verbatim `text` part. Its inverse,
 `blockToText`, guarantees a parsed message survives a reload without drift.
 
-{{ comp callout { type: "note", title: "Two RenderParts — transport vs presentation" } }}
+{{ comp callout { type: "note", title: "RenderPart: transport and presentation" } }}
 <code>@netscript/fresh/ai</code> emits the <strong>transport</strong> part (<code>text</code> | <code>tool</code>), the durable-session wire shape in <code>snapshot.renderParts</code>. The <code>parseBlocks</code> function in <code>chat-render</code> owns the <strong>presentation</strong> part (<code>chart</code> | <code>donut</code> | <code>table</code> | <code>stats</code> | <code>line</code> | <code>text</code>), the rich blocks you mount. The transcript reduces through the first; the UI renders through the second.
 {{ /comp }}
 
@@ -253,8 +252,7 @@ With `aspire start` running, open the app in the browser:
 
 ## What you built
 
-A chat UI built from app-owned components: a `definePage` page that resolves the transcript
+A chat UI built from app-owned components uses a `definePage` page that resolves the transcript
 snapshot as a request-scoped resource, an SSR-seeded island that sends through the durable
-connection and re-renders on settle, and `chat-render` turning assistant markdown into rich
-blocks. Next, you give the model a tool to call and render its result as a tool-call card with
-citation chips.
+connection and re-renders on settle, and `chat-render` turning assistant markdown into rich blocks.
+The next step gives the model a tool and renders its result as a tool-call card with citation chips.

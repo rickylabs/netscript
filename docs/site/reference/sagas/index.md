@@ -32,6 +32,10 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-sagas/services` | `./services/src/main.ts` | Saga API service entrypoint. |
 | `@netscript/plugin-sagas/e2e` | `./src/e2e/mod.ts` | End-to-end test contributions. |
 | `@netscript/plugin-sagas/streams/server` | `./streams/server.ts` | Server-side stream wiring. |
+| `@netscript/plugin-sagas/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_sagas`)](#postgresql-database-space), atomic transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle space (`ns_sagas`), transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle space (`ns_sagas`), transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle spaces (`ns_sagas`), transition/outbox store, and read-model projection. |
 
 ## Plugin manifest (`@netscript/plugin-sagas`)
 
@@ -44,7 +48,16 @@ The plugin manifest and stable identifiers. Inspect the manifest with `inspectPl
 | `SAGAS_PLUGIN_ID` | const | `"sagas"` | Stable plugin identifier used by manifests, scaffolding, and runtime ownership checks. |
 | `SAGAS_PLUGIN_VERSION` | const | `"1.0.0"` | Plugin manifest version advertised to the NetScript host. |
 | `SAGAS_API_SERVICE_NAME` | const | `"sagas-api"` | Service contribution name for the sagas API process. |
-| `SAGAS_API_DEFAULT_PORT` | const | `8092` | Deprecated compatibility metadata; endpoint resolution does not use this value as an HTTP fallback. |
+
+## PostgreSQL database space
+
+`@netscript/plugin-sagas/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsSagasSpace`, `nsSagasSchema`, `nsSagasMigrations`), wire DTO schemas (`SagaInstanceSchema`,
+`NetScriptCommandOutboxSchema`), atomic transition and command-outbox store
+(`createDrizzlePostgresSagaTransitionStore`), and read-model projection
+(`createDrizzlePostgresSagaProjection`). Native PostgreSQL `CHECK` constraints and partial outbox
+indexes are bundled in the compiled migration SQL. Set `NETSCRIPT_SAGA_STORE=database` or
+`NETSCRIPT_SAGA_PROJECTION=database` to bind the Drizzle PostgreSQL store and projection.
 
 ## Runtime (`@netscript/plugin-sagas/runtime`)
 
@@ -140,21 +153,21 @@ Browser-safe stream exports for the sagas plugin.
 
 ## Atomic worker commands with query projection
 
-For `.durableWorkerCommands()` sagas, inject the store returned by `createPrismaSagaTransitionStore`
-from `@netscript/plugin-sagas-core/stores` into `createDurableSagaRuntime({ store, projection })`.
-Use `PrismaSagaInstanceProjection` from `@netscript/plugin-sagas/runtime` for the Prisma query
-model. For the complete background runner, pass `runtimeOptions: { native: { store } }` and
+For `.durableWorkerCommands()` sagas, inject the store returned by
+`createDrizzlePostgresSagaTransitionStore` (or the matching dialect module under
+`@netscript/plugin-sagas/database/*`) into `createDurableSagaRuntime({ store, projection })`.
+Use `createDrizzlePostgresSagaProjection` (or the matching dialect projection) for the database
+query model. For the complete background runner, pass `runtimeOptions: { native: { store } }` and
 `projection` to `startSagaRunner`; configure the same canonical store and projection in both API and
-background compositions. Selecting `backend: 'prisma'` alone constructs the granular legacy store
-and does not enable atomic worker commands.
+background compositions.
 
-Apply the PostgreSQL migrations for `saga_runtime_state`, `saga_runtime_transition`,
-`saga_runtime_correlation`, `saga_runtime_command_applied_key`, and `netscript_command_outbox`, plus
-`saga_instances` for the Prisma projection. The store uses the host's real interactive Prisma
-transaction callback. State, history, correlation, inbound replay marker, and worker command intents
-commit together. Query projection runs afterward and propagates errors, matching the legacy
-projection path. `createProjectingSagaStore` retains this capability for custom compositions;
-`ProjectingSagaStore` remains the legacy granular decorator.
+Apply the `ns_sagas` Drizzle space migrations for `saga_runtime_state`, `saga_runtime_transition`,
+`saga_runtime_correlation`, `saga_runtime_command_applied_key`, `netscript_command_outbox`, and
+`saga_instances`. The store uses the Drizzle space's interactive transaction callback so state,
+history, correlation, inbound replay marker, and worker command intents commit together. Query
+projection runs afterward and propagates errors, matching the existing projection path.
+`createProjectingSagaStore` retains this capability for custom compositions; `ProjectingSagaStore`
+remains the granular decorator.
 
 A failed projection leaves the canonical transition and command intent committed. Redelivery is
 replay: it adds no worker command and performs no projection write. Recover the view explicitly in a
@@ -165,7 +178,7 @@ from the original atomic store, resolve the saga and correlation identity, and p
 > [!CAUTION]
 > Don't replay business effects to rebuild a view.
 
-Prisma projection is not joined to the canonical transaction; this composition keeps post-commit
+Database projection is not joined to the canonical transaction; this composition keeps post-commit
 behavior.
 
 The generic PostgreSQL command-outbox relay keeps its claim leases, retry attempts, and settlement

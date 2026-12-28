@@ -6,6 +6,7 @@
  */
 
 import { type A2uiDataScope, resolveJsonPointer } from './json-pointer.ts';
+import { safeName } from './schema/safe-text.ts';
 
 const MAX_INTERPOLATION_DEPTH = 8;
 const FORBIDDEN_ARG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -137,7 +138,7 @@ function evalInterpolationExpression(
       if (colonIdx === -1) continue;
       const key = part.slice(0, colonIdx).trim();
       if (!key || FORBIDDEN_ARG_KEYS.has(key)) {
-        throw new Error(`Invalid argument key "${key}" in formatString call.`);
+        throw new Error(`Invalid argument key "${safeName(key)}" in formatString call.`);
       }
       args[key] = evalArgExpression(part.slice(colonIdx + 1), context, invokeFn, depth + 1);
     }

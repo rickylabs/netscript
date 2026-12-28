@@ -12,15 +12,10 @@
  */
 
 export type {
-  DatabaseAdapter,
-  DatabaseAdapterFactory,
-  DatabaseConnectionOptions,
-  DatabaseConnectionStatus,
   DatabaseProvider,
   IsolationLevel,
-  SharedDatabaseConfig,
   TransactionOptions,
-} from './database-client.ts';
+} from './transaction-options.ts';
 
 export {
   type DbCapabilities,

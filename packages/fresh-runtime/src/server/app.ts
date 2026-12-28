@@ -1,7 +1,7 @@
 import { addRoute, createRouter, findRoute } from 'rou3';
 import type { AppConfig, Middleware, RequestHandler, RouteModule } from '../domain/types.ts';
 import { HttpError, MethodNotAllowedError } from '../entrypoints/errors.ts';
-import { postRedirect, requestContext } from './context.ts';
+import { postRedirect, prefetchRedirect, requestContext } from './context.ts';
 import { compileRoute, compose, type Endpoints, select } from './handler.ts';
 import { middlewareList } from './modules.ts';
 
@@ -194,7 +194,9 @@ export class App<State extends object = Record<string, unknown>> {
       response = await compose(this.#middleware.map(scoped), select(match?.data, request.method))(
         ctx,
       );
-      if (ctx.isPartial) response = postRedirect(request, response);
+      response = ctx.isPartial
+        ? postRedirect(request, response)
+        : prefetchRedirect(request, response);
     } catch (error) {
       request.signal.throwIfAborted();
       if (!(error instanceof HttpError)) throw error;

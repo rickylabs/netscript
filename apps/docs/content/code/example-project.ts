@@ -3,7 +3,7 @@ import { resolveWorkspaceSurface } from '../../../../.llm/tools/docs/snippet-wor
 
 /** Folder of the files that the pages show, below the content. */
 export const EXAMPLE_DIR = 'docs/content/_example';
-const SCHEMA = 'database/sqlite/schema/schema.prisma';
+const SCHEMA = 'database/sqlite/spaces/app/schema.ts';
 /** What the project keeps from the CLI. The packages come from the checkout instead. */
 const KEPT = ['apps', 'contracts', 'database', 'plugins', 'services'];
 
@@ -168,7 +168,7 @@ async function listFiles(root: string, below = ''): Promise<string[]> {
   return files.sort();
 }
 
-async function hashFiles(root: string, name: RegExp): Promise<string> {
+export async function hashFiles(root: string, name: RegExp): Promise<string> {
   const files = (await listFiles(root)).filter((file) => name.test(file));
   const contents = await Promise.all(files.map((file) => Deno.readFile(join(root, file))));
   return await hash(contents.flatMap((content, index) => [encode(files[index]), content]));

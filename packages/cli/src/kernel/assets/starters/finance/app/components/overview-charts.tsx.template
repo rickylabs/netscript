@@ -1,0 +1,141 @@
+/** The charts of the overview that need no code in the browser. */
+import { ChartScope, type Tone } from '@netscript/charts';
+import { Flow } from '@netscript/charts/flow';
+import { Ranking } from '@netscript/charts/ranking';
+import { Share } from '@netscript/charts/share';
+import { Spread } from '@netscript/charts/spread';
+import { Card } from '@app/components/ui/mod.ts';
+import { FLOW, type MoneyFlow, moneyLinks, paymentSteps } from '@app/lib/cashflow.ts';
+import { formatMoney } from '@app/lib/money-format.ts';
+import type { OverviewReport } from '../../../../contracts/versions/v1/finance.contract.ts';
+
+interface ChartProps {
+  readonly currency: string;
+  readonly locale: string;
+}
+
+/** A category has the same color in every chart. */
+const CATEGORY_TONES: Readonly<Record<string, Tone>> = {
+  Software: 2,
+  Infrastructure: 3,
+  Office: 4,
+  Legal: 5,
+  Contractors: 6,
+  Marketing: 7,
+  Travel: 8,
+};
+const toneOf = (category?: string | null): Tone => CATEGORY_TONES[category ?? ''] ?? 'quiet';
+
+/** Where the money of the period came from and where it went. */
+export function MoneyFlowChart(
+  { flow, currency, locale }: ChartProps & { readonly flow: MoneyFlow },
+) {
+  const { links, places } = moneyLinks(flow);
+  const sumOf = (rows: MoneyFlow['byCustomer']) =>
+    rows.reduce((sum, row) => sum + row.amountCents, 0);
+  const left = sumOf(flow.byCustomer) - sumOf(flow.byCategory);
+  const chart = {
+    title: 'Money in and out',
+    ...(links.length > 0 && {
+      figure: formatMoney(Math.abs(left), currency, locale),
+      note: left < 0 ? 'more paid out than collected' : 'more collected than paid out',
+    }),
+    format: { style: 'currency', currency, maximumFractionDigits: 0 },
+    message: 'No payments in this period.',
+    tone: (name: string): Tone =>
+      name === FLOW.collected || name === FLOW.left
+        ? 1
+        : toneOf(places.find((place) => place.name === name)?.category),
+  } as const;
+  return (
+    <Card class='finance-chart finance-flow' data-span='8'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <div class='finance-chart__wide'>
+          <Flow {...chart} id='money-flow' links={links} />
+        </div>
+        <div class='finance-chart__narrow'>
+          <Flow {...chart} id='money-flow-narrow' links={moneyLinks(flow, true).links} />
+        </div>
+      </ChartScope>
+    </Card>
+  );
+}
+
+/** The approved, waiting and paid expenses of the period by category. */
+export function SpendingChart(
+  { expensesByCategory, currency, locale }: ChartProps & Pick<OverviewReport, 'expensesByCategory'>,
+) {
+  return (
+    <Card class='finance-chart finance-spending' data-span='6'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <Share
+          title='Spending by category'
+          description='Expenses of this period without the rejected ones'
+          figure={expensesByCategory.length === 0 ? false : undefined}
+          data={expensesByCategory}
+          name='category'
+          value={(row) => row.amountCents / 100}
+          tone={(row) => toneOf(row.category)}
+          format={{ style: 'currency', currency }}
+          suggest='bubbles'
+          message='No expenses in this period.'
+        />
+      </ChartScope>
+    </Card>
+  );
+}
+
+/** The customers with the most invoiced money and their last six months. */
+export function CustomersChart(
+  { topCustomers, currency, locale, ...props }:
+    & ChartProps
+    & Pick<OverviewReport, 'topCustomers'>
+    & {
+      readonly 'data-span'?: string;
+    },
+) {
+  return (
+    <Card {...props} class='finance-chart'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <Ranking
+          title='Top customers'
+          description='Invoiced in this period'
+          data={topCustomers}
+          name='customerName'
+          value={(row) => row.totalCents / 100}
+          history={(row) => row.history.map((cents) => cents / 100)}
+          labels={['6 months ago', 'Now']}
+          format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+          suggest='trends'
+          message='No invoices in this period.'
+        />
+      </ChartScope>
+    </Card>
+  );
+}
+
+/** The days until customers pay. Each dot is a paid invoice, and the figure is the median. */
+export function PaceChart(
+  { daysToPay, locale }: Pick<MoneyFlow, 'daysToPay'> & Pick<ChartProps, 'locale'>,
+) {
+  return (
+    <Card class='finance-chart finance-pace'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <Spread
+          title='Days until customers pay'
+          description='Invoices paid in the last six months'
+          data={paymentSteps(daysToPay)}
+          label='Paid invoices'
+          note={daysToPay.length > 0 ? 'days (median)' : undefined}
+          messages={{
+            stronger: 'The stronger part is the middle half: {from} to {to} days.',
+            strongerColumns: 'The stronger part has {share} of the invoices: {range} days.',
+          }}
+          suggest='dots'
+          status={daysToPay.length > 0 ? 'ready' : 'empty'}
+          message='No paid invoices yet.'
+        />
+      </ChartScope>
+    </Card>
+  );
+}

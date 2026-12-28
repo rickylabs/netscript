@@ -40,8 +40,8 @@ Deno.test('Phase-two registry gaps preserve installed source and consumer APIs',
         name: '@netscript/actions-contract-test',
         version: '0.0.0',
         imports: {
-          preact: 'npm:preact@^11.2.0',
-          '@preact/signals': 'npm:@preact/signals@2.11.4',
+          preact: 'npm:preact@^11.3.0',
+          '@preact/signals': 'npm:@preact/signals@2.12.0',
         },
         compilerOptions: {
           jsx: 'precompile',
@@ -50,26 +50,48 @@ Deno.test('Phase-two registry gaps preserve installed source and consumer APIs',
         },
       }),
     );
-    const install = (name: string) =>
-      run(repo, [
-        'run',
-        '-A',
-        '--frozen',
-        join(repo, 'packages/cli/bin/netscript-dev.ts'),
-        'ui:add',
-        name,
-        '--project-root',
-        root,
-        '--registry-root',
-        join(repo, 'packages/fresh-ui'),
-        '--force',
-      ]);
-    // Prove CodeBlock alone contributes its parser before Markdown can mask a missing dependency.
-    await install('code-block');
+    const registryRoot = join(repo, 'packages/fresh-ui');
+    // Prove CodeBlock alone contributes its parser through the real CLI entrypoint before
+    // batching the remaining installs in one frozen contributor CLI process.
+    await run(repo, [
+      'run',
+      '-A',
+      '--frozen',
+      join(repo, 'packages/cli/bin/netscript-dev.ts'),
+      'ui:add',
+      'code-block',
+      '--project-root',
+      root,
+      '--registry-root',
+      registryRoot,
+      '--force',
+    ]);
     const codeConfig = JSON.parse(await Deno.readTextFile(join(root, 'deno.json')));
     assertEquals(codeConfig.imports['highlight.js'], 'npm:highlight.js@^11');
     assertEquals(codeConfig.imports['@netscript/fresh-ui'], FRESH_UI_RUNTIME_DEPENDENCY);
-    for (const name of installedNames) await install(name);
+    const batchScript = `
+import { resolve } from '@std/path';
+import { createLocalContributorCli } from './packages/cli/src/local/composition/create-local-contributor-cli.ts';
+const [projectRoot, registryRoot, namesJson] = Deno.args;
+const names: string[] = JSON.parse(namesJson);
+const cli = createLocalContributorCli({
+  cwd: () => Deno.cwd(),
+  sourceRoot: () => Deno.cwd(),
+  resolvePath: (path) => resolve(Deno.cwd(), path ?? '.'),
+});
+for (const name of names) {
+  await cli.parse(['ui:add', name, '--project-root', projectRoot, '--registry-root', registryRoot, '--force']);
+}
+`;
+    await run(repo, [
+      'eval',
+      '--ext=ts',
+      '--frozen',
+      batchScript,
+      root,
+      registryRoot,
+      JSON.stringify(installedNames),
+    ]);
     const installedConfig = JSON.parse(await Deno.readTextFile(join(root, 'deno.json')));
     assertEquals(
       installedConfig.imports['@netscript/fresh-ui'],
@@ -152,7 +174,7 @@ Deno.test('Phase-two registry gaps preserve installed source and consumer APIs',
       join(root, 'render-audited.tsx'),
       `
 import { h } from 'preact';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { CodeBlock } from './components/ui/code-block.tsx';
 import { Label } from './components/ui/label.tsx';
 import { Card } from './components/ui/card.tsx';

@@ -34,7 +34,7 @@ Deno.test('find_guidance remains a bounded read-only tool contract', () => {
   const registry = createToolRegistry();
   const tool = registry.find((candidate) => candidate.name === 'find_guidance');
 
-  assertEquals(registry.length, 28);
+  assertEquals(registry.length, 35);
   assertEquals(tool?.kind, 'read');
   assertEquals(tool?.inputSchema, TOOL_INPUT_SCHEMAS.find_guidance);
   assertEquals(tool?.outputSchema, TOOL_OUTPUT_SCHEMAS.find_guidance);

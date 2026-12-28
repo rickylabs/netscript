@@ -11,6 +11,7 @@ import { BASIC_CATALOG_FUNCTIONS } from './basic-catalog.ts';
 import { evalFormatDate, evalFormatString } from './formatters.ts';
 import type { A2uiDataScope } from './json-pointer.ts';
 import { compileSafeA2uiRegex } from './regex/nfa.ts';
+import { safeName } from './schema/safe-text.ts';
 import {
   createOriginCheckedLinkPolicy,
   type LinkProvenanceSource,
@@ -179,7 +180,7 @@ export function createBasicCatalogFunctionRuntime(
       return current.index + (asFiniteNumber(args.offset) ?? 0);
     }
     if (!Object.hasOwn(BASIC_CATALOG_FUNCTIONS, name)) {
-      throw new Error(`Unknown Basic Catalog function "${name}".`);
+      throw new Error(`Unknown Basic Catalog function "${safeName(name)}".`);
     }
     const schema = BASIC_CATALOG_FUNCTIONS[name]!;
     const caller = context.caller ?? 'renderer';

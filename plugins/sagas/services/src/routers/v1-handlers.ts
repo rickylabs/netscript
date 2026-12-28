@@ -11,10 +11,10 @@ import { router, type SagasHandlers } from './router-context.ts';
 import {
   buildSagaInstanceWhere,
   findSagaInstanceKv,
-  hasPrismaSagaInstanceClient,
+  hasSagaInstanceDbClient,
   listSagaInstanceKv,
+  mapDbRecordToSagaInstance,
   mapHistoryEntry,
-  mapPrismaRecordToInstance,
   mapSagaToResponse,
 } from './v1-helpers.ts';
 import type { SagaInstanceKv } from './v1-helpers.ts';
@@ -96,7 +96,7 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
     const { db } = context;
     const { limit, offset, sagaName, status } = input;
 
-    if (context.useKvProjection !== true && hasPrismaSagaInstanceClient(db)) {
+    if (context.useKvProjection !== true && hasSagaInstanceDbClient(db)) {
       const whereClause = buildSagaInstanceWhere(sagaName, status);
       const [records, total] = await Promise.all([
         db.sagaInstance.findMany({
@@ -109,7 +109,7 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
       ]);
 
       return {
-        instances: records.map((record) => mapPrismaRecordToInstance(record, sagaName)),
+        instances: records.map((record) => mapDbRecordToSagaInstance(record, sagaName)),
         total,
         limit,
         offset,
@@ -133,16 +133,17 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
   /** Get a specific saga instance by name and correlation ID. */
   getInstance: router.getInstance.handler(async ({ input, errors, path, context }) => {
     const { sagaName, correlationId } = input;
-    if (
-      context.sagaStore || context.useKvProjection === true ||
-      !hasPrismaSagaInstanceClient(context.db)
-    ) {
+    const hasDatabaseProjection = context.useKvProjection !== true &&
+      hasSagaInstanceDbClient(context.db);
+    if (context.sagaStore || context.useKvProjection === true || !hasDatabaseProjection) {
       const instance = await findSagaInstanceKv(sagaName, correlationId, context.sagaStore);
-      if (!instance) {
+      if (instance) {
+        return instance;
+      }
+      if (!hasDatabaseProjection) {
         notFound({ errors, path, resourceId: `${sagaName}/${correlationId}` });
         throw new Error('Not found');
       }
-      return instance;
     }
     const record = await context.db.sagaInstance.findFirst({
       where: { sagaName, correlationId },
@@ -153,7 +154,7 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
       throw new Error('Not found');
     }
 
-    return mapPrismaRecordToInstance(record, sagaName);
+    return mapDbRecordToSagaInstance(record, sagaName);
   }),
 
   /** Publish a message to trigger saga state transitions. */

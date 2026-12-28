@@ -43,12 +43,13 @@ import type { ServiceAuthPolicy } from '../auth/options.ts';
 import { assertServiceAuthPolicy } from '../auth/service-auth-policy.ts';
 import { createDatabaseConnectivityStartupHook } from '../diagnostics/database-connectivity.ts';
 import type { ServiceBodyLimitOptions } from '../primitives/body-limit.ts';
-import { healthChecks } from '../primitives/health.ts';
+import { healthChecks, isDbHealthPort } from '../primitives/health.ts';
 import type {
   CorsOptions,
-  Database,
   DbContext,
+  DbExecutionContextResolver,
   RunningService,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceRouter,
   ServiceTlsOptions,
@@ -56,7 +57,7 @@ import type {
 
 interface DatabaseHealthCandidate {
   readonly name: string;
-  readonly database: Database;
+  readonly database: ServiceHealthDatabase;
   readonly configured: boolean;
 }
 
@@ -66,21 +67,21 @@ const DATABASE_PROVIDER_ALIASES: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * Extract a `$queryRaw`-capable client from a db context object.
+ * Extract `DbHealthPort`-capable handles from a db context object.
  *
- * - Single-db: `db` itself has `$queryRaw` → return it directly
- * - Multi-db: every `$queryRaw` client becomes a named candidate; the key matching
+ * - Single-db: `db` itself implements `DbHealthPort` → return it directly
+ * - Multi-db: every `DbHealthPort` handle becomes a named candidate; the key matching
  *   `DB_PROVIDER` / `DATABASE_PROVIDER` is configured and the others are excluded
  *
- * Returns an empty array if no such client is found (health checks are skipped).
+ * Returns an empty array if no such handle is found (health checks are skipped).
  */
 function findDatabaseHealthCandidates(db: DbContext): readonly DatabaseHealthCandidate[] {
-  if (isDatabase(db)) {
+  if (isDbHealthPort(db)) {
     return [{ name: 'database', database: db, configured: true }];
   }
 
   const candidates = Object.entries(db)
-    .filter((entry): entry is [string, Database] => isDatabase(entry[1]));
+    .filter((entry): entry is [string, ServiceHealthDatabase] => isDbHealthPort(entry[1]));
   if (candidates.length === 0) return [];
 
   const provider = readConfiguredProvider();
@@ -110,12 +111,6 @@ function databaseNamesMatch(name: string, provider: string): boolean {
   );
 }
 
-function isDatabase(value: unknown): value is Database {
-  return typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { $queryRaw?: unknown }).$queryRaw === 'function';
-}
-
 /**
  * Options for defineService preset.
  */
@@ -129,12 +124,18 @@ export interface DefineServiceOptions extends ServiceConfig {
   /**
    * Database context injected into handler context as `context.db`.
    *
-   * Accepts either a single Prisma client (with `$queryRaw`) or a multi-db
-   * record such as `{ netscript, mdb, prosco, prev }`. The health-check client
+   * Accepts either a single Drizzle database handle (implementing `DbHealthPort`)
+   * or a multi-db record such as `{ main, replica }`. The health-check handle
    * is resolved automatically: the first value (or the object itself) that
-   * exposes `$queryRaw` is used for `/health` and `/health/ready` probes.
+   * exposes `checkHealth()` is used for `/health` and `/health/ready` probes.
    */
   db?: DbContext;
+  /**
+   * Resolves a trusted `DbExecutionContext` from the verified oRPC principal
+   * inside the procedure pipeline (applied identically across HTTP, fetch-link,
+   * and in-process `createRouterClient`).
+   */
+  readonly dbExecutionContext?: DbExecutionContextResolver;
   /** OpenAPI configuration */
   openapi?: {
     title?: string;
@@ -360,6 +361,10 @@ export function createServicePreset<T extends ServiceRouter>(
     if (options.auth.authz) {
       builder.withAuthz(options.auth.authz);
     }
+  }
+
+  if (options.dbExecutionContext) {
+    builder.withDbExecutionContext(options.dbExecutionContext);
   }
 
   if (options.bodyLimit) {

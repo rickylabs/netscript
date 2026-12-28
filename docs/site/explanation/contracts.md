@@ -7,9 +7,8 @@ order: 2
 
 # Contracts & type flow
 
-This page explains how one versioned contract types the service handler, the client, the OpenAPI
-document, and the UI island, so the public boundary between a server and its callers is defined
-once. For exact signatures, see [`reference/contracts/`](/reference/contracts/) and
+One versioned contract types the service handler, the client, the OpenAPI document, and the UI
+island, so the public boundary between a server and its callers is defined once. For exact signatures, see [`reference/contracts/`](/reference/contracts/) and
 [`reference/service/`](/reference/service/); for the headline API, see the
 [services capability](/services-sdk/services/).
 
@@ -38,14 +37,15 @@ A contract schema has one of two origins:
 
 | Origin | When | How |
 | --- | --- | --- |
-| DB-backed | Generated schemas exist. This is the normal path. | Run `netscript db generate`, import `<Model>Schema` (and, when needed, `<Model>CreateInput` or `<Model>UpdateInput`) from `@database/zod`, then use `.pick()`, `.omit()`, and `.extend()` to define the versioned public shape. |
+| DB-backed | Drizzle spaces and browser-safe DTOs exist. This is the normal path. | Author or emit `database/<engine>/spaces/app/dto.ts` (using `crudSchemas` from `@netscript/database-drizzle/dto`, or `netscript db dto-emit`), import `<Model>Schema` (and `<Model>CreateInput` / `<Model>UpdateInput`) from `@database/dto` (or `@database/zod`), then use `.pick()`, `.omit()`, and `.extend()` to define the versioned public shape. |
 | DB-less | In-memory scaffold stages, external APIs, computed shapes, and products without a persistence model. | Author the Zod schema in the versioned contract module. |
 
-In the DB-backed path, the generator stays authoritative for column types and nullability; the
-contract decides what may cross the boundary and which public rules are stricter. When the
-persistence model changes, you rerun `netscript db generate` and the contract narrows or extends
-the new generated shape. The
-[database generation step](/data-persistence/database/#generated-schemas-feed-public-contracts)
+In the DB-backed path, `spaces/app/dto.ts` stays authoritative for column types and nullability
+without pulling `drizzle-orm` into browser bundles; the contract decides what may cross the
+boundary and which public rules are stricter. When a Drizzle table changes, update `dto.ts` (or run
+`netscript db dto-emit`) and run `netscript db generate` for SQL migrations; the contract narrows
+or extends the updated DTO shape. The
+[database DTO boundary](/data-persistence/database/#generated-schemas-feed-public-contracts)
 is an optional predecessor, not a competing public API. From the versioned contract onward, both
 paths are identical: the handler, the OpenAPI document, the SDK query factory, and the page all
 project from the same contract value.
@@ -104,18 +104,9 @@ The result is an inert *definition*: it owns no handler, opens no socket, and do
 Because a contract has no side effects, the server, the client, a test, or a tool can import it
 without pulling in runtime behavior.
 
-{{ comp.tabbedCode({ tabs: [
-  {
-    label: "contracts/versions/v1/users.contract.ts",
-    lang: "ts",
-    code: "import { routeMeta } from '@netscript/contracts';\nimport { z } from 'zod';\nimport { oc } from '@orpc/contract';\nimport { implement } from '@orpc/server';\n\n// 1. zod schemas describe the data — the single shape definition.\nexport const UsersListItemSchemaV1 = z.object({\n  id: z.number().int().positive(),\n  name: z.string().min(1),\n  summary: z.string().min(1),\n  status: UsersStatusSchemaV1,\n  createdAt: z.string().datetime(),\n});\n\n// 2. The contract binds method + input + output. No handler yet.\nexport const UsersContractV1 = {\n  health: {\n    check: oc.meta(routeMeta({ method: 'GET' }))\n      .input(z.object({}).optional())\n      .output(UsersHealthSchemaV1),\n  },\n  list: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersListInputSchemaV1)\n    .output(UsersListResponseSchemaV1),\n  updateStatus: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersUpdateStatusInputSchemaV1)\n    .output(UsersUpdateStatusResponseSchemaV1),\n};\n\n// 3. implement() turns the contract into a .handler()-bindable object.\nexport const UsersV1 = implement(UsersContractV1);"
-  },
-  {
-    label: "Why this order matters",
-    lang: "text",
-    code: "schema  ->  contract  ->  implement()  ->  handler  ->  client\n  |          |             |              |          |\n zod      oc.route     binds the      your code    derived,\n shape    (verb +      contract to      runs       not written\n          io)         a server obj   the logic     by hand\n\nEverything downstream is TYPED FROM step 1. You define the\nshape once; the compiler propagates it to every consumer."
-  }
-] }) }}
+{{ comp.codeBlock({ lang: "ts", filename: "contracts/versions/v1/users.contract.ts", code: "import { routeMeta } from '@netscript/contracts';\nimport { z } from 'zod';\nimport { oc } from '@orpc/contract';\nimport { implement } from '@orpc/server';\n\n// 1. zod schemas describe the data — the single shape definition.\nexport const UsersListItemSchemaV1 = z.object({\n  id: z.number().int().positive(),\n  name: z.string().min(1),\n  summary: z.string().min(1),\n  status: UsersStatusSchemaV1,\n  createdAt: z.string().datetime(),\n});\n\n// 2. The contract binds method + input + output. No handler yet.\nexport const UsersContractV1 = {\n  health: {\n    check: oc.meta(routeMeta({ method: 'GET' }))\n      .input(z.object({}).optional())\n      .output(UsersHealthSchemaV1),\n  },\n  list: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersListInputSchemaV1)\n    .output(UsersListResponseSchemaV1),\n  updateStatus: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersUpdateStatusInputSchemaV1)\n    .output(UsersUpdateStatusResponseSchemaV1),\n};\n\n// 3. implement() turns the contract into a .handler()-bindable object.\nexport const UsersV1 = implement(UsersContractV1);" }) }}
+
+{{ comp.diagram({ src: "/assets/diagrams/contract-order.svg", alt: "The order of the parts. The zod schema gives the shape. The contract adds the verb and the input and output. implement() binds the contract to a server object. The handler runs your logic. The client is derived.", caption: "Everything downstream is typed from the schema. You define the shape once; the compiler propagates it to every consumer." }) }}
 
 The contract lives under `contracts/versions/v1/` and is exported through the workspace's
 `@<project>/contracts` alias; for the scaffolded `users` example, that is `@my-app/contracts`. The
@@ -177,7 +168,7 @@ channel under `/api/rpc/v1/...` that the derived client speaks. Only the wire fo
 RPC mount point is `/api/rpc/*`, not `/rpc`, and the derived client targets that base, so you
 rarely type the path yourself.
 
-{{ comp callout { type: "tip", title: "Two service-construction APIs in one project" } }}
+{{ comp callout { type: "tip", title: "defineService and createService in one project" } }}
 Local services in <code>services/</code> use the one-shot <code>defineService(router, options)</code>
 form above. The <strong>plugin</strong> API services (workers, sagas, triggers, auth) use a fluent
 builder instead: <code>createService(router, options).withCors().withLogger().withOpenAPI(...).withDocs().withRPC(...).withHealth().serve()</code>.
@@ -191,19 +182,7 @@ remove, or reorder a concern.
 The diagram follows one field, `status` on a user, from its versioned public schema to every place
 it is consumed:
 
-```text
-  zod schema                contract                 server                    client / UI
- ───────────              ───────────              ──────────                ───────────────
-
- UsersStatusSchemaV1  ──>  oc.meta(routeMeta({ POST }))  ──>  implement(contract)  ──>  derived RPC client
-   z.enum([...])            .input(InputV1)          .handler(({input}) =>     await client.users
-                            .output(ResponseV1)        ...)  // typed in        .list(args)
-       │                         │                       │     and out             │
-       │   defines the shape     │   binds verb + io      │  runs your logic        │  args + result
-       ▼                         ▼                       ▼   over typed data        ▼   are TYPED from
-   one definition          one boundary            one implementation         the SAME schema —
-                                                                              no second boundary copy
-```
+{{ comp.diagram({ src: "/assets/diagrams/type-pipeline.svg", alt: "The status field from schema to screen. UsersStatusSchemaV1 defines the shape. The contract binds the verb and the input and output schemas. The server implements the contract. The client and the UI get typed arguments and a typed result from the same schema." }) }}
 
 The `status` field is declared once in the versioned public Zod schema. The contract references
 that schema in `.input()` and `.output()`. `implement()` produces a server object whose handler sees

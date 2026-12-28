@@ -1,4 +1,4 @@
-import type { TransactionOptions } from '../../ports/database-client.ts';
+import type { TransactionOptions } from '../../ports/transaction-options.ts';
 import type { DbOperations } from './operations.ts';
 
 /** Engines recognized by the kernel. A dialect alone does not imply feature support. */

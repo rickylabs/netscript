@@ -249,6 +249,16 @@ test.describe('Tactile Orders', () => {
   );
 });
 
+test('Tactile keeps the daily chart configurable without changing Overview', async ({ page }) => {
+  const url = 'assets/fresh-ui/preview/?theme=tactile&component=';
+  await page.goto(url + 'orders&chart-time=line');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+  await expect(page.locator('.shop-daily [data-chart=axes]')).toHaveAttribute('data-form', 'line');
+  await page.goto(url + 'overview');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(page.locator('[data-chart=axes]').first()).toHaveAttribute('data-form', 'bars');
+});
+
 test('Tactile centers the installer link and preserves its raised surface and glow', async ({ page }) => {
   await page.goto('assets/fresh-ui/preview/?component=desktop-update-prompt&theme=tactile');
   const panel = page.locator('.ns-desktop-update-prompt[data-state=manual]');

@@ -7,8 +7,8 @@ import {
 
 Deno.test('documented contract derivation compiles through both generated aliases', async () => {
   const result = await checkDocsContractDerivation();
-  assertEquals(result.rootAlias, './database/postgres/schema/.generated/zod/crud.ts');
-  assertEquals(result.contractsAlias, '../database/postgres/schema/.generated/zod/crud.ts');
+  assertEquals(result.rootAlias, './database/postgres/spaces/app/dto.ts');
+  assertEquals(result.contractsAlias, '../database/postgres/spaces/app/dto.ts');
   assertEquals(result.rootCheckCode, 0);
   assertEquals(result.contractsCheckCode, 0);
 });

@@ -405,6 +405,84 @@ test('sidebar/desktop-is-never-inert-and-resize-resyncs', async ({ page }, info)
   await expectClosedDrawer(page);
 });
 
+test('sidebar/narrowing-a-frame-leaves-the-focus-on-the-page-around-it', async ({ page }, info) => {
+  test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+  await openFixture(page, info);
+  await page.evaluate(() => {
+    document.body.innerHTML = `<input aria-label="Search">
+      <iframe src="${location.href}" style="width: 1200px; height: 600px"></iframe>`;
+  });
+  const search = page.getByRole('textbox', { name: 'Search' });
+  const frame = page.locator('iframe');
+  const app = frame.contentFrame();
+  const trigger = app.locator('[data-scope="sidebar-toggle"]');
+  const sidebar = app.locator('[data-sidebar]');
+  await expect(sidebar).toHaveAttribute('data-state', 'rest');
+
+  // A panel opens beside the frame and takes the focus. What somebody types arrives there.
+  await app.getByRole('link', { name: 'Orders' }).focus();
+  await frame.evaluate((element) => {
+    element.style.width = '600px';
+    document.querySelector('input')!.focus();
+  });
+  await expect(sidebar).toHaveAttribute('inert', '');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('x');
+  await expect(search).toHaveValue('x');
+
+  // With the focus in the frame, its button takes the place of the hidden link.
+  await frame.evaluate((element) => element.style.width = '1200px');
+  await expect(sidebar).not.toHaveAttribute('inert');
+  await app.getByRole('link', { name: 'Orders' }).focus();
+  await frame.evaluate((element) => element.style.width = '600px');
+  await expect(trigger).toBeFocused();
+});
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`sidebar/narrowing-a-window-in-the-background-focuses-the-toggle-${reducedMotion}`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+    await page.emulateMedia({ reducedMotion });
+    // The headless browser always says that the window has the focus.
+    await page.addInitScript(() => Document.prototype.hasFocus = () => false);
+    await openFixture(page, info);
+    const { sidebar, trigger, orders } = shell(page);
+    await orders.focus();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect(sidebar).toHaveAttribute('inert', '');
+    await expect.poll(() => trigger.evaluate((element) => element === document.activeElement))
+      .toBe(true);
+  });
+
+  test(`sidebar/a-frame-without-the-focus-does-not-take-it-${reducedMotion}`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+    await page.emulateMedia({ reducedMotion });
+    // The link stays the active element of the frame, and the focus is somewhere else.
+    await page.addInitScript(() => {
+      if (self !== top) Document.prototype.hasFocus = () => false;
+    });
+    await openFixture(page, info);
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        `<iframe src="${location.href}" style="width: 1200px; height: 600px"></iframe>`;
+    });
+    const frame = page.locator('iframe');
+    const app = frame.contentFrame();
+    const sidebar = app.locator('[data-sidebar]');
+    await expect(sidebar).toHaveAttribute('data-state', 'rest');
+    await app.getByRole('link', { name: 'Orders' }).focus();
+    await frame.evaluate((element) => element.style.width = '600px');
+    await expect(sidebar).toHaveAttribute('inert', '');
+    expect(
+      await app.locator('[data-scope="sidebar-toggle"]')
+        .evaluate((element) => element === document.activeElement),
+    ).toBe(false);
+  });
+}
+
 test('button/text-icon-and-loading-use-the-same-control-height', async ({ page }, info) => {
   await openFixture(page, info);
   // Signal has compact controls. Utility has its own size rules that can mask a base style error.

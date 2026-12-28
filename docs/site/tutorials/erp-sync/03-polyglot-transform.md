@@ -8,19 +8,17 @@ next: { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron
 
 # A polyglot transform task
 
-This chapter builds the transform stage that turns SAP rows into Dynamics rows. The SAP export
-writes `material_no` where Dynamics wants `sku`, `description` where it wants `name`, and prices
-as **integer cents** where Dynamics wants decimals; loaded untransformed, every price in Dynamics
-is wrong by a factor of one hundred. In NetScript the transform is a **task**: a standalone script
-defined with a builder and spawned as a subprocess, with its result captured. You build one and
-run it on the `deno` runtime, the one task runtime NetScript sandboxes.
+Transform SAP rows into Dynamics rows with a `deno` task. Rename `material_no` to `sku` and
+`description` to `name`, and convert integer cents to decimals; untransformed, every price in Dynamics
+is wrong by a factor of 100. The builder defines a standalone script spawned as a subprocess with its
+result captured. `deno` is the only task runtime NetScript sandboxes.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -47,7 +45,7 @@ cat .data/incoming/products/products_2024.csv
 chapter 2's [verify step](/tutorials/erp-sync/02-import-job/). Aspire does not need to be running
 for this chapter; the task executor runs the transform directly.
 
-## Step 1 — Write the transform script
+## Step 1: Write the transform script
 
 A subprocess task is a contract about two streams. Input goes **in** as argv and environment
 variables, never stdin. The result comes **back** as exactly one JSON object printed as the
@@ -96,11 +94,11 @@ console.log(JSON.stringify({ input, output, read: lines.length - 1, written: out
 The script imports nothing from NetScript. It is an ordinary program with a narrow I/O contract,
 which lets the same execution model run a TypeScript script or a Python one.
 
-{{ comp callout { type: "warning", title: "The result is the LAST stdout line — and only if it is a JSON object" } }}
+{{ comp callout { type: "warning", title: "The result is the LAST stdout line, and only if it is a JSON object" } }}
 A trailing log line, a pretty-print, a JSON <em>array</em> or a stray newline after the payload makes the parsed result <code>null</code>, even when the task otherwise succeeds. Emit the JSON object last and send everything else to <code>stderr</code>, as the script above does.
 {{ /comp }}
 
-## Step 2 — Define the task, permissions included
+## Step 2: Define the task, permissions included
 
 Wrap the script in a task definition. `defineTask(id)` from `@netscript/plugin-workers-core/builders`
 returns a typestate builder:
@@ -139,7 +137,7 @@ file outside those grants, the Deno sandbox refuses at the subprocess boundary.
 Calling <code>.build()</code> on a <code>deno</code> task <em>without</em> <code>.permissions(...)</code> produces an <code>--allow-all</code> command line: full access. Always pass an explicit, least-privilege set. Named <code>permissions</code> presets (<code>minimal</code>, <code>readOnly</code>, <code>network</code>, …) cover common cases, so you don't hand-write the object; see <a href="/background-processing/how-to/tune-worker-runtime/">Tune the worker runtime</a>.
 {{ /comp }}
 
-## Step 3 — Write the runner
+## Step 3: Write the runner
 
 `createDefaultTaskExecutor()` from `@netscript/plugin-workers-core/executor` builds the
 multi-runtime executor with every built-in runtime adapter. `executor.execute(task)` resolves the
@@ -168,7 +166,7 @@ if (result.success) {
 }
 ```
 
-## Step 4 — Run the transform
+## Step 4: Run the transform
 
 1. Run the runner from the **workspace root**. The task's relative paths (entrypoint, input,
    staging) resolve from where you launch it:
@@ -212,7 +210,7 @@ them for Dynamics, and a follow-up job would upsert the staged file. Tasks run t
 workers runtime as jobs and propagate W3C trace context (`TRACEPARENT`/`TRACESTATE`) into the
 subprocess, so a cross-runtime span still joins its trace in the Aspire dashboard.
 
-## Step 5 — The same chain in another language
+## Step 5: The same chain in another language
 
 `normalize-sap` is TypeScript because a column rename needs nothing more. Some transforms fit
 another language better: a pandas dedupe across historical SAP exports, a shell pipeline through
@@ -250,12 +248,12 @@ Seven runtime types ship, the members of the `TASK_TYPES` constant in
 `@netscript/plugin-workers-core`:
 
 {{ comp.apiTable({ caption: "Task runtimes (TASK_TYPES) and their adapters", columns: ["Runtime", "Spawns", "Sandboxed?", "Reach for it when"], rows: [
-  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> — per-task permissions enforced", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
-  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No — inherits worker OS access", "Data science, pandas/ML transforms, anything with a mature Python library."],
+  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> (per-task permissions enforced)", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
+  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No (inherits worker OS access)", "Data science, pandas/ML transforms, anything with a mature Python library."],
   ["<code>shell</code>", "<code>bash &lt;script&gt;</code>", "No", "POSIX pipelines, <code>jq</code> aggregation, glue between CLIs."],
   ["<code>powershell</code>", "<code>pwsh</code> / <code>powershell &lt;script&gt;</code>", "No", "Windows-centric automation and reporting; cross-platform via <code>pwsh</code>."],
-  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic — statistics, formatting, a library you already own."],
-  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No — Windows-only", "Legacy Windows batch steps. Platform-specific."],
+  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic: statistics, formatting, or a library you already own."],
+  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No (Windows-only)", "Legacy Windows batch steps. Platform-specific."],
   ["<code>executable</code>", "Any prebuilt binary directly", "No", "A compiled tool (Go, Rust, a vendor binary) you invoke by path."]
 ] }) }}
 
@@ -270,7 +268,7 @@ deno task check                                  # clean
 
 - [ ] `deno run -A plugins/workers/run-normalize.ts` exits 0 and prints `normalized { … written: 2 … }`.
 - [ ] `.data/staging/products_2024.normalized.csv` exists with headers `sku,name,price` and prices `9.99` / `19.99`.
-- [ ] The `[normalize:err]` diagnostic line and the JSON result line both appeared — logs and result travel on separate streams.
+- [ ] The `[normalize:err]` diagnostic line and the JSON result line both appeared: logs and result travel on separate streams.
 - [ ] `deno task check` is clean.
 
 {{ comp callout { type: "tip", title: "If the task fails instead" } }}
@@ -279,8 +277,8 @@ Read <code>result.status</code> and <code>result.exitCode</code> from the runner
 
 ## What you built
 
-The transform stage of the SAP→Dynamics pipeline: a plain Deno script that follows the argv/env-in,
-JSON-out process contract, a `defineTask` definition whose `.permissions(...)` compile into
-`--allow-*` flags on the spawned subprocess, and an executor run you observed end to end. You also
-saw the same stage in Python and the two rules for non-Deno runtimes: no sandbox, and the
-interpreter must exist. Next, the pipeline learns to absorb bursts and run on a schedule.
+The transform stage of the SAP→Dynamics pipeline uses a plain Deno script that follows the
+argv/env-in, JSON-out process contract, a `defineTask` definition whose `.permissions(...)` compile
+into `--allow-*` flags on the spawned subprocess, and an executor run observed end to end. The
+Python variant has two non-Deno rules: no sandbox and a required interpreter. The next step adds
+burst absorption and scheduled runs.

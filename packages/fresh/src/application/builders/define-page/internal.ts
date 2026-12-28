@@ -92,11 +92,4 @@ export interface RuntimeLayerResolution {
   id: string;
   data?: UnknownRecord;
   element: JSX.Element | null;
-  stream?: RuntimeStreamLayerResolution;
-}
-
-export interface RuntimeStreamLayerResolution {
-  slotId: string;
-  promise: Promise<UnknownRecord | undefined>;
-  component: ComponentType<DefinePageLayerProps>;
 }

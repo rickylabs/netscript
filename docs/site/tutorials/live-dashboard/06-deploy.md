@@ -8,18 +8,18 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the dashboard under Aspire
 
-In this chapter you run the entire graph as one system under a single `aspire start`: the `orders`
-service, the Fresh dashboard, the durable-streams runtime, Postgres and Redis. You never wrote a
-compose file, a container manifest or a service-discovery config; one command boots the graph in
-dependency order and resolves every cross-reference into injected environment variables.
+Run the entire graph as one system under a single `aspire start`: the `orders` service, Fresh
+dashboard, durable-streams runtime, Postgres and Redis. One command boots the graph in dependency order
+and resolves every cross-reference into injected environment variables, without a compose file,
+container manifest or service-discovery config.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -56,7 +56,7 @@ sagas plugin (chapter 5) and its API and streams runtime appear; remove it and t
 no edit to <code>apphost.mts</code>. See <a href="/explanation/aspire/">Orchestration with Aspire</a>.
 {{ /comp }}
 
-## Step 1 — Restore the AppHost SDK (once)
+## Step 1: Restore the AppHost SDK (once)
 
 The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
 modules once per machine, and again after an SDK bump:
@@ -66,7 +66,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 2 — Start the whole graph
+## Step 2: Start the whole graph
 
 `aspire start` turns `appsettings.json` and the plugin contributions into a resource graph and boots
 all of it: infrastructure first, then the service, the Fresh app and the streams runtime, with
@@ -84,10 +84,10 @@ brings up for this track:
   caption: "What aspire start brings up for my-dashboard",
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard: live resource list, console logs, structured logs and traces. The generated local profile allows anonymous access." },
-    { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your orders service reads — reachable only once Aspire is up." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs the KV-backed query layer from chapter 3." },
+    { name: "postgres", type: "Container", desc: "Provisioned via Docker for the orders service; reachable while Aspire is up." },
+    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs the KV-backed query layer from chapter 3." },
     { name: "orders", type: "allocated endpoint", desc: "Your oRPC service (defineService). RPC at /api/rpc/*, OpenAPI at /api/v1/orders/*." },
-    { name: "dashboard (Fresh app)", type: "allocated port", desc: "Your Fresh frontend — the live dashboard you built in chapters 4–5. Read its port from the dashboard resource list." },
+    { name: "dashboard (Fresh app)", type: "allocated port", desc: "Your Fresh frontend: the live dashboard you built in chapters 4–5. Read its port from the dashboard resource list." },
     { name: "streams", type: "allocated port", desc: "Durable-streams producer runtime, present once the sagas plugin is installed. Feeds useLiveQuery." }
   ]
 }) }}
@@ -97,7 +97,7 @@ Read the service, plugin and app endpoints from the Aspire resource list or
 <code>aspire describe</code>. The CLI commands in this track do not pin host ports.
 {{ /comp }}
 
-## Step 3 — Open the live dashboard
+## Step 3: Open the live dashboard
 
 Find the `dashboard` resource in the Aspire resource list, open its endpoint, and append the orders
 route you built:
@@ -120,12 +120,12 @@ The generated local profile allows anonymous dashboard access:
   caption: "Aspire dashboard surfaces",
   rows: [
     { name: "Resources", type: "tab", desc: "Every container and process with status, endpoints, and resolved environment. The authority for which port each resource bound." },
-    { name: "Console logs", type: "tab", desc: "stdout/stderr per resource — a failing service or streams runtime is one click away, not buried in a terminal." },
+    { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when a service or streams runtime fails to start." },
     { name: "Structured logs + Traces", type: "tab", desc: "Spans your handlers and pages emit (including the withTelemetry span from chapter 4), correlated across resources via the OTLP collector at the OTLP URL Aspire prints." }
   ]
 }) }}
 
-## Step 4 — Watch a request flow through the graph
+## Step 4: Watch a request flow through the graph
 
 Read the catalog through the typed `ordersClient.list({ limit: 20, offset: 0 })` call from chapter 3,
 inside the app. The **Traces** view shows the service request, and the table receives the returned
@@ -168,9 +168,9 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The complete `my-dashboard/` graph under one `aspire start`: the service, the Fresh app, durable
-streams, Postgres and Redis, wired automatically and observable in the dashboard at the URL Aspire prints. Across
-the track you carried one contract from the database to a cache-first page and a server-pushed live
+The complete `my-dashboard/` graph runs under one `aspire start`: the service, the Fresh app,
+durable streams, Postgres and Redis, wired automatically and observable in the dashboard at the URL
+Aspire prints. One contract carries from the database to a cache-first page and a server-pushed live
 view.
 
 ## Next steps

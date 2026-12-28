@@ -106,6 +106,101 @@ test.describe('without movement', () => {
     });
   }
 
+  test('the parts of a half ring keep the shape of a circle', async ({ page }) => {
+    await openCharts(page, { page: 'share' });
+    for (const width of [290, 390, 1240]) {
+      await page.setViewportSize({ width, height: 900 });
+      const parts = await page.locator('[data-form="arc"] [data-shape="arc"]')
+        .evaluateAll((marks) =>
+          marks.map((mark) => {
+            const whole = mark.closest('[data-part="whole"]')!;
+            return {
+              width: (mark as HTMLElement).offsetWidth,
+              height: (mark as HTMLElement).offsetHeight,
+              room: whole.clientHeight,
+            };
+          })
+        );
+      expect(parts.length).toBeGreaterThan(2);
+      for (const part of parts) {
+        expect(part.width).toBeGreaterThan(100);
+        expect(part.height).toBe(part.width);
+        // Only the upper half of the circle shows, and the box is as high as that half.
+        expect(part.room).toBeLessThan(part.height / 2 + 8);
+      }
+    }
+  });
+
+  test('the texts in a ring never touch the ring', async ({ page }) => {
+    for (const name of ['share', 'goal', 'long figures']) {
+      await openCharts(page, { page: name });
+      // A theme can have much larger figures, and a reader a larger text.
+      for (const [figure, text] of [['', ''], ['3rem', ''], ['3rem', '200%']]) {
+        await page.evaluate(([size, root]) => {
+          document.documentElement.style.setProperty('--ns-chart-figure', size);
+          document.documentElement.style.fontSize = root;
+        }, [figure, text]);
+        for (const width of [290, 390, 1240]) {
+          await page.setViewportSize({ width, height: 900 });
+          const texts = await page.locator('[data-part="centre"] > *').evaluateAll((parts) =>
+            parts.map((part) => {
+              const range = document.createRange();
+              range.selectNodeContents(part);
+              const ring = part.parentElement!.parentElement!.querySelector('[data-shape="arc"]')!;
+              const box = ring.getBoundingClientRect();
+              const ruler = ring.parentElement!.appendChild(document.createElement('i'));
+              ruler.style.cssText = 'position: absolute; inline-size: var(--w)';
+              const thick = ruler.getBoundingClientRect().width;
+              ruler.remove();
+              const radius = box.width / 2;
+              const [x, y] = [box.left + radius, box.top + radius];
+              const size = parseFloat(getComputedStyle(part).fontSize);
+              const shown = part.getBoundingClientRect();
+              // The lines after the last one that shows are cut off.
+              const lines = [...range.getClientRects()].filter(({ top }) => top < shown.bottom - 2);
+              // Letters are not as high as their line, so the corners of a line are empty.
+              const corners = lines.flatMap((line) => {
+                const middle = (line.top + line.bottom) / 2;
+                return [middle - size * 0.36, middle + size * 0.36].flatMap((edge) =>
+                  [line.left, line.right].map((side) => Math.hypot(side - x, edge - y))
+                );
+              });
+              return { words: part.textContent, size, free: radius - thick - Math.max(...corners) };
+            })
+          );
+          expect(texts.length, name).toBeGreaterThan(0);
+          for (const { words, size, free } of texts) {
+            const what = `"${words}" in ${name} at ${width}, ${figure || 'standard'} ${text}`;
+            expect.soft(free, what).toBeGreaterThan(0);
+            expect.soft(size, what).toBeGreaterThan(9);
+          }
+        }
+      }
+    }
+  });
+
+  test('no title is bolder than the strong text of the theme', async ({ page }) => {
+    const weightsWith = async (property: string, value: string) => {
+      await page.evaluate(
+        ([name, weight]) => document.documentElement.style.setProperty(name, weight),
+        [property, value],
+      );
+      return await page.locator('.ns-plot, .ns-plot *').evaluateAll((parts) =>
+        parts.map((part) => Number(getComputedStyle(part).fontWeight))
+      );
+    };
+    for (const name of ['theme', 'figures', 'plots']) {
+      await openCharts(page, { page: name });
+      const theme = await weightsWith('--ns-weight-strong', '480');
+      expect(theme, name).toContain(480);
+      expect(theme.filter((weight) => weight > 500), name).toEqual([]);
+      // The charts can have a weight of their own.
+      const own = await weightsWith('--ns-chart-strong', '520');
+      expect(own, name).toContain(520);
+      expect(own, name).not.toContain(480);
+    }
+  });
+
   test('no percentage covers the bars of the steps', async ({ page }) => {
     await openCharts(page, { page: 'funnel' });
     for (const width of [320, 390, 1240]) {
@@ -175,7 +270,7 @@ test.describe('without movement', () => {
           return found;
         },
       );
-      expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 8 : 5);
+      expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 9 : 5);
       for (const [question, list] of Object.entries(heights)) {
         expect(list).toHaveLength(5);
         expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`)
@@ -466,6 +561,69 @@ test('narrow slope chart keeps long row names readable without clipping', async 
     };
   });
   expect(fit).toEqual({ found: true, labelFits: true, figureFits: true });
+});
+
+test('a flow keeps its words whole on a small phone and never scrolls', async ({ page }) => {
+  await openCharts(page, { page: 'plots' });
+  const flow = chart(page, 'Long words');
+  // Letters of equal width need the most room.
+  await flow.evaluate((figure) => (figure as HTMLElement).style.fontFamily = 'monospace');
+  for (const width of [290, 320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(flow).toBeVisible();
+    const { broken, over } = await flow.evaluate((figure) => {
+      const broken = [...figure.querySelectorAll('[data-part=node] bdi')].flatMap((name) => {
+        const text = name.firstChild as Text;
+        return [...text.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + word.length);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+        }).map(([word]) => word);
+      });
+      const scroll = figure.querySelector('[data-part=scroll]')!;
+      return { broken, over: scroll.scrollWidth - scroll.clientWidth };
+    });
+    expect({ width, broken, over }).toEqual({ width, broken: [], over: 0 });
+  }
+});
+
+test('a tile of a map shows a text whole or not at all', async ({ page }) => {
+  let narrow = false;
+  for (const [name, title] of [['many figures', 'Twelve'], ['share', 'Members by source']]) {
+    await openCharts(page, { page: name });
+    const map = chart(page, `${title}, map`);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(map).toBeVisible();
+      const tiles = await map.evaluate((figure) =>
+        [...figure.querySelectorAll('[data-part=part]')].map((tile) => {
+          const height = (text: Element | null) => text ? text.getBoundingClientRect().height : 0;
+          const wide = tile.getBoundingClientRect().width;
+          const [label, part] = [
+            tile.querySelector(':scope > b'),
+            tile.querySelector(':scope > em'),
+          ];
+          return { tile: height(tile), wide, name: height(label), number: height(part) };
+        })
+      );
+      // A line of a tile is 20 px high, and a tall tile has two lines for its name. A number needs
+      // 56 px of height and 40 px of width.
+      for (const { tile, wide, name, number } of tiles) {
+        expect({ width, tile, wide, name, number }).toEqual({
+          width,
+          tile,
+          wide,
+          name: tile < 28 ? 0 : tile < 80 ? 20 : 40,
+          number: tile < 56 || wide < 40 ? 0 : 20,
+        });
+      }
+      expect(tiles.some(({ number }) => number === 20)).toBe(true);
+      narrow ||= tiles.some(({ tile, wide }) => tile >= 56 && wide < 40);
+    }
+  }
+  // The pages have a tile that is high enough for its number and too narrow for it.
+  expect(narrow).toBe(true);
 });
 
 test('toggling timeZone on Days keeps hook order stable across renders', async ({ page }) => {

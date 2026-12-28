@@ -1,4 +1,3 @@
-import { getGlobalTracingHelper, type TracingHelper } from '@prisma/instrumentation-contract';
 import {
   type CommandOutboxRecoveryStore,
   type CommandOutboxSettlement,
@@ -44,12 +43,6 @@ type Due = {
   pendingInMs: number | null;
   compatible: boolean;
   migrated: boolean;
-};
-
-// Optional private capability on NetScript's compact helper. Other Prisma helpers, including
-// older versions, keep tracing every statement. No tracing module or provider is installed here.
-type PollHelper = TracingHelper & {
-  netscriptObserveNextDue?<T>(sql: string, read: (empty: () => void) => Promise<T>): Promise<T>;
 };
 
 function bounded(value: number, max: number, min = 1): number {
@@ -120,43 +113,31 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
   }
   return Object.freeze<CommandOutboxRecoveryStore>({
     ...retention,
-    nextDue(policy, signal) {
-      const helper: PollHelper | undefined = getGlobalTracingHelper();
-      const observe = helper?.netscriptObserveNextDue;
-      return typeof observe === 'function' ? observe(NEXT_DUE, read) : read();
-
-      async function read(empty?: () => void) {
-        signal.throwIfAborted();
-        let rows: Due[];
-        try {
-          rows = await root.$queryRawUnsafe<Due[]>(NEXT_DUE, policyId(policy));
-        } catch (error) {
-          const code = postgresCommandCode(error) ??
-            (error instanceof Error ? Reflect.get(error, 'code') : undefined);
-          if (['42P01', '42703', 'P2021', 'P2022'].includes(code)) {
-            throw new CommandRecoveryConfigurationError(
-              'Apply the command outbox recovery migration',
-              { cause: error },
-            );
-          }
-          throw error;
+    async nextDue(policy, signal) {
+      signal.throwIfAborted();
+      let rows: Due[];
+      try {
+        rows = await root.$queryRawUnsafe<Due[]>(NEXT_DUE, policyId(policy));
+      } catch (error) {
+        const code = postgresCommandCode(error);
+        if (code === '42P01' || code === '42703') {
+          throw new CommandRecoveryConfigurationError(
+            'Apply the command outbox recovery migration',
+            { cause: error },
+          );
         }
-        const [due] = rows;
-        if (!due.migrated) {
-          throw new CommandRecoveryConfigurationError('Missing outbox recovery migration');
-        }
-        if (!due.compatible) {
-          throw new CommandRecoveryConfigurationError('Pending terminal policy mismatch');
-        }
-        signal.throwIfAborted();
-        const { deliveryInMs, pendingInMs } = due;
-        if (
-          empty && Array.isArray(rows) && rows.length === 1 &&
-          due.migrated === true && due.compatible === true &&
-          deliveryInMs === null && pendingInMs === null
-        ) empty();
-        return { deliveryInMs, pendingInMs };
+        throw error;
       }
+      const [due] = rows;
+      if (!due.migrated) {
+        throw new CommandRecoveryConfigurationError('Missing outbox recovery migration');
+      }
+      if (!due.compatible) {
+        throw new CommandRecoveryConfigurationError('Pending terminal policy mismatch');
+      }
+      signal.throwIfAborted();
+      const { deliveryInMs, pendingInMs } = due;
+      return { deliveryInMs, pendingInMs };
     },
     async claimDue(input, signal) {
       const { onParked } = input;

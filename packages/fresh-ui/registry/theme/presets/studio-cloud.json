@@ -4,5 +4,18 @@
   "language": "studio",
   "flavor": "cloud",
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "soft",
+    "axis": "left",
+    "grid": "dashed",
+    "readout": "card",
+    "curve": "smooth",
+    "forms": {
+      "time": "bars",
+      "share": "ring",
+      "ranking": "bars",
+      "spread": "bands"
+    }
+  }
 }

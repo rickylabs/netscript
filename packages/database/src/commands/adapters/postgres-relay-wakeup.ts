@@ -120,8 +120,8 @@ export function createPostgresOutboxNotifier(
       // close() can run after reserving the slot but before this microtask.
       if (closed) return batch.finish(true);
       try {
-        // The previous query's finally may have pumped this batch. Await even
-        // a lazy Prisma promise inside the owner's scope, through dispatch.
+        // The previous query's finally may have pumped this batch. Await the
+        // query inside the owner's OpenTelemetry context through dispatch.
         await context.with(batch.owner, async () => {
           await root.$queryRawUnsafe("SELECT pg_notify($1::text, '')::text", channel);
         });

@@ -3,14 +3,14 @@
  *
  * @example
  * ```typescript
- * import { type FilterCondition, buildPrismaWhere } from '@netscript/contracts/query';
+ * import { type FilterCondition, buildFilterWhere } from '@netscript/contracts/query';
  *
  * const filters: FilterCondition[] = [
  *   { field: 'status', operator: 'equals', value: 'active' },
  *   { field: 'name', operator: 'contains', value: 'john' },
  * ];
  *
- * const where = buildPrismaWhere(filters);
+ * const where = buildFilterWhere(filters);
  * // { status: 'active', name: { contains: 'john' } }
  * ```
  *
@@ -118,11 +118,11 @@ export type FilterCondition = Readonly<{
 }>;
 
 /**
- * Builds a Prisma where clause from filter conditions.
+ * Builds a structured filter where-clause object from filter conditions.
  *
  * @example
  * ```typescript
- * const where = buildPrismaWhere([
+ * const where = buildFilterWhere([
  *   { field: 'status', operator: 'equals', value: 'active' },
  *   { field: 'name', operator: 'contains', value: 'john' },
  *   { field: 'age', operator: 'gte', value: 18 },
@@ -130,12 +130,12 @@ export type FilterCondition = Readonly<{
  * // Result:
  * // {
  * //   status: 'active',
- * //   name: { contains: 'john', mode: 'insensitive' },
+ * //   name: { contains: 'john' },
  * //   age: { gte: 18 }
  * // }
  * ```
  */
-export function buildPrismaWhere(filters: FilterCondition[]): Record<string, unknown> {
+export function buildFilterWhere(filters: FilterCondition[]): Record<string, unknown> {
   const where: Record<string, unknown> = {};
 
   for (const { field, operator, value } of filters) {
@@ -180,7 +180,7 @@ export function buildPrismaWhere(filters: FilterCondition[]): Record<string, unk
 }
 
 /**
- * Builds a Prisma search condition for multiple fields.
+ * Builds a structured search condition across multiple fields.
  *
  * @example
  * ```typescript
@@ -228,7 +228,7 @@ export function combineConditions(options: {
 
   // Add filter conditions
   if (options.filters?.length) {
-    conditions.push(buildPrismaWhere(options.filters));
+    conditions.push(buildFilterWhere(options.filters));
   }
 
   // Add search condition

@@ -12,6 +12,8 @@ export const chatStreamRouteStub: StubSource<never> = defineStub({
  * App-owned single-turn POST /api/ai/chat-stream. This starter is unauthenticated.
  * Verify the session before calling handleChatRequest in a public deployment.
  */
+import type { A2uiRendererCapabilities } from '@netscript/ai/a2ui';
+import type { A2uiOutputOptions } from '@netscript/ai/a2ui/agent';
 import type { AgentLoop } from '@netscript/ai/agent';
 import type { AgentChunk } from '@netscript/ai/contracts';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -26,7 +28,25 @@ export interface ChatStreamRouteContext {
 export interface ChatTurnRequest {
   readonly message: { readonly role: 'user'; readonly text: string };
   readonly model?: string;
+  /** What the A2UI renderer of the client supports. Without it, the answer is text. */
+  readonly a2ui?: A2uiRendererCapabilities;
+  /** Name of the screen that asks. The client chooses it, so it proves nothing. */
+  readonly screen?: string;
 }
+
+/** What ai/a2ui.ts receives. The body of the request is already read. */
+export interface A2uiOutputRequest {
+  readonly request: Request;
+  readonly screen?: string;
+}
+
+/** The options of ai/a2ui.ts. The route adds what the renderer supports. */
+export type ChatA2uiOutput = Omit<A2uiOutputOptions, 'capabilities'>;
+
+/** Exported by the optional module ai/a2ui.ts. Return undefined to answer with text. */
+export type ResolveA2uiOutput = (
+  input: A2uiOutputRequest,
+) => ChatA2uiOutput | undefined | Promise<ChatA2uiOutput | undefined>;
 
 /** Hosts can inject their own agent and configured model references. */
 export interface ChatStreamCollaborators {
@@ -34,11 +54,13 @@ export interface ChatStreamCollaborators {
   readonly chatModelId?: (ref: string) => string;
   readonly defaultModel: string;
   readonly models?: readonly string[];
+  readonly resolveA2uiOutput?: ResolveA2uiOutput;
 }
 
+const MAX_SCREEN_LENGTH = 128;
 const MAX_BODY_BYTES = 64 * 1024;
 const MODULE_ERROR =
-  'Check ai/agents/assistant.ts, ai/ai.ts and ai/models.ts. Run "netscript plugin ai sync" to rebuild the generated registries.';
+  'Check ai/agents/assistant.ts, ai/ai.ts, ai/models.ts and ai/a2ui.ts. Run "netscript plugin ai sync" to rebuild the generated registries.';
 
 async function findProjectRoot(): Promise<string> {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -57,18 +79,36 @@ async function findProjectRoot(): Promise<string> {
   }
 }
 
-async function resolveChatCollaborators(): Promise<ChatStreamCollaborators> {
+async function resolveAiModule(root: string, name: string): Promise<string> {
+  const path = await Deno.realPath(join(root, 'ai', name));
+  const local = relative(root, path);
+  if (isAbsolute(local) || !local.startsWith('ai' + sep)) {
+    throw new Error('AI module is outside the project AI directory.');
+  }
+  return pathToFileURL(path).href;
+}
+
+/** Loads ai/a2ui.ts. A project without this file answers with text. */
+async function loadA2uiOutput(root: string): Promise<ResolveA2uiOutput | undefined> {
+  let module: string;
+  try {
+    module = await resolveAiModule(root, 'a2ui.ts');
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return undefined;
+    throw error;
+  }
+  const { resolveA2uiOutput } = await import(/* @vite-ignore */ module);
+  if (typeof resolveA2uiOutput !== 'function') {
+    throw new Error('ai/a2ui.ts must export the function resolveA2uiOutput.');
+  }
+  return resolveA2uiOutput;
+}
+
+async function resolveChatCollaborators(usesA2ui: boolean): Promise<ChatStreamCollaborators> {
   const root = await findProjectRoot();
   // Check the resolved paths before loading the assistant and its composition root.
   const [assistant, barrel] = await Promise.all(
-    ['agents/assistant.ts', 'ai.ts', 'models.ts'].map(async (name) => {
-      const path = await Deno.realPath(join(root, 'ai', name));
-      const local = relative(root, path);
-      if (isAbsolute(local) || !local.startsWith('ai' + sep)) {
-        throw new Error('AI module is outside the project AI directory.');
-      }
-      return pathToFileURL(path).href;
-    }),
+    ['agents/assistant.ts', 'ai.ts', 'models.ts'].map((name) => resolveAiModule(root, name)),
   );
   const agent = await import(/* @vite-ignore */ assistant);
   const config = await import(/* @vite-ignore */ barrel);
@@ -84,7 +124,26 @@ async function resolveChatCollaborators(): Promise<ChatStreamCollaborators> {
     chatModelId: config.chatModelId,
     defaultModel: config.DEFAULT_CHAT_MODEL,
     models,
+    resolveA2uiOutput: usesA2ui ? await loadA2uiOutput(root) : undefined,
   };
+}
+
+/** Reads the optional A2UI fields, or returns undefined when one of them is invalid. */
+async function readA2uiFields(
+  turn: { readonly a2ui?: unknown; readonly screen?: unknown },
+): Promise<Pick<ChatTurnRequest, 'a2ui' | 'screen'> | undefined> {
+  const { a2ui, screen } = turn;
+  if (
+    screen !== undefined &&
+    (typeof screen !== 'string' || screen.length === 0 || screen.length > MAX_SCREEN_LENGTH)
+  ) return undefined;
+  if (a2ui === undefined) return { screen };
+  const { rendererCapabilitiesSchema } = await import('@netscript/ai/a2ui');
+  const result = await rendererCapabilitiesSchema['~standard'].validate(a2ui);
+  if (result.issues) return undefined;
+  // The catalogs of the server count, so the inline catalogs of the client are left out.
+  const { supportedCatalogIds } = result.value['1.0'];
+  return { a2ui: { '1.0': { supportedCatalogIds } }, screen };
 }
 
 async function readTurn(request: Request): Promise<ChatTurnRequest | Response> {
@@ -111,7 +170,11 @@ async function readTurn(request: Request): Promise<ChatTurnRequest | Response> {
       turn?.message?.role === 'user' && typeof text === 'string' && text.trim() &&
       (turn.model === undefined || (typeof turn.model === 'string' && turn.model.trim()))
     ) {
-      return { message: { role: 'user', text: text.trim() }, model: turn.model?.trim() };
+      const fields = await readA2uiFields(turn);
+      if (!fields) {
+        return Response.json({ error: 'Send valid "a2ui" and "screen" values.' }, { status: 400 });
+      }
+      return { message: { role: 'user', text: text.trim() }, model: turn.model?.trim(), ...fields };
     }
   } catch {
     return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 });
@@ -127,8 +190,9 @@ export async function* streamChat(input: {
   readonly model?: string;
   readonly signal: AbortSignal;
   readonly collaborators: ChatStreamCollaborators;
+  readonly a2ui?: A2uiOutputOptions;
 }): AsyncGenerator<AgentChunk> {
-  const { collaborators, signal } = input;
+  const { collaborators, signal, a2ui } = input;
   // This starter binds one provider. Do not strip a different provider's prefix and
   // inadvertently forward its model ID to the default client.
   const provider = collaborators.defaultModel.split(':', 1)[0];
@@ -137,7 +201,12 @@ export async function* streamChat(input: {
     ? input.model
     : collaborators.defaultModel;
   if (signal.aborted) return;
-  const loop = collaborators.createAssistantAgent();
+  const agent = collaborators.createAssistantAgent();
+  const loop = a2ui
+    ? (await import('@netscript/ai/a2ui/agent')).withA2uiOutput(agent, a2ui)
+    : agent;
+  // An abort during the import has no listener yet.
+  if (signal.aborted) return;
   const stop = () => loop.stop();
   signal.addEventListener('abort', stop, { once: true });
   try {
@@ -175,18 +244,23 @@ export async function handleChatRequest(
       };
       let ready = false;
       try {
-        const resolved = collaborators ?? await resolveChatCollaborators();
+        const { a2ui, screen } = turn;
+        const resolved = collaborators ?? await resolveChatCollaborators(a2ui !== undefined);
         ready = true;
+        const output = a2ui && await resolved.resolveA2uiOutput?.({ request, screen });
         for await (
           const chunk of streamChat({
             message: turn.message.text,
             model: turn.model,
             collaborators: resolved,
             signal: abort.signal,
+            a2ui: output && { ...output, capabilities: a2ui },
           })
         ) {
           if (abort.signal.aborted) break;
-          if (chunk.type === 'error') throw chunk.error;
+          if (chunk.type === 'error') throw new Error(chunk.error, { cause: chunk.cause });
+          // The text of this message holds the A2UI source, which a client must not show.
+          if (output && chunk.type === 'message') continue;
           send(chunk);
         }
       } catch (error) {

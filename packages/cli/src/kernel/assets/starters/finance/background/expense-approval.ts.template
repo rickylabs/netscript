@@ -1,0 +1,99 @@
+// netscript-workers-resource: {"kind":"job","id":"expense-approval","enabled":true,"entrypoint":"workers/jobs/expense-approval.ts","topic":"default","maxRetries":3,"timeout":120000,"tags":["finance","approvals"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import type { ExpenseStatus } from '../../contracts/versions/v1/finance.contract.ts';
+import { type CallOptions, finance, type SagaPort, sagaRun, sagas } from '../services.ts';
+
+const payload = z.object({ expenseId: z.number().int().positive().optional() });
+
+export interface ExpenseApprovalPorts {
+  readonly finance: {
+    getExpense(
+      input: { expenseId: number },
+      options: CallOptions,
+    ): Promise<{ readonly id: number; readonly status: ExpenseStatus; readonly sagaCompletedAt: string | null } | null>;
+    advanceExpense(
+      input: { expenseId: number },
+      options: CallOptions,
+    ): Promise<{ readonly expenseId: number; readonly status: ExpenseStatus; readonly transitioned: boolean }>;
+    completeExpenseSaga(
+      input: { expenseId: number; outcome: 'approved' | 'rejected' },
+      options: CallOptions,
+    ): Promise<{ readonly expenseId: number; readonly completed: boolean }>;
+    pendingExpenseSagas(
+      input: undefined,
+      options: CallOptions,
+    ): Promise<{ readonly expenseIds: number[] }>;
+  };
+  readonly sagas: SagaPort;
+}
+
+/** Coordinates expense state transitions with the pure expense-approval saga. */
+export function createExpenseApprovalJob(
+  ports: ExpenseApprovalPorts = { finance: finance.internal, sagas },
+) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const options: CallOptions = { context: { signal: job.signal } };
+
+    const processExpense = async (expenseId: number): Promise<string> => {
+      job.signal.throwIfAborted();
+      const expense = await ports.finance.getExpense({ expenseId }, options);
+      if (!expense) return 'missing';
+
+      const saga = sagaRun(ports.sagas, 'expense-approval', `expense-${expenseId}`, job.signal);
+      let status = expense.status;
+
+      if (status === 'submitted') {
+        await saga.tell('expense.submitted', { expenseId });
+        await saga.until((run) =>
+          typeof run.state.status === 'string' ? run.state.status : undefined
+        );
+        const advanced = await ports.finance.advanceExpense({ expenseId }, options);
+        status = advanced.status;
+      } else if (status === 'awaiting_approval') {
+        await saga.tell('expense.submitted', { expenseId });
+        return 'awaiting_approval';
+      }
+
+      if (
+        (status === 'approved' || status === 'rejected' || status === 'paid') &&
+        expense.sagaCompletedAt === null
+      ) {
+        const outcome: 'approved' | 'rejected' = status === 'rejected' ? 'rejected' : 'approved';
+        await saga.tell('expense.submitted', { expenseId });
+        await saga.tell(outcome === 'approved' ? 'expense.approved' : 'expense.rejected', {
+          expenseId,
+        });
+        await saga.until((run) =>
+          run.status === 'completed' || typeof run.state.outcome === 'string' ? run : undefined
+        );
+        await ports.finance.completeExpenseSaga({ expenseId, outcome }, options);
+        return `completed:${outcome}`;
+      }
+
+      return status;
+    };
+
+    if (job.payload.expenseId !== undefined) {
+      const outcome = await processExpense(job.payload.expenseId);
+      await job.reportProgress?.(100, `Expense #${job.payload.expenseId}: ${outcome}`);
+      return createSuccessResult({ processed: [job.payload.expenseId], outcome });
+    }
+
+    const { expenseIds } = await ports.finance.pendingExpenseSagas(undefined, options);
+    const results = await Promise.allSettled(expenseIds.map(processExpense));
+    const failed = results.filter((r) => r.status === 'rejected');
+    if (failed.length > 0) {
+      throw new AggregateError(
+        failed.map((r) => r.reason),
+        `${failed.length} of ${expenseIds.length} expense approval sagas failed to reconcile.`,
+      );
+    }
+    await job.reportProgress?.(100, `Checked ${expenseIds.length} pending expense approval(s)`);
+    return createSuccessResult({ processed: expenseIds });
+  });
+}
+
+export const expenseApprovalJob = createExpenseApprovalJob();
+export default expenseApprovalJob;

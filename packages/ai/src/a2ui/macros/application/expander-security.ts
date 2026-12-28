@@ -245,10 +245,12 @@ export function finalizeBatchSecurity(input: {
     },
   );
 
-  const visibilityManifests: Record<string, A2uiVisibilityManifest> = {};
-  for (const [sid, ek] of input.latestEpochKeyBySurface.entries()) {
-    const m = manifestsByEpoch.get(ek);
-    if (m) visibilityManifests[sid] = m;
-  }
+  // `Object.fromEntries` creates own properties, whatever a surface is called.
+  const visibilityManifests = Object.fromEntries(
+    [...input.latestEpochKeyBySurface].flatMap(([surfaceId, epochKey]) => {
+      const manifest = manifestsByEpoch.get(epochKey);
+      return manifest ? [[surfaceId, manifest]] : [];
+    }),
+  );
   return { messages: finalMessages, visibilityManifests };
 }

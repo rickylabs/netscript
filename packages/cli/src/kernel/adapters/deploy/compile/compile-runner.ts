@@ -77,7 +77,7 @@ export interface CompileOptions {
  *
  * Uses a two-step pipeline:
  *   1. `deno bundle --platform=deno` — tree-shakes npm packages into a single
- *      JS file, eliminating unused code (e.g. non-PostgreSQL Prisma WASM engines).
+ *      JS file, eliminating unused code from transitive dependencies.
  *      Falls back to direct compile unless `options.requireBundle` is `true`.
  *   2. Auto-populates `target.include` with declared Web Worker entrypoints so
  *      compiled binaries can spawn `plugins/workers` and `cluster` isolates.
@@ -109,7 +109,6 @@ export async function compileTarget(
   let ownsConfig = !nitro;
   let compileEntrypoint = entrypointPath;
   let bundlePath: string | undefined;
-  let wasmEngines: string[] = [];
 
   const cleanup = async () => {
     if (bundlePath) {
@@ -147,10 +146,8 @@ export async function compileTarget(
     if ('bundlePath' in bundleResult) {
       compileEntrypoint = bundleResult.bundlePath;
       bundlePath = bundleResult.bundlePath;
-      wasmEngines = bundleResult.wasmEngines;
       if (options.verbose) {
-        const wasmNote = wasmEngines.length > 0 ? ` (wasm: ${wasmEngines.join(', ')})` : '';
-        outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}${wasmNote}`);
+        outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}`);
       }
     } else if ('skip' in bundleResult) {
       if (options.requireBundle && !bundleResult.prebuilt) {
@@ -357,7 +354,6 @@ export async function compileTarget(
           profile: v8Profile.profile,
           v8Flags: v8Profile.flagsArray,
           bundled: Boolean(bundlePath),
-          wasmEngines,
           includedPaths: resolvedIncludes,
         };
       }
@@ -376,7 +372,6 @@ export async function compileTarget(
         profile: v8Profile.profile,
         v8Flags: v8Profile.flagsArray,
         bundled: Boolean(bundlePath),
-        wasmEngines,
         includedPaths: resolvedIncludes,
       };
     } catch (error) {

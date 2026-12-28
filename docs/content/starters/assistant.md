@@ -19,7 +19,7 @@ open the saved note. The local test model runs without an API key.
 
 <!-- role: meta -->
 
-Use Linux or macOS with Deno {{version.deno}}, the Aspire CLI {{version.aspire}} and the .NET SDK.
+Use Linux or macOS with Deno {{version.deno}}, the Aspire CLI {{version.aspire}} and Docker.
 
 <!-- role: step -->
 

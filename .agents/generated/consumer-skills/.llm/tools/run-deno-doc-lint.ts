@@ -17,6 +17,7 @@ interface Options {
   entrypoints?: string[];
   output?: string;
   pretty: boolean;
+  publicSiblings: boolean;
 }
 
 interface DocLintError {
@@ -58,6 +59,7 @@ interface PackageResult {
 interface OutputReport {
   source: {
     mode: 'auto' | 'explicit';
+    publicSiblings?: true;
     root: string;
     entrypoints: string[];
     exitCode: number;
@@ -72,7 +74,6 @@ interface OutputReport {
   packages: PackageResult[];
 }
 
-const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;
 const ERROR_LINE = /^error\[([^\]]+)\]:\s*(.*)/;
 const LOCATION_LINE = /^\s*-->\s+(.+?):(\d+):/;
 const SUMMARY_LINE = /Found (\d+) documentation lint errors?/;
@@ -88,6 +89,8 @@ function printHelp(): void {
       '  --entrypoints <…>   Explicit entrypoint paths relative to root. Repeatable.',
       '                      If omitted, auto-discovers from deno.json exports.',
       '  --output <path>     Write JSON report to file instead of stdout.',
+      '  --public-siblings   Allow isolated private type references resolved by the full export map.',
+      '                      Requires automatic entrypoint discovery. Reports isolated results.',
       '  --pretty            Pretty-print JSON output.',
       '  --help              Show this help.',
       '',
@@ -109,6 +112,7 @@ function parseArgs(args: string[]): Options | null {
   const entrypoints: string[] = [];
   let output: string | undefined;
   let pretty = false;
+  let publicSiblings = false;
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
@@ -125,6 +129,9 @@ function parseArgs(args: string[]): Options | null {
         output = requireValue(args, index, arg);
         index++;
         break;
+      case '--public-siblings':
+        publicSiblings = true;
+        break;
       case '--pretty':
         pretty = true;
         break;
@@ -136,6 +143,9 @@ function parseArgs(args: string[]): Options | null {
     }
   }
 
+  if (publicSiblings && entrypoints.length) {
+    throw new Error('--public-siblings requires the full manifest export map');
+  }
   if (!root) {
     console.error('Error: --root is required');
     printHelp();
@@ -147,11 +157,8 @@ function parseArgs(args: string[]): Options | null {
     entrypoints: entrypoints.length > 0 ? entrypoints : undefined,
     output,
     pretty,
+    publicSiblings,
   };
-}
-
-function stripAnsi(text: string): string {
-  return text.replaceAll(ANSI_PATTERN, '');
 }
 
 function normalizePath(path: string): string {
@@ -201,6 +208,8 @@ async function runDocLint(
   const result = await new Deno.Command('deno', {
     args,
     cwd,
+    // Parse the same plain diagnostic text for both totals and source locations.
+    env: { NO_COLOR: '1' },
     stdout: 'piped',
     stderr: 'piped',
   }).output();
@@ -211,8 +220,7 @@ async function runDocLint(
 }
 
 function parseErrors(output: string): DocLintError[] {
-  const clean = stripAnsi(output);
-  const lines = clean.split(/\r?\n/);
+  const lines = output.split(/\r?\n/);
   const errors: DocLintError[] = [];
 
   for (let index = 0; index < lines.length; index++) {
@@ -358,11 +366,22 @@ async function main(): Promise<void> {
 
   const pkg = await measurePackage(options.root, entrypoints);
 
+  // Deno sees only the supplied roots. An isolated diagnostic can be resolved
+  // by a sibling export only when the entire declared public graph passes.
+  const failure = pkg.entrypoints.find((ep) => {
+    const code = pkg.entrypointExitCodes[ep.path];
+    if (code === 0) return false;
+    return !(options.publicSiblings && code === 1 && ep.privateTypeRef > 0 &&
+      ep.total === ep.privateTypeRef && ep.missingJSDoc === 0 && ep.other === 0);
+  });
+  const exitCode = pkg.combinedExitCode || (failure ? pkg.entrypointExitCodes[failure.path] : 0);
+
   const report: OutputReport = {
     source: {
       mode: options.entrypoints ? 'explicit' : 'auto',
       root: options.root,
       entrypoints,
+      ...(options.publicSiblings ? { publicSiblings: true as const } : {}),
       exitCode: pkg.combinedExitCode,
     },
     summary: {
@@ -384,9 +403,7 @@ async function main(): Promise<void> {
     await Deno.stdout.write(new TextEncoder().encode(json));
   }
 
-  const firstFailure = [pkg.combinedExitCode, ...Object.values(pkg.entrypointExitCodes)]
-    .find((code) => code !== 0);
-  if (firstFailure !== undefined) Deno.exit(firstFailure);
+  if (exitCode !== 0) Deno.exit(exitCode);
 }
 
 if (import.meta.main) await main();

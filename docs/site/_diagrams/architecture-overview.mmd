@@ -1,31 +1,27 @@
-%% architecture-overview — NetScript layered architecture (offline Mermaid source)
 flowchart TB
-  subgraph App["App layer"]
-    Fresh["Fresh UI"]
-    SDK["SDK"]
+  %% solid: builds on
+  %% dotted: Aspire runs it
+  accTitle: The layers of an app
+  aspire(["Aspire<br/>orchestration"])
+  subgraph app["App layer"]
+    fresh(["Fresh UI"])
+    sdk["SDK"]
   end
-
-  subgraph Plugins["Plugin layer"]
-    direction LR
-    Services["services"]
-    Workers["workers"]
-    Sagas["sagas"]
-    Triggers["triggers"]
-    Streams["streams"]
-    Auth["auth"]
+  subgraph plugins["Plugin layer"]
+    services(["services"])
+    workers(["workers"])
+    sagas(["sagas"])
+    triggers(["triggers"])
+    streams(["streams"])
+    auth(["auth"])
   end
-
-  subgraph Base["Framework base"]
-    direction LR
-    Packages["packages"]
-    Runtime["runtime"]
-    DB["database adapters"]
+  subgraph base["Framework base"]
+    packages["packages"]
+    runtime["runtime"]
+    db["database adapters"]
   end
-
-  App --> Plugins
-  Plugins --> Base
-
-  Aspire["Aspire<br/>orchestration"]
-  Aspire -.-> App
-  Aspire -.-> Plugins
-  Aspire -.-> Base
+  app --> plugins
+  plugins --> base
+  aspire -.-> app
+  aspire -.-> plugins
+  aspire -.-> base

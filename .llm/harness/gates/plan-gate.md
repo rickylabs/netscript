@@ -36,6 +36,10 @@ A plan PASSES only if every box is checked. Any unchecked box → `FAIL_PLAN`.
 - [ ] **jsr-audit (package/plugin waves).** The `jsr-audit` skill's publishability rubric has been
       applied to the PLANNED public surface and slow-type / surface risks are named before slicing.
       Mark `N/A` with a reason for non-package waves.
+- [ ] **Test, CI & hygiene impact (`AP-28`..`AP-35`, `F-22`..`F-25`).** New tests are owned once in
+      required `ci.yml` (no advisory duplication), transitional tests specify `@sunset`, workflow
+      edits register in `ci-workflow-policy.json`, executable code has zero `.llm/runs/` reads, and
+      run artifacts stay within `F-24` caps (no binaries or oversized media/logs).
 
 ## Verdict
 

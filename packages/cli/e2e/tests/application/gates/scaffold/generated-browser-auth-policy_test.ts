@@ -85,13 +85,20 @@ export const define = createDefine();`,
           importMode: 'local',
           force: true,
         });
-        // Preserve generated compiler settings and establish a checked fixture boundary.
+        // Preserve generated compiler settings and ORM imports for the checked fixture boundary.
         const serviceConfig = JSON.parse(await fs.readFile(join(scaffold.serviceDir, 'deno.json')));
         await Deno.remove(join(scaffold.serviceDir, 'deno.json'));
         const repoRoot = fromFileUrl(new URL('../../../../../../../', import.meta.url));
+        const fixtureImports: Record<string, string> = {};
+        if (serviceConfig.imports?.['drizzle-orm']) {
+          fixtureImports['drizzle-orm'] = serviceConfig.imports['drizzle-orm'];
+        }
         await write(
           'deno.json',
-          JSON.stringify({ compilerOptions: serviceConfig.compilerOptions }),
+          JSON.stringify({
+            compilerOptions: serviceConfig.compilerOptions,
+            imports: fixtureImports,
+          }),
         );
         await useLocalWorkspaceImports(resolve(root), repoRoot);
         await write(
@@ -101,26 +108,73 @@ export const define = createDefine();`,
         await write(
           `${prefix}database.ts`,
           `import { createSampleRecords } from './sample-records.ts';
-import type { listQuery } from './domain/user.ts';
 const sample = createSampleRecords()[0];
 const user = { ...sample, id: 1, createdAt: new Date(sample.createdAt) };
-const client = { user: {
-  findMany: (_query: ReturnType<typeof listQuery>) => Promise.resolve([user]),
-  count: (_query: { where: { status?: string } }) => Promise.resolve(1),
-  findUnique: (_query: { where: { id: number } }) => Promise.resolve(user),
-  create: (_query: { data: { name: string } }) => Promise.resolve(user),
-  update: (_query: { where: { id: number }; data: { name?: string } }) => Promise.resolve(user),
-  delete: (_query: { where: { id: number } }) => Promise.resolve(user),
-} };
-export type PrismaClient = typeof client;
-export const db = { getClient: () => Promise.resolve(client) };`,
+export const appSchema = {
+  users: {
+    id: 'id',
+    name: 'name',
+    status: 'status',
+    createdAt: 'createdAt',
+    $inferSelect: user,
+    $inferInsert: { name: '', status: 'active' as string | undefined },
+  },
+};
+const queryChain = () => ({
+  from: (_table: unknown) => ({
+    where: (_clause?: unknown) => ({
+      orderBy: (..._args: unknown[]) => ({
+        limit: (_n: number) => ({
+          offset: (_o: number) => Promise.resolve([user]),
+        }),
+      }),
+      limit: (_n: number) => Promise.resolve([user]),
+      then: (resolve: (v: Array<{ value: number }>) => void) => resolve([{ value: 1 }]),
+    }),
+  }),
+});
+const drizzleClient = {
+  select: (_proj?: unknown) => queryChain(),
+  insert: (_table: unknown) => ({
+    values: (_v: unknown) => ({ returning: () => Promise.resolve([user]) }),
+  }),
+  update: (_table: unknown) => ({
+    set: (_v: unknown) => ({
+      where: (_c: unknown) => ({ returning: () => Promise.resolve([user]) }),
+    }),
+  }),
+  delete: (_table: unknown) => ({
+    where: (_c: unknown) => ({ returning: () => Promise.resolve([user]) }),
+  }),
+};
+export const db = {
+  spaces: {
+    app: {
+      execute: <T>(fn: (d: typeof drizzleClient) => Promise<T>) => fn(drizzleClient),
+    },
+  },
+  healthCheck: () => Promise.resolve({ ok: true }),
+};
+export type AppDb = typeof db;`,
+        );
+        await write(
+          `${prefix}drizzle-orm-stub.ts`,
+          `export type SQL = unknown;
+export const and = (...args: unknown[]) => args;
+export const asc = (col: unknown) => col;
+export const count = () => ({});
+export const desc = (col: unknown) => col;
+export const eq = (col: unknown, val: unknown) => [col, val];
+export const ilike = (col: unknown, val: unknown) => [col, val];
+export const like = (col: unknown, val: unknown) => [col, val];
+export const sql = Object.assign((strings: TemplateStringsArray, ...vals: unknown[]) => ({ strings, vals }), { raw: (s: string) => s });`,
         );
         await write(
           `${prefix}schemas.ts`,
           `import { z } from 'zod';
-// Match the generated Prisma model's neutral fields.
-export const UserSchema = z.object({ id: z.number(), name: z.string(), createdAt: z.date(), status: z.string() });
-export const UserCreateInput = z.object({ name: z.string() });
+// Match the generated Drizzle DTO model's neutral fields.
+export const UserSchema = z.strictObject({ id: z.int(), name: z.string(), createdAt: z.iso.datetime(), status: z.string() });
+export const UserCreateInput = z.object({ name: z.string(), status: z.string().optional() });
 export const UserUpdateInput = UserCreateInput.partial();`,
         );
         await write(
@@ -154,7 +208,8 @@ export type * from './contract.ts';`,
             relative(root, path),
             (await fs.readFile(path))
               .replaceAll("'@shop/contracts'", JSON.stringify(local('contract-surface.ts')))
-              .replaceAll("'@database'", JSON.stringify(local('database.ts'))),
+              .replaceAll("'@database'", JSON.stringify(local('database.ts')))
+              .replaceAll("'drizzle-orm'", JSON.stringify(local('drizzle-orm-stub.ts'))),
           );
         }
         const privateProcedure =

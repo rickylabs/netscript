@@ -59,9 +59,14 @@ export function currentAuthRequest(): AuthServiceInitialContext['request'] {
 
 /** Preserve each backend cookie for the active service HTTP response. */
 export function captureAuthResponseCookies(response: Response): void {
+  captureAuthSetCookies(response.headers.getSetCookie());
+}
+
+/** Preserve `Set-Cookie` header strings emitted by refresh-on-read authenticators. */
+export function captureAuthSetCookies(setCookies: readonly string[]): void {
   const scope = authRequestStorage.getStore();
   if (!scope) return;
-  for (const cookie of response.headers.getSetCookie()) {
+  for (const cookie of setCookies) {
     scope.responseHeaders.append('set-cookie', cookie);
   }
 }

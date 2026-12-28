@@ -1,0 +1,72 @@
+/** Shared Drizzle helpers for PostgreSQL starter adapters. */
+import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { DbError, type DbErrorCode } from '@netscript/database/contracts';
+import { type AppDb, appSpace } from '@database';
+
+export type AppSpaceDb = Parameters<Parameters<AppDb['spaces']['app']['execute']>[0]>[0];
+
+export function isDbError(error: unknown, code: DbErrorCode): boolean {
+  return error instanceof DbError && error.code === code;
+}
+
+export function escapeLike(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+export function containsText(column: SQLWrapper, term: string): SQL {
+  return sql`${column} ILIKE ${`%${escapeLike(term)}%`} ESCAPE '\\'`;
+}
+
+export function startsWithText(column: SQLWrapper, prefix: string): SQL {
+  return sql`${column} LIKE ${`${escapeLike(prefix)}%`} ESCAPE '\\'`;
+}
+
+export function toIsoTimestamp(value: Date | number | string): string {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'number') return new Date(value).toISOString();
+  const numeric = Number(value);
+  if (value.trim() !== '' && Number.isFinite(numeric)) {
+    return new Date(numeric).toISOString();
+  }
+  return new Date(value).toISOString();
+}
+
+/**
+ * Run a transaction on the `app` space while preserving non-`DbError` domain
+ * errors across the rollback boundary.
+ */
+export async function inTx<T>(
+  database: AppDb,
+  work: (d: AppSpaceDb) => Promise<T>,
+): Promise<T> {
+  let domainError: { readonly thrown: unknown } | undefined;
+  try {
+    return await database.withSpaces([appSpace], async ({ app }) => {
+      try {
+        return await work(app!);
+      } catch (error) {
+        if (!(error instanceof DbError)) {
+          domainError = { thrown: error };
+        }
+        throw error;
+      }
+    });
+  } catch (error) {
+    if (domainError) throw domainError.thrown;
+    throw error;
+  }
+}
+
+/**
+ * Run a point-in-time snapshot transaction at `REPEATABLE READ` isolation so
+ * multi-table report reads observe one consistent snapshot.
+ */
+export function inSnapshotTx<T>(
+  database: AppDb,
+  work: (d: AppSpaceDb) => Promise<T>,
+): Promise<T> {
+  return inTx(database, async (d) => {
+    await d.execute(sql.raw('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'));
+    return await work(d);
+  });
+}

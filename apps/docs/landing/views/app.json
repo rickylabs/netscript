@@ -1,0 +1,7 @@
+{
+  "content": [{ "type": "text", "text": "Floor 2, desk B4" }],
+  "structuredContent": { "floor": 2, "desk": "B4" },
+  "_meta": {
+    "ui": { "resourceUri": "ui://office/floor.html" }
+  }
+}

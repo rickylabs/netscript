@@ -306,7 +306,7 @@ const PLUGIN_SERVICE_SOURCE_IMPORTS: Readonly<Record<string, string>> = {
   '@std/async': 'jsr:@std/async@^1',
   '@std/net': 'jsr:@std/net@^1',
   '@std/path': 'jsr:@std/path@^1',
-  '@workos-inc/node': 'npm:@workos-inc/node@^10.4.0',
+  '@workos-inc/node': 'npm:@workos-inc/node@^12.6.0',
   'hono': 'jsr:@hono/hono@5.0.3',
   'hono/cors': 'jsr:@hono/hono@5.0.3/cors',
   'zod': 'npm:zod@^4.6.7',

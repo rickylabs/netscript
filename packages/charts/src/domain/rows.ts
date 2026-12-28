@@ -125,7 +125,7 @@ export type DayColumn<Row> =
   & string;
 
 /**
- * Where `Days` finds the day of a row: a column, or a function.
+ * Where `Days` and `Spans` find a day of a row: a column, or a function.
  *
  * @example
  * ```ts

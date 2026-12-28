@@ -7,7 +7,9 @@ import type {
 import {
   acknowledgeRedisStreamMessage,
   addRedisStreamMessage,
+  awaitReadLoopBounded,
   claimRedisPendingMessages,
+  closeRedisClientBounded,
   ensureRedisGroup,
   readRedisGroupMessages,
   type RedisConnectionOptions,
@@ -105,10 +107,14 @@ export class NetScriptRedisTransport implements SagaTransportPort {
     this.#stopping = true;
     this.#delayed?.stop();
     this.#stopPendingClaimLoop();
-    await this.#readLoopPromise;
-    await this.#subscriberRedis?.quit();
+    await awaitReadLoopBounded(
+      this.#readLoopPromise,
+      this.#subscriberRedis,
+      Math.max(1_000, this.#options.blockTimeoutMs + 1_000),
+    );
+    await closeRedisClientBounded(this.#subscriberRedis);
     if (!this.#options.redis) {
-      await this.#redis?.quit();
+      await closeRedisClientBounded(this.#redis);
     }
 
     this.#readLoopPromise = undefined;

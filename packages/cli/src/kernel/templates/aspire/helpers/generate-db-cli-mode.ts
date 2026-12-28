@@ -16,12 +16,15 @@ export function generateDbCliMode(options: DbCliModeOptions): string {
   const dbEntries = Object.entries(options.databases);
   const targetCases = dbEntries.map(([name, entry]) => {
     const databaseName = entry.DatabaseName ?? name;
+    const dataPathLine = entry.DataPath
+      ? `\n      dataPath: ${JSON.stringify(entry.DataPath)},`
+      : '';
     return `    '${name}': {
       configKey: '${name}',
-      databaseName: '${databaseName}',
+      databaseName: '${databaseName}',${dataPathLine}
       envKey: '${toEnvPrefix(name)}_URI',
       engine: '${entry.Engine}',
-      mode: '${entry.Mode ?? 'Container'}',
+      mode: '${entry.Mode ?? (entry.Engine === 'Turso' ? 'Local' : 'Container')}',
       taskSuffix: '${engineTaskSuffix(entry.Engine)}',
       workdir: resolve(appHostDir, 'database', '${engineDir(entry.Engine)}'),
       resource: infrastructure.databases.get('${name}') ?? null,
@@ -50,6 +53,8 @@ function engineTaskSuffix(engine: string): string {
       return 'mssql';
     case 'Sqlite':
       return 'sqlite';
+    case 'Turso':
+      return 'turso';
     default:
       return engine.toLowerCase();
   }

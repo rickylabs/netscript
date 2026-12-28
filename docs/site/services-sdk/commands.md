@@ -9,23 +9,25 @@ order: 31
 # Transactional commands
 
 A command is a named mutation whose business write, replay receipt, audit and outbox intents share
-one database commit. Import definitions and execution from `@netscript/service/commands`; import
-production persistence from `@netscript/database/commands/postgres`. Commands complement your
-[contract and service handlers](/services-sdk/services/). They do not start a listener, authenticate
+one database commit. Import definitions and execution from `@netscript/service/commands` and
+production persistence from `@netscript/database/commands/postgres`. Commands complement
+[contract and service handlers](/services-sdk/services/) but do not start a listener, authenticate
 a request, schedule a retry or deliver a message.
 
-Start with the executable example below, then read [Relay committed intents](/services-sdk/command-relay/),
-[Operations and reconciliation](/services-sdk/command-operations/), [Security](/services-sdk/command-security/)
-and [Compatibility](/services-sdk/command-compatibility/). The [service reference](/reference/service/#command-definitions-and-codecs)
-lists the public exports.
+The [service reference](/reference/service/#command-definitions-and-codecs) lists public exports.
+[Relay committed intents](/services-sdk/command-relay/),
+[Operations and reconciliation](/services-sdk/command-operations/),
+[Security](/services-sdk/command-security/) and
+[Compatibility](/services-sdk/command-compatibility/) cover committed-intent delivery and
+durable-record evolution.
 
 ## Run an atomic command
 
-This self-contained example uses the **published testing subpath** and an in-memory store. Save the
-fence as `counter.ts` in a consumer with matching NetScript dependencies, `@std/assert` and `zod` installed, then
-run `deno run counter.ts`. It needs no runtime permissions. It demonstrates transaction semantics;
-it does not qualify a real database or deliver the outbox message. The documentation gates compile
-this fence and separately execute its assertions using only public entrypoint mappings.
+The self-contained example uses the **published testing subpath** and an in-memory store. Save it as
+`counter.ts` in a consumer with matching NetScript dependencies, `@std/assert` and `zod` installed,
+then run `deno run counter.ts` without runtime permissions. It demonstrates transaction semantics but
+does not qualify a real database or deliver the outbox message. Documentation gates compile the fence
+and separately execute its assertions using only public entrypoint mappings.
 
 ```ts
 import { assertEquals, assertRejects } from '@std/assert';
@@ -118,24 +120,27 @@ handler. `ctx.audit` and `ctx.publish` buffer intents synchronously without tran
 executor validates the response, appends audit, appends outbox, completes the receipt and awaits
 commit before returning `CommandExecution`.
 
-For PostgreSQL, pass your stock generated Prisma 7 client to `prismaTransactions`.
-Here the application's `@database` module exports that client as `db`.
+For PostgreSQL, construct a command client with `createPostgresCommandClient` and pass its
+`transactions` bridge to `createPostgresCommandStore`.
 
 ```ts
-import { db as prisma } from '@database';
 import { createCommandExecutor } from '@netscript/service/commands';
-import { prismaTransactions } from '@netscript/database/commands/prisma';
-import { createPostgresCommandStore } from '@netscript/database/commands/postgres';
+import {
+  createPostgresCommandClient,
+  createPostgresCommandStore,
+} from '@netscript/database/commands/postgres';
 
-const transactions = prismaTransactions(prisma);
-const store = createPostgresCommandStore(transactions, { transactionTimeoutMs: 5000 });
+const client = createPostgresCommandClient({
+  connectionString: Deno.env.get('DATABASE_URL') ?? 'postgres://postgres:postgres@127.0.0.1:5432/app',
+});
+const store = createPostgresCommandStore(client.transactions, { transactionTimeoutMs: 5000 });
 const executor = createCommandExecutor({ store, receiptClaimWaitMs: 1000 });
 ```
 
-Use the original client before applying any `$extends` calls. The bridge keeps the generated
-model delegates and SQL methods available on `ctx.tx`. Await all queries in the callback.
-Handles expire when it settles. The application owns connection shutdown and must apply the
-receipt, audit and outbox migrations before execution. See the
+`client.transactions` binds the SQL callback to one physical transaction and keeps pool lifecycle
+methods off `ctx.tx`. Await all queries in the callback; handles expire when it settles. The
+application owns `client.close()` on shutdown and must apply the receipt, audit and outbox
+migrations before execution. See the
 [PostgreSQL adapter reference](/reference/database/#postgresql-command-adapter).
 
 The executor calls the handler at most once per attempt. Driver callback retries, nested

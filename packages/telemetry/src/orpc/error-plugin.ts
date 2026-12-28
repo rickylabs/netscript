@@ -17,6 +17,7 @@
 import { readRuntimeEnv } from '../config/runtime-env.ts';
 import { ORPCError, TimeoutError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
+import { dbFailure, toSanitizedDbOrpcError } from './_db-error.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   DEFAULT_ORPC_ERROR_STATUS_MAP,
@@ -180,8 +181,8 @@ function classifyErrorWithStatus(
   const err = error as Error & { code?: string; status?: number };
 
   if (error instanceof TimeoutError) return 'transient';
-  const provider = prismaFailure(err);
-  if (provider) return provider.status < 500 ? 'client' : 'server';
+  const db = dbFailure(err);
+  if (db) return db.retryable ? 'transient' : db.status < 500 ? 'client' : 'server';
 
   // Known client errors
   const clientCodes = [
@@ -230,25 +231,6 @@ function isDevelopment(): boolean {
     !readRuntimeEnv('DENO_DEPLOYMENT_ID');
 }
 
-// Keep response conversion and diagnostics on the same provider mapping.
-function prismaFailure(error: Error & { code?: string }) {
-  if (error.name !== 'PrismaClientKnownRequestError' || error instanceof ORPCError) return;
-  switch (error.code) {
-    case 'P2002':
-      return { code: 'CONFLICT', status: 409, message: 'A record with this value already exists' };
-    case 'P2025':
-      return { code: 'NOT_FOUND', status: 404, message: 'Record not found' };
-    case 'P2003':
-      return {
-        code: 'BAD_REQUEST',
-        status: 400,
-        message: 'Invalid reference - related record does not exist',
-      };
-    default:
-      return { code: 'INTERNAL_SERVER_ERROR', status: 500, message: undefined };
-  }
-}
-
 function resolveFailure(
   error: Error & { code?: string; status?: number },
   errorStatusMap?: Readonly<Record<string, number>>,
@@ -256,7 +238,7 @@ function resolveFailure(
   if (error instanceof TimeoutError) {
     return { code: 'GATEWAY_TIMEOUT', status: 504, message: 'Request timed out' };
   }
-  return prismaFailure(error) ?? {
+  return dbFailure(error) ?? {
     code: error.code || 'INTERNAL_SERVER_ERROR',
     status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
     message: undefined,
@@ -266,8 +248,10 @@ function resolveFailure(
 function toORPCError(
   error: Error & { data?: unknown },
   exposeInternal: boolean,
-  { code, status, message }: ReturnType<typeof resolveFailure>,
+  resolved: ReturnType<typeof resolveFailure>,
 ): ORPCError<string, unknown> {
+  if ('dbCode' in resolved) return toSanitizedDbOrpcError(resolved, exposeInternal);
+  const { code, status, message } = resolved;
   if (error instanceof ORPCError && (error.defined || exposeInternal || status < 500)) return error;
   return new ORPCError(code, {
     message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
@@ -287,7 +271,7 @@ function toORPCError(
  * - Structured error logging with context
  * - Error classification (client/server/transient)
  * - Automatic transformation to ORPCError
- * - Prisma error handling
+ * - Database error handling
  * - Optional error tracking integration
  *
  * @example
@@ -415,9 +399,9 @@ export class ErrorHandlingPlugin {
           service: serviceName,
           inputKeys: extractInputKeys(options.input, 20),
           code: resolved.code,
-          cause: err.cause as string ?? 'UNKNOWN',
+          cause: 'dbCode' in resolved ? resolved.dbCode : (err.cause as string ?? 'UNKNOWN'),
           status: resolved.status,
-          message: err.message,
+          message: 'dbCode' in resolved ? resolved.message : err.message,
           timestamp: new Date().toISOString(),
           ...(includeStack && err.stack ? { stack: err.stack } : {}),
           ...(err.meta ? { meta: err.meta as Record<string, unknown> } : {}),

@@ -29,12 +29,14 @@ Deno.test('registry exposes scaffold capability suites from constants', () => {
     SCAFFOLD.SHOWCASE,
     SCAFFOLD.ASSISTANT,
     SCAFFOLD.ANALYTICS,
+    SCAFFOLD.FINANCE,
     SCAFFOLD.SERVICE,
     SCAFFOLD.CONTRACTS,
     SCAFFOLD.INFRASTRUCTURE,
     SCAFFOLD.PLUGIN,
     SCAFFOLD.RUNTIME,
     SCAFFOLD.RUNTIME_SQLITE,
+    SCAFFOLD.RUNTIME_DRIZZLE,
     SCAFFOLD.USERLAND_INSTALL,
     DEPLOY.TARGETS,
     DEPLOY.DESKTOP_NATIVE,
@@ -306,12 +308,14 @@ Deno.test('every registered suite pins its exact deferred-gate set and owning is
     [SCAFFOLD.SHOWCASE]: [],
     [SCAFFOLD.ASSISTANT]: [],
     [SCAFFOLD.ANALYTICS]: [],
+    [SCAFFOLD.FINANCE]: [],
     [SCAFFOLD.SERVICE]: [],
     [SCAFFOLD.CONTRACTS]: [],
     [SCAFFOLD.INFRASTRUCTURE]: [],
     [SCAFFOLD.PLUGIN]: [],
     [SCAFFOLD.RUNTIME]: SCAFFOLD_RUNTIME_DEFERRED_GATES,
     [SCAFFOLD.RUNTIME_SQLITE]: SCAFFOLD_RUNTIME_DEFERRED_GATES,
+    [SCAFFOLD.RUNTIME_DRIZZLE]: [],
     [SCAFFOLD.USERLAND_INSTALL]: [],
     [DEPLOY.TARGETS]: [],
     [DEPLOY.DESKTOP_NATIVE]: [],
@@ -451,7 +455,7 @@ Deno.test('runtime DB mutations run only after the resident AppHost starts', () 
     gate.id === GATE.RUNTIME_CAPTURE_DB_ALLOCATION_SECOND
   );
   const refreshIndex = gates.findIndex((gate) => gate.id === GATE.RUNTIME_ASPIRE_DESCRIBE);
-  const waitIndex = gates.findIndex((gate) => gate.id === GATE.RUNTIME_WAIT_POSTGRES);
+  const waitIndex = gates.findIndex((gate) => gate.id === GATE.RUNTIME_WAIT_MAIN);
   assertEquals(seedIndex < restartIndex && restartIndex < secondAllocationIndex, true);
   assertEquals(secondAllocationIndex < refreshIndex && refreshIndex < waitIndex, true);
 });
@@ -459,6 +463,7 @@ Deno.test('runtime DB mutations run only after the resident AppHost starts', () 
 Deno.test('runtime suite omits database resource wait for sqlite', () => {
   const runtime = resolveSuite(SCAFFOLD.RUNTIME, { database: DATABASE.SQLITE });
   assertEquals(runtime.defaultOptions.database, DATABASE.SQLITE);
+  assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MAIN), false);
   assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_POSTGRES), false);
   assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MYSQL), false);
   assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MSSQL), false);
@@ -539,6 +544,7 @@ Deno.test('runtime database overrides preserve service health and the Postgres g
     GATE.RUNTIME_HEALTH_CREDENTIAL_REJECTED,
   ]);
   const databaseWaits = new Set<GateId>([
+    GATE.RUNTIME_WAIT_MAIN,
     GATE.RUNTIME_WAIT_POSTGRES,
     GATE.RUNTIME_WAIT_MYSQL,
     GATE.RUNTIME_WAIT_MSSQL,
@@ -551,10 +557,10 @@ Deno.test('runtime database overrides preserve service health and the Postgres g
 
   assertEquals(
     postgres.gates.map((gate) => gate.id),
-    expectedFor(GATE.RUNTIME_WAIT_POSTGRES, false),
+    expectedFor(GATE.RUNTIME_WAIT_MAIN, false),
   );
-  assertEquals(mysql.gates.map((gate) => gate.id), expectedFor(GATE.RUNTIME_WAIT_MYSQL, true));
-  assertEquals(mssql.gates.map((gate) => gate.id), expectedFor(GATE.RUNTIME_WAIT_MSSQL, true));
+  assertEquals(mysql.gates.map((gate) => gate.id), expectedFor(GATE.RUNTIME_WAIT_MAIN, true));
+  assertEquals(mssql.gates.map((gate) => gate.id), expectedFor(GATE.RUNTIME_WAIT_MAIN, true));
   for (const suite of [postgres, mysql, mssql]) {
     assertEquals(
       suite.gates.some((gate) => gate.id === GATE.BEHAVIOR_SERVICE_HEALTH),
@@ -627,6 +633,7 @@ Deno.test('runtime suite wait matrices match runtime resources for postgres and 
 
   const sqliteGateIds = cases[1][0].gates.map((gate) => gate.id);
   assertEquals(sqliteGateIds.includes(GATE.RUNTIME_WAIT_GARNET), true);
+  assertEquals(sqliteGateIds.includes(GATE.RUNTIME_WAIT_MAIN), false);
   assertEquals(sqliteGateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), false);
   assertEquals(sqliteGateIds.includes(GATE.RUNTIME_WAIT_MYSQL), false);
   assertEquals(sqliteGateIds.includes(GATE.RUNTIME_WAIT_MSSQL), false);
@@ -644,7 +651,7 @@ Deno.test('runtime suite wait matrices match runtime resources for postgres and 
     assertEquals(smokeIndex > gateIds.indexOf(GATE.RUNTIME_ASPIRE_DESCRIBE), true, suite.id);
     assertEquals(smokeIndex < gateIds.indexOf(GATE.CLEANUP_ASPIRE_STOP), true, suite.id);
   }
-  assertEquals(runtimeGateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), true);
+  assertEquals(runtimeGateIds.includes(GATE.RUNTIME_WAIT_MAIN), true);
   assertEquals(runtimeGateIds.includes(GATE.RUNTIME_WAIT_MYSQL), false);
   assertEquals(runtimeGateIds.includes(GATE.RUNTIME_WAIT_MSSQL), false);
   assertEquals(runtimeGateIds.includes(GATE.DATABASE_MIGRATION_ARTIFACTS), true);
@@ -660,12 +667,12 @@ Deno.test('runtime suite wait matrices match runtime resources for postgres and 
   assertEquals(sqliteGateIds.includes(GATE.RUNTIME_TYPED_DB_PHASE_B), false);
 });
 
-Deno.test('runtime suite selects mssql database resource wait for mssql', () => {
+Deno.test('runtime suite selects main database resource wait for mssql', () => {
   const runtime = resolveSuite(SCAFFOLD.RUNTIME, { database: DATABASE.MSSQL });
   assertEquals(runtime.defaultOptions.database, DATABASE.MSSQL);
+  assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MAIN), true);
   assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_POSTGRES), false);
   assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MYSQL), false);
-  assertEquals(runtime.gates.some((gate) => gate.id === GATE.RUNTIME_WAIT_MSSQL), true);
 });
 
 Deno.test('capability defaults are a baseline and caller overrides select database gates', () => {
@@ -673,9 +680,7 @@ Deno.test('capability defaults are a baseline and caller overrides select databa
     id: SCAFFOLD.RUNTIME,
     title: 'Synthetic runtime default precedence',
     gates: [
-      GATE.RUNTIME_WAIT_POSTGRES,
-      GATE.RUNTIME_WAIT_MYSQL,
-      GATE.RUNTIME_WAIT_MSSQL,
+      GATE.RUNTIME_WAIT_MAIN,
       GATE.RUNTIME_WAIT_GARNET,
     ],
     defaults: { database: DATABASE.SQLITE },
@@ -690,7 +695,7 @@ Deno.test('capability defaults are a baseline and caller overrides select databa
   });
   assertEquals(overridden.defaultOptions.database, DATABASE.POSTGRES);
   assertEquals(overridden.gates.map((gate) => gate.id), [
-    GATE.RUNTIME_WAIT_POSTGRES,
+    GATE.RUNTIME_WAIT_MAIN,
     GATE.RUNTIME_WAIT_GARNET,
   ]);
 });
@@ -732,6 +737,7 @@ Deno.test('existing built-in suites preserve their exact resolved options', () =
     [SCAFFOLD.SHOWCASE, { ...common, database: DATABASE.SQLITE, cache: false }],
     [SCAFFOLD.ASSISTANT, { ...common, database: DATABASE.SQLITE, cache: false }],
     [SCAFFOLD.ANALYTICS, { ...common, database: DATABASE.SQLITE, cache: false }],
+    [SCAFFOLD.FINANCE, { ...common, database: DATABASE.SQLITE, cache: false }],
     [SCAFFOLD.SERVICE, common],
     [SCAFFOLD.CONTRACTS, common],
     [SCAFFOLD.INFRASTRUCTURE, common],
@@ -742,6 +748,16 @@ Deno.test('existing built-in suites preserve their exact resolved options', () =
       {
         ...common,
         database: DATABASE.SQLITE,
+        cache: false,
+      },
+    ],
+    [
+      SCAFFOLD.RUNTIME_DRIZZLE,
+      {
+        ...common,
+        database: DATABASE.POSTGRES,
+        plugins: [],
+        samples: false,
         cache: false,
       },
     ],

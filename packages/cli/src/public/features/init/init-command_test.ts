@@ -77,7 +77,7 @@ Deno.test('init keeps an explicit app name authoritative', async () => {
   assertEquals(validated.appName, 'backoffice');
 });
 
-Deno.test('init derives Prisma model name from service name', async () => {
+Deno.test('init derives model name from service name', async () => {
   const validated = await validateOptions(fakeInitContext(), {
     name: 'crud-defaults',
     importMode: 'jsr',
@@ -118,7 +118,7 @@ Deno.test('init generates a stable high-range standalone service port', async ()
   assertEquals((first.servicePort ?? 0) >= 49_152, true);
 });
 
-Deno.test('init accepts validated Prisma model name override', async () => {
+Deno.test('init accepts validated model name override', async () => {
   const validated = await validateOptions(fakeInitContext(), {
     name: 'crud-override',
     importMode: 'jsr',
@@ -137,7 +137,7 @@ Deno.test('init accepts validated Prisma model name override', async () => {
   assertEquals(validated.modelName, 'InventoryItem');
 });
 
-Deno.test('init rejects invalid Prisma model name override', async () => {
+Deno.test('init rejects invalid model name override', async () => {
   await assertRejects(
     () =>
       validateOptions(fakeInitContext(), {

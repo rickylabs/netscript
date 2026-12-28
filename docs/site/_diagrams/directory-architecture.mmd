@@ -1,0 +1,26 @@
+flowchart TB
+  accTitle: Live directory queries beside the sign-in
+  idp["Identity provider<br/>OIDC / OAuth sign-in<br/>Keycloak, Entra, Okta, WorkOS"]:::outside
+  auth(["<code>@netscript/plugin-auth</code><br/>sign-in and sessions"])
+  principal["Principal<br/>subject, roles, scopes"]
+  subgraph app["Your application"]
+    binding(["Identity binding<br/><code>(iss, sub)</code> → DirectoryRef"])
+    store[("Grant store<br/>group immutableId → role")]
+    evaluator(["Grant evaluator<br/>which granted groups apply now"])
+    authz(["Role and scope guards<br/><code>@netscript/service</code>"])
+  end
+  subgraph directory["Live directory queries"]
+    core["DirectoryPort<br/><code>@netscript/plugin-directory-core</code>"]:::strong
+    ldap(["<code>directory-ldap</code><br/>ldapts, AD / Samba"])
+  end
+  ad["Active Directory / Samba<br/>LDAPS / StartTLS, strict CA<br/>read-only"]:::outside
+  idp -->|ID token| auth
+  auth --> principal
+  principal -->|subject| binding
+  principal -->|roles, scopes| authz
+  binding --> evaluator
+  store --> evaluator
+  evaluator -->|memberOfAny| core
+  evaluator -->|effective roles| authz
+  core --> ldap
+  ldap --> ad

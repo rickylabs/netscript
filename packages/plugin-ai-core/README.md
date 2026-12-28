@@ -8,7 +8,7 @@
 tools, embeddings, and transcription, derived from the AI engine vocabulary.**
 
 An AI API contract has one job: keep the service that implements it and the clients that call it
-from ever disagreeing — especially about streaming. This package is that contract and nothing else.
+from ever disagreeing, especially about streaming. This package is that contract and nothing else.
 The `/v1/ai` surface defines an SSE-framed `chat` stream plus `models`, `tools/{name}`, `embed`, and
 `transcribe`; every route's IO is a named Zod schema mirroring the
 [`@netscript/ai`](https://jsr.io/@netscript/ai) engine vocabulary, with compile-time drift guards
@@ -17,19 +17,19 @@ implementation: a connector implements the routes, and typed clients call them.
 
 ## Why teams use it
 
-- **Streaming enforced by types** — the `chat` route's output is an event-iterator of `ChatChunk`
+- **Streaming enforced by types**: the `chat` route's output is an event-iterator of `ChatChunk`
   frames (`text`, `tool-call`, `tool-result`, `message`, `usage`, `error`, `done`); a buffered
   single-response implementation does not type-check, so every implementation streams.
-- **Errors stay in-stream** — recoverable and terminal chat errors surface as the `error` chunk
+- **Errors stay in-stream**: recoverable and terminal chat errors surface as the `error` chunk
   rather than as a transport error, matching the engine's streaming model; non-streaming routes
   converge onto the shared plugin error vocabulary (`NOT_FOUND`, `VALIDATION_ERROR`, `INTERNAL`).
-- **Engine-derived IO that cannot drift** — route schemas re-export and mirror the engine types
+- **Engine-derived IO that cannot drift**: route schemas re-export and mirror the engine types
   (`Message`, `ContentPart`, `ToolCall`, `ToolResult`, `Usage`, `ModelDescriptor`, `AgentChunk`),
   and compile-time guards fail the build if a schema diverges.
-- **Discoverable by design** — the contract extends the base plugin contract from
+- **Discoverable by design**: the contract extends the base plugin contract from
   [`@netscript/plugin`](https://jsr.io/@netscript/plugin), carrying the mandatory `describe` route
   that returns an `AiCapabilities` document tooling can introspect without parsing source.
-- **Small root, full depth on a subpath** — the root export carries the two contract handles and
+- **Small root, full depth on a subpath**: the root export carries the two contract handles and
   route IO types; the full Zod validator surface lives on `./contracts/v1`.
 
 ## The `/v1/ai` route surface
@@ -57,8 +57,8 @@ the pre-release line.
 ## Quick example
 
 The root export gives you the contract handles (`aiContract` for client generation, `aiContractV1`
-for context binding), every route IO type, and `createAiRouter` — the one-call way to bind a
-complete implementation. The `chat` handler is an async generator: the contract output is an
+for context binding), every route IO type, and `createAiRouter` (the one-call way to bind a
+complete implementation). The `chat` handler is an async generator: the contract output is an
 event-iterator of chunks, so it must stream frames:
 
 ```typescript
@@ -117,22 +117,26 @@ caller from `aiContract`, so islands stream `chat` chunks with full inference; a
 [`deno doc jsr:@netscript/plugin-ai-core@<version>`](https://jsr.io/@netscript/plugin-ai-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+Requires no Deno permissions. All exports are pure contracts, schemas, and router bindings.
+
 ## Docs
 
-- **AI core reference — routes, schemas, and vocabulary**:
+- **AI core reference** (routes, schemas, and vocabulary):
   [rickylabs.github.io/netscript/reference/plugin-ai-core/](https://rickylabs.github.io/netscript/reference/plugin-ai-core/)
-- **AI engine reference — providers, tools, agents, MCP client**:
+- **AI engine reference** (providers, tools, agents, MCP client):
   [rickylabs.github.io/netscript/reference/ai/](https://rickylabs.github.io/netscript/reference/ai/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-ai-core/doc](https://jsr.io/@netscript/plugin-ai-core/doc)
 
 ## Compatibility
 
-Contracts, schemas, and types are plain TypeScript — importable in any TypeScript environment,
+Contracts, schemas, and types are plain TypeScript, importable in any TypeScript environment,
 including Node.js and Bun via JSR's npm compatibility. This package carries no runtime AI logic, no
 telemetry, and no MCP server surface; those live in the engine and the deployable plugin.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

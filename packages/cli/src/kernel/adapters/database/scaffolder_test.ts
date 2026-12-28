@@ -1,10 +1,8 @@
-import { checkGeneratedFiles } from '../../../../../../.llm/tools/testing/check-generated-files.ts';
 /**
  * @module infra/database/scaffolder_test
  */
 
-import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
-import { join } from 'jsr:@std/path@^1';
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { describe, it } from 'jsr:@std/testing@^1/bdd';
 
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
@@ -16,7 +14,7 @@ import { DatabaseScaffolder } from './scaffolder.ts';
 await DEFAULT_TEMPLATE_REGISTRY.hydrate();
 
 describe('DatabaseScaffolder', () => {
-  it('renders database script wrappers with concrete schema and generated paths', async () => {
+  it('renders Drizzle workspace spaces, kit snapshots, registry, and scripts', async () => {
     const fs = new MemoryFileSystemAdapter();
     const templateAdapter = new StringTemplateAdapter(fs);
     const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -34,122 +32,41 @@ describe('DatabaseScaffolder', () => {
       importMode: 'jsr',
     });
 
-    const placeholder = await fs.readFile(
-      '/project/database/mysql/schema/.generated/client.server.ts',
+    const schema = await fs.readFile('/project/database/mysql/spaces/app/schema.ts');
+    const dto = await fs.readFile('/project/database/mysql/spaces/app/dto.ts');
+    const space = await fs.readFile('/project/database/mysql/spaces/app/space.ts');
+    const migrationsGen = await fs.readFile(
+      '/project/database/mysql/spaces/app/migrations.generated.ts',
     );
-    const module = await import(`data:application/typescript,${encodeURIComponent(placeholder)}`);
-    const client = new module.PrismaClient();
-    await assertRejects(() => client.$queryRaw`SELECT 1`, Error, 'netscript db generate');
-    await assertRejects(() => client.$queryRawUnsafe('SELECT 1'), Error, 'netscript db generate');
-
-    const generateZod = await fs.readFile('/project/database/mysql/scripts/generate-zod.ts');
-    const fixZodImports = await fs.readFile('/project/database/mysql/scripts/fix-zod-imports.ts');
+    const initSql = await fs.readFile(
+      '/project/database/mysql/spaces/app/migrations/0001_init/migration.sql',
+    );
+    const initKitSnap = await fs.readFile(
+      '/project/database/mysql/spaces/app/migrations/0001_init/snapshot.json',
+    );
+    const canonicalSnap = await fs.readFile('/project/database/mysql/spaces/app/snapshot.json');
+    const spacesRegistry = await fs.readFile(
+      '/project/database/mysql/spaces/registry.generated.ts',
+    );
     const migrate = await fs.readFile('/project/database/mysql/scripts/migrate.ts');
-    const clearSeededClient = await fs.readFile(
-      '/project/database/mysql/scripts/clear-seeded-client.ts',
-    );
-    const patchPrismaClient = await fs.readFile(
-      '/project/database/mysql/scripts/patch-prisma-client.ts',
-    );
-    const rootZodConfig = await fs.readFile(
-      '/project/database/mysql/zod-generator.config.json',
-    );
-    const schemaZodConfig = await fs.readFile(
-      '/project/database/mysql/schema/zod-generator.config.json',
-    );
-    const schema = await fs.readFile('/project/database/mysql/schema/schema.prisma');
-    const seededCrudZod = await fs.readFile(
-      '/project/database/mysql/schema/.generated/zod/crud.ts',
-    );
     const seed = await fs.readFile('/project/database/mysql/scripts/seed.ts');
 
-    assertStringIncludes(
-      generateZod,
-      "const ZOD_OUTPUT_DIR = new URL('../schema/.generated/zod', import.meta.url).pathname",
-    );
-    assertStringIncludes(
-      generateZod,
-      'await runWriteCrudZodBarrel(ZOD_OUTPUT_DIR, CRUD_MODEL_NAME);',
-    );
-
-    assertStringIncludes(
-      fixZodImports,
-      "const ZOD_OUTPUT_DIR = new URL('../schema/.generated/zod', import.meta.url).pathname",
-    );
-    assertStringIncludes(
-      fixZodImports,
-      'await runFixZodImports(ZOD_OUTPUT_DIR, { fixDecimalImports: true });',
-    );
-    assertStringIncludes(
-      fixZodImports,
-      'await runWriteCrudZodBarrel(ZOD_OUTPUT_DIR, CRUD_MODEL_NAME);',
-    );
-    assertStringIncludes(
-      fixZodImports,
-      'await runPatchPrismaClient(GENERATED_DIR);',
-    );
-
-    assertStringIncludes(
-      migrate,
-      "await runMigrationCli({ provider: 'mysql' });",
-    );
-
-    assertStringIncludes(
-      clearSeededClient,
-      "new URL('../schema/.generated/client.server.ts', import.meta.url)",
-    );
-    assertStringIncludes(
-      clearSeededClient,
-      "new URL('../schema/.generated/zod/crud.ts', import.meta.url)",
-    );
-    assertStringIncludes(
-      clearSeededClient,
-      "await Deno.remove(new URL('../schema/.generated/zod', import.meta.url), { recursive: true });",
-    );
-
-    const emittedScriptRoot = await Deno.makeTempDir({
-      prefix: 'netscript-clear-seeded-artifacts-',
-    });
-    try {
-      const emittedScriptPath = join(emittedScriptRoot, 'clear-seeded-client.ts');
-      await Deno.writeTextFile(emittedScriptPath, clearSeededClient);
-      const checked = await checkGeneratedFiles({
-        args: ['check', '--no-config', '--no-lock', emittedScriptPath],
-      });
-      assertEquals(
-        checked.code,
-        0,
-        new TextDecoder().decode(checked.stderr),
-      );
-    } finally {
-      await Deno.remove(emittedScriptRoot, { recursive: true });
-    }
-
-    assertStringIncludes(
-      patchPrismaClient,
-      "const GENERATED_DIR = new URL('../schema/.generated', import.meta.url).pathname",
-    );
-    assertStringIncludes(
-      patchPrismaClient,
-      'await runPatchPrismaClient(GENERATED_DIR);',
-    );
-
-    assertStringIncludes(rootZodConfig, '"zodImportTarget": "v4"');
-    assertStringIncludes(schemaZodConfig, '"emit": {');
-    assertStringIncludes(schema, 'model Product {');
-    assertStringIncludes(schema, 'id        Int      @id @default(autoincrement())');
-    assertStringIncludes(
-      seededCrudZod,
-      'This file is seeded by netscript init and replaced by database code generation.',
-    );
-    assertStringIncludes(seededCrudZod, 'export const ProductSchema = z.object({');
-    assertStringIncludes(seededCrudZod, 'export const ProductCreateInput = z.object({');
-    assertStringIncludes(
-      seededCrudZod,
-      'export const ProductUpdateInput = ProductCreateInput.partial();',
-    );
-    assertStringIncludes(seed, 'await tx.product.createMany(');
-    assertStringIncludes(seed, 'if (await tx.product.count() > 0) return 0;');
+    assertStringIncludes(schema, 'mysqlTable("app__products"');
+    assertStringIncludes(dto, 'export const ProductSchema = z.strictObject({');
+    assertStringIncludes(dto, 'export const ProductCreateInput = z.object({');
+    assertStringIncludes(dto, 'export const ProductUpdateInput = ProductCreateInput.partial();');
+    assertEquals(dto.includes('drizzle-orm'), false);
+    assertStringIncludes(space, "defineDbSpace('app'");
+    assertStringIncludes(migrationsGen, '0001_init');
+    assertStringIncludes(initSql, 'CREATE TABLE');
+    assertEquals(JSON.parse(initKitSnap).dialect, 'mysql');
+    assertEquals(JSON.parse(canonicalSnap).dialect, 'mysql');
+    assertStringIncludes(spacesRegistry, 'registeredSpaces');
+    assertStringIncludes(migrate, 'createMysqlMigrationPort');
+    assertStringIncludes(migrate, 'registeredSpaces');
+    assertStringIncludes(seed, 'd.insert(appSchema.products).values(');
+    assertStringIncludes(seed, 'Seed Product');
+    assertEquals(await fs.exists('/project/database/mysql/schema/schema.prisma'), false);
   });
 
   it('derives unique container database names for added engines', async () => {
@@ -181,6 +98,6 @@ describe('DatabaseScaffolder', () => {
 
     assertStringIncludes(mysql.databaseName, 'alpha-app-mysql-db');
     assertStringIncludes(mssql.databaseName, 'alpha-app-mssql-db');
-    assertStringIncludes(defaultSeed, 'tx.exampleRecord.createMany(');
+    assert(defaultSeed.includes('d.insert(appSchema.exampleRecords).values('));
   });
 });

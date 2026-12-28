@@ -139,6 +139,34 @@ async function exportedEntrypoints(
   return entries.sort((a, b) => a.specifier.localeCompare(b.specifier));
 }
 
+const DOC_BATCH_MAX_FILES = 60;
+const DOC_BATCH_MAX_CHARS = 16_000;
+
+/** Split file paths into bounded argv batches safe on Windows and POSIX. */
+export function chunkDocPaths(
+  paths: readonly string[],
+  maxFiles: number = DOC_BATCH_MAX_FILES,
+  maxChars: number = DOC_BATCH_MAX_CHARS,
+): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let chars = 0;
+  for (const path of paths) {
+    if (
+      current.length > 0 &&
+      (current.length >= maxFiles || chars + path.length + 1 > maxChars)
+    ) {
+      chunks.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(path);
+    chars += path.length + 1;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
 /** Load Deno's structured documentation JSON without executing the documented module. */
 export async function loadDenoDocJson(path: string): Promise<unknown> {
   const output = await new Deno.Command(Deno.execPath(), {
@@ -152,6 +180,31 @@ export async function loadDenoDocJson(path: string): Promise<unknown> {
     );
   }
   return JSON.parse(new TextDecoder().decode(output.stdout)) as unknown;
+}
+
+/**
+ * Load module-level Deno doc nodes for a batch of non-entrypoint files in one invocation.
+ *
+ * Note: exported entrypoints MUST stay solo because `deno doc --json a.ts b.ts` turns
+ * re-exports from `b.ts` inside `a.ts` into `kind: 'reference'` nodes without inline `jsDoc`.
+ */
+async function loadDenoDocJsonBatch(paths: readonly string[]): Promise<Record<string, unknown>> {
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ['doc', '--json', ...paths],
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  if (output.code !== 0) {
+    // Fall back to per-file calls on error so the exact offending path is reported.
+    const nodes: Record<string, unknown> = {};
+    for (const path of paths) {
+      const doc = await loadDenoDocJson(path);
+      if (isObject(doc) && isObject(doc.nodes)) Object.assign(nodes, doc.nodes);
+    }
+    return nodes;
+  }
+  const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as unknown;
+  return isObject(parsed) && isObject(parsed.nodes) ? parsed.nodes : {};
 }
 
 function docModule(value: unknown, path: string): JsonObject | undefined {
@@ -329,23 +382,62 @@ export async function analyzeJsdocExamples(
   repositoryRoot: string,
   options: { loadDoc?: DenoDocLoader } = {},
 ): Promise<JsdocExampleAnalysis> {
-  const loadDoc = options.loadDoc ?? loadDenoDocJson;
   const files = await discoverPublishedSourceFiles(repositoryRoot);
   const entries = await exportedEntrypoints(repositoryRoot, files);
   const cache = new Map<string, Promise<unknown>>();
-  const getDoc = (path: string): Promise<unknown> => {
-    const canonical = isAbsolute(path) ? path : join(repositoryRoot, path);
-    const existing = cache.get(canonical);
-    if (existing) return existing;
-    const loaded = loadDoc(canonical);
-    cache.set(canonical, loaded);
-    return loaded;
-  };
-  await loadConcurrently(
-    [...new Set([...files.map((file) => file.path), ...entries.map((entry) => entry.path)])],
-    8,
-    getDoc,
-  );
+  let getDoc: (path: string) => Promise<unknown>;
+
+  if (options.loadDoc) {
+    const loadDoc = options.loadDoc;
+    getDoc = (path: string): Promise<unknown> => {
+      const canonical = isAbsolute(path) ? path : join(repositoryRoot, path);
+      const existing = cache.get(canonical);
+      if (existing) return existing;
+      const loaded = loadDoc(canonical);
+      cache.set(canonical, loaded);
+      return loaded;
+    };
+    await loadConcurrently(
+      [...new Set([...files.map((file) => file.path), ...entries.map((entry) => entry.path)])],
+      8,
+      getDoc,
+    );
+  } else {
+    const entryPathSet = new Set(entries.map((entry) => entry.path));
+    const entryPaths = [...entryPathSet];
+    const nonEntryWithExample: string[] = [];
+    await loadConcurrently(
+      files.filter((file) => !entryPathSet.has(file.path)),
+      32,
+      async (file) => {
+        const text = await Deno.readTextFile(file.path);
+        if (/@example/i.test(text)) nonEntryWithExample.push(file.path);
+      },
+    );
+    nonEntryWithExample.sort();
+
+    // Entrypoints run solo so re-exported symbols retain full inline jsDoc declarations.
+    const entryDocs = new Map<string, unknown>();
+    await loadConcurrently(entryPaths, 12, async (path) => {
+      entryDocs.set(path, await loadDenoDocJson(path));
+    });
+
+    // Non-entrypoint files only supply `module_doc`, so batching `@example` candidates is exact.
+    const moduleNodes: Record<string, unknown> = {};
+    await loadConcurrently(chunkDocPaths(nonEntryWithExample), 8, async (chunk) => {
+      Object.assign(moduleNodes, await loadDenoDocJsonBatch(chunk));
+    });
+
+    const emptyDoc = { version: 2, nodes: {} };
+    getDoc = (path: string): Promise<unknown> => {
+      const canonical = isAbsolute(path) ? path : join(repositoryRoot, path);
+      const entryDoc = entryDocs.get(canonical);
+      if (entryDoc !== undefined) return Promise.resolve(entryDoc);
+      const key = toFileUrl(canonical).href;
+      const node = moduleNodes[key];
+      return Promise.resolve(node ? { version: 2, nodes: { [key]: node } } : emptyDoc);
+    };
+  }
 
   const blocks: JsdocExampleBlock[] = [];
   const findings: JsdocExampleFinding[] = [];

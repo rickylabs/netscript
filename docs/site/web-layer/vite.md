@@ -7,9 +7,8 @@ order: 14
 
 # Build and Vite integration
 
-This page shows how to configure the Vite plugin from `@netscript/fresh/vite` for a NetScript Fresh
-app. The plugin resolves app aliases, maps environment variables into `import.meta.env`, and
-generates route manifests at build and dev time.
+`createNetScriptVitePlugin()` from `@netscript/fresh/vite` resolves app aliases, maps environment
+variables into `import.meta.env` and generates route manifests during builds and development.
 
 ## The plugin factory
 
@@ -38,7 +37,7 @@ export default {
 
 ## Aliases
 
-The `resolveId` hook resolves aliases. You control them in one of two ways.
+The `resolveId` hook resolves aliases.
 
 Pass `aliasEntries` to use a fixed set of aliases instead of generated ones. Each
 `NetScriptViteAlias` has a `find` (the import specifier prefix or exact specifier to match) and a
@@ -124,7 +123,7 @@ In production, Fresh serves built client assets referenced by Vite's client mani
 contain a content hash, a returning browser can keep running stale client entry or island
 JavaScript after a deployment even when the HTML document updates.
 
-Fresh apps scaffolded with NetScript `0.0.10` or later configure content-hashed filenames for the
+Fresh apps scaffolded with current NetScript releases configure content-hashed filenames for the
 `client` Vite environment automatically while keeping the server output filename (`server-entry.mjs`)
 stable.
 

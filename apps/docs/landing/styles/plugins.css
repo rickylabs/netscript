@@ -1,0 +1,389 @@
+/* Plugins: the parts that reach into an app, the definition of one, and a name with one owner. */
+/* Two round forms with one seam. A part reaches into the app, always as far as the others. */
+.plugin-map__shape {
+  --rh: 60px;
+  --sp: clamp(300px, 29vw, 420px);
+  position: relative;
+  margin-top: clamp(28px, 2.8vw, 44px);
+}
+
+.plugin-map__shape > i {
+  position: absolute;
+  inset: 0;
+  transition: clip-path .62s var(--curve);
+}
+
+.plugin-map__app {
+  background: var(--sheet);
+}
+
+.plugin-map__plugin {
+  background: var(--ink);
+}
+
+.plugin-map__shape dl {
+  position: relative;
+}
+
+.plugin-map__shape dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--rh);
+  padding-right: var(--sp);
+}
+
+.plugin-map__shape dt {
+  padding-left: clamp(18px, 1.9vw, 28px);
+  font-weight: 500;
+  font-size: clamp(19px, 1.6vw, 23px);
+  line-height: 28px;
+  letter-spacing: -.02em;
+  color: var(--subtle);
+  transition: color .3s var(--curve);
+}
+
+.plugin-map__shape dl > div:not(:first-child) dt {
+  position: relative;
+}
+
+.plugin-map__shape [data-on] dt {
+  color: var(--ink);
+}
+
+.plugin-map__shape dl > div:not([data-on]) dt::after {
+  content: "none";
+  margin-left: 14px;
+  font: 400 .78em var(--mono);
+  letter-spacing: -.025em;
+  animation: appear .26s .3s var(--curve) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plugin-map__shape dl > div dt::after {
+    animation: none!important;
+  }
+}
+
+.plugin-map__shape dd {
+  box-sizing: border-box;
+  width: 508px;
+  display: flex;
+  gap: 0 22px;
+  padding: 0 0 0 24px;
+  font: 400 15px/22px var(--mono);
+  letter-spacing: -.025em;
+  color: var(--on-ink);
+  white-space: nowrap;
+  transition: opacity .22s .3s var(--curve);
+}
+
+.plugin-map[data-turns] dd,
+.plugin-map[data-turns] .plugin-map__name > * {
+  opacity: 0;
+  transition-delay: 0s;
+  transition-duration: .12s;
+}
+
+.plugin-map__name {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--sp);
+  padding: clamp(18px, 1.7vw, 24px) clamp(20px, 1.9vw, 28px) 12px 30px;
+  display: flex;
+  flex-direction: column;
+  color: var(--on-ink);
+}
+
+.plugin-map__name > * {
+  transition: opacity .22s .3s var(--curve);
+}
+
+.plugin-map__name b {
+  font-weight: 500;
+  font-size: clamp(38px, 4vw, 60px);
+  line-height: 1;
+  letter-spacing: -.045em;
+}
+
+.plugin-map__name > code {
+  font-size: 13.5px;
+  line-height: 22px;
+  letter-spacing: -.03em;
+  margin-top: 14px;
+  opacity: .72;
+}
+
+.plugin-map__name .field {
+  border-radius: 0;
+  background: none;
+  padding-right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  border-top: 1px solid color-mix(in srgb, var(--on-ink) 30%, transparent);
+  margin-inline: 0 -10px;
+  padding-top: 8px;
+}
+
+.plugin-map__name .field code {
+  flex: 0 1 auto;
+  overflow: visible;
+  white-space: normal;
+  padding: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+  letter-spacing: -.035em;
+}
+
+.plugin-map__name .icon-btn {
+  color: inherit;
+  flex: none;
+}
+
+@media (hover: hover) {
+  .plugin-map__name .icon-btn:hover {
+    background: color-mix(in srgb, var(--on-ink) 14%, transparent);
+  }
+}
+
+/* Each line of the file has its meaning next to it. */
+.definition .ln {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 31%);
+  gap: 0 var(--gut);
+  align-items: baseline;
+  padding-block: 7px;
+  padding-left: 0!important;
+  text-indent: 0!important;
+}
+
+.definition .ln[data-k] {
+  border-top: 1px solid var(--line);
+}
+
+.definition .ln:first-child {
+  border-top: 0;
+}
+
+.definition .code {
+  overflow: visible;
+}
+
+.definition .tx {
+  padding-left: calc(var(--i, 0)*1ch);
+}
+
+.ln__text {
+  font: 400 16px/24px var(--sans);
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* A name that two plugins want */
+.name-test {
+  margin-top: clamp(88px, 9vw, 144px);
+}
+
+.name-test label {
+  display: block;
+  font-weight: 500;
+  font-size: clamp(28px, 2.9vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -.032em;
+}
+
+.name-test__field {
+  position: relative;
+  margin-top: clamp(10px, 1vw, 16px);
+  padding-bottom: 6px;
+}
+
+.name-test input {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 clamp(30px, 4.6vw, 70px)/1.25 var(--mono);
+  letter-spacing: -.06em;
+  padding: 0 0 6px;
+  outline: 0;
+  border-radius: 0;
+  appearance: none;
+  transition: color .2s var(--curve);
+}
+
+.name-test[data-taken] input {
+  color: var(--err);
+}
+
+.name-test .words {
+  margin-top: 8px;
+}
+
+.name-test__answer {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 var(--gut);
+  margin-top: clamp(22px, 2.2vw, 34px);
+  min-height: 96px;
+  align-items: start;
+}
+
+.name-test__answer p {
+  grid-column: span 2;
+  font-weight: 500;
+  font-size: clamp(20px, 1.8vw, 26px);
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+
+.name-test__answer code {
+  grid-column: span 2;
+  font-size: 14px;
+  line-height: 23px;
+  letter-spacing: -.025em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  padding-top: 5px;
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .plugin-map__shape dd {
+    width: 430px;
+    font-size: 12.5px;
+    gap: 0 14px;
+    padding-left: 18px;
+  }
+
+  .plugin-map__name .field code,
+  .plugin-map__name > code {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 1059px) and (min-width: 900px) {
+  .plugin-map__shape dd {
+    flex-wrap: wrap;
+    line-height: 19px;
+    width: calc(100% - 128px);
+  }
+}
+
+@media (max-width: 899px) {
+  .plugin-map__shape {
+    --rh: 48px;
+    --sp: 16px;
+    padding-bottom: 158px;
+  }
+
+  .plugin-map__shape dt {
+    font-size: 16px;
+    line-height: 24px;
+    padding-left: 14px;
+  }
+
+  .plugin-map__shape dd {
+    font-size: 12px;
+    line-height: 17px;
+    letter-spacing: -.045em;
+    padding: 0 4px 0 12px;
+    gap: 0 10px;
+    flex-wrap: wrap;
+    width: calc(100% - 98px);
+  }
+
+  .plugin-map__name {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 158px;
+    padding: 18px 8px 6px 14px;
+  }
+
+  .plugin-map__name b {
+    font-size: 36px;
+  }
+
+  .plugin-map__name > code {
+    font-size: 12.5px;
+    margin-top: 8px;
+  }
+
+  .plugin-map__name .field {
+    margin: auto 0 0;
+    padding-top: 4px;
+  }
+
+  .plugin-map__name .field code {
+    font-size: 12.5px;
+    letter-spacing: -.045em;
+  }
+
+  .definition .ln {
+    display: block;
+    padding-block: 11px 12px;
+  }
+
+  .definition .tx {
+    display: block;
+    padding-left: calc((var(--i, 0) + 2)*1ch);
+    text-indent: calc((var(--i, 0) + 2)*-1ch);
+  }
+
+  .definition .c-string {
+    white-space: nowrap;
+  }
+
+  .ln__text {
+    display: block;
+    font-size: 15px;
+    line-height: 22px;
+    margin-top: 3px;
+  }
+
+  .name-test__answer {
+    display: block;
+    min-height: 150px;
+  }
+
+  .name-test__answer code {
+    display: block;
+    font-size: 12.5px;
+    line-height: 20px;
+    margin-top: 6px;
+  }
+
+  .name-test input {
+    font-size: clamp(28px, 8.6vw, 44px);
+  }
+}
+
+@media (max-width: 379px) {
+  .plugin-map__shape dt {
+    font-size: 15px;
+    padding-left: 12px;
+  }
+
+  .plugin-map__shape dd {
+    font-size: 12px;
+    letter-spacing: -.07em;
+    gap: 0 8px;
+    padding: 0 0 0 11px;
+    width: calc(100% - 92px);
+  }
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  .plugin-map .words {
+    --fs: min(27px, 3.1vw);
+    gap: 2px 2.55vw;
+  }
+}

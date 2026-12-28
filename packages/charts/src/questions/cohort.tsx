@@ -90,7 +90,9 @@ export interface CohortProps<Row> extends ChartProps {
   readonly every?: number;
   /** The value with the lightest color in `cells`. Zero by default. */
   readonly from?: number;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'cohort'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'cohort'>;
 }
 
@@ -203,7 +205,7 @@ function Lines({ view, every }: { readonly view: MatrixView; readonly every?: nu
  * @returns A figure with the chart.
  */
 export function Cohort<Row>(props: CohortProps<Row>): ChartContent {
-  const form = useForm('cohort', FORMS, props.form);
+  const form = useForm('cohort', FORMS, props.form, props.suggest);
   const messages = useMessages(TABLE_ENGLISH, props.messages);
   const view = useMatrix(props, {
     repeats: false,

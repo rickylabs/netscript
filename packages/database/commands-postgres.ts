@@ -1,22 +1,39 @@
 /**
- * PostgreSQL command-store adapter for the consumer-owned generated callback and migration.
- * Construction opens no resource; the consumer provides the provider boundary and permissions.
+ * PostgreSQL command-store adapter, first-party transaction bridge, outbox relay store,
+ * and pool-allocation helpers.
+ * Construction opens no resource; the consumer owns permissions and connection lifecycle.
  *
  * @example
  * ```ts
- * import { createPostgresCommandStore } from '@netscript/database/commands/postgres';
- * import type { TransactionClientPort } from '@netscript/database/commands';
- * import type { PostgresCommandClient } from '@netscript/database/commands/postgres';
- * declare const root: TransactionClientPort<PostgresCommandClient>;
- * createPostgresCommandStore(root, { transactionTimeoutMs: 5000 });
+ * import {
+ *   createPostgresCommandClient,
+ *   createPostgresCommandStore,
+ * } from '@netscript/database/commands/postgres';
+ *
+ * const client = createPostgresCommandClient({
+ *   connectionString: 'postgres://postgres:postgres@127.0.0.1:5432/app',
+ * });
+ * const store = createPostgresCommandStore(client.transactions, { transactionTimeoutMs: 5000 });
+ * await client.close();
  * ```
  * @module
  */
+export {
+  createPostgresCommandClient,
+  type PostgresCommandClientHandle,
+  type PostgresCommandClientOptions,
+} from './src/commands/adapters/create-postgres-command-client.ts';
 export {
   createPostgresCommandStore,
   type PostgresCommandStoreOptions,
 } from './src/commands/adapters/create-postgres-command-store.ts';
 export type { PostgresCommandClient } from './src/commands/ports/postgres-command-client.ts';
+
+export {
+  allocateConnections,
+  type Allocation,
+  type ConnectionPlan,
+} from './src/adapters/postgres-connection-allocation.ts';
 
 export type {
   CommandReceiptRow,

@@ -70,7 +70,7 @@ RETURNING ${fields}, m.last_failure AS failure, due.interrupted AS "replacedExpi
 export const SETTLE: string = `
 WITH locked AS MATERIALIZED (
  SELECT s.*, s.result='failed' AND (s.delay IS NULL OR m.failure_count+1 >= $2) AS terminal
- FROM jsonb_to_recordset($1::jsonb) AS s(id text, token text, expiry timestamptz,
+ FROM jsonb_to_recordset(($1::text)::jsonb) AS s(id text, token text, expiry timestamptz,
   result text, failure text, delay int, acceptance text, accepted timestamptz)
  JOIN netscript_command_outbox m ON m.id=s.id AND m.claim_token=s.token AND m.claim_until=s.expiry
  WHERE m.published_at IS NULL AND m.terminal_at IS NULL AND m.parked_at IS NULL

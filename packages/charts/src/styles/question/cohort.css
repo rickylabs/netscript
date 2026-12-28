@@ -38,7 +38,7 @@
       text-align: end;
     }
     tbody td:first-of-type {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
     i {
       position: absolute;
@@ -125,7 +125,7 @@
       translate: 0 50%;
     }
     [data-tone='1'] > [data-part='name'] {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
     @media (hover: hover) {
       &:has(> [data-i]:hover) > [data-i]:not(:hover) {

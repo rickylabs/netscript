@@ -5,14 +5,13 @@ helping keep the ecosystem safe through responsible, coordinated disclosure.
 
 ## Supported versions
 
-NetScript is pre-1.0 (the `0.0.1` line). Security fixes are applied to the **latest published
-release** on the `@netscript/*` scope. There is no back-porting to older prereleases; upgrade to the
-latest version to receive fixes.
+Security fixes are applied to the **latest published release** on the `@netscript/*` scope. Older
+releases do not receive fixes; upgrade to the latest version to get them.
 
-| Version         | Supported |
-| --------------- | --------- |
-| Latest `0.0.1`  | ✅        |
-| Older releases  | ❌        |
+| Version        | Supported |
+| -------------- | --------- |
+| Latest release | Yes       |
+| Older releases | No        |
 
 ## Reporting a vulnerability
 

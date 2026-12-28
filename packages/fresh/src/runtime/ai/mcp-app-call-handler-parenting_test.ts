@@ -1,12 +1,12 @@
 import { assertEquals, assertExists, assertNotEquals } from '@std/assert';
-import { context, propagation, ROOT_CONTEXT, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context, propagation, ROOT_CONTEXT, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { createMcpAppCallHandler } from './mcp-app-call-handler.ts';
 
 const REMOTE_TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -20,8 +20,8 @@ Deno.test('MCP tool calls prefer the active request, then the remote carrier, th
   context.setGlobalContextManager(manager);
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   const tracer = provider.getTracer('mcp-app-parenting-test');
   const handler = createMcpAppCallHandler({

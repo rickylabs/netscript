@@ -7,14 +7,14 @@ order: 1
 
 # MCP client
 
-`@netscript/ai/mcp` turns external Model Context Protocol servers into typed tools that your agent
-loop can call. It provides transports, injected auth, multi-server pooling and a safe rendering path
-for the `ui://` resources a tool result can carry. It ships in `@netscript/ai{{ releaseSpecifier }}`
-and installs with the engine: `deno add jsr:@netscript/ai{{ releaseSpecifier }}`.
+`@netscript/ai/mcp` registers external Model Context Protocol servers as typed tools for an agent
+loop. It provides transports, injected auth, multi-server pooling and a rendering path with security
+controls for `ui://` resources. It ships in `@netscript/ai{{ releaseSpecifier }}`; install it with
+`deno add jsr:@netscript/ai{{ releaseSpecifier }}`.
 
 > [!NOTE]
-> This page covers the MCP client library, which your app uses to consume external MCP servers. The
-> NetScript MCP server is a separate surface: a stdio server that gives coding agents diagnostics,
+> The MCP client library consumes external MCP servers in your app. The NetScript MCP server is a
+> separate surface: a stdio server that gives coding agents diagnostics,
 > telemetry summaries and doc search about your project. You run it with `netscript agent mcp` and
 > install it with `netscript agent init`; see [Agent tooling](/ai/agent-tooling/).
 
@@ -38,8 +38,8 @@ const pool = createMcpTransportPool({
 
 const registry = createToolRegistry();
 const registration = await registerMcpTools(registry, pool);
-// registration.toolNames — the remote tools, now dispatchable like any local tool
-// registration.stop()   — detach them again
+// registration.toolNames: the remote tools, dispatchable like any local tool
+// registration.stop(): detach them again
 ```
 
 The agent loop then treats a remote MCP tool like a local `defineAiTool` definition: same registry,
@@ -53,7 +53,7 @@ built for long-lived agent sessions: it reconnects with configurable backoff (`M
 and exposes its lifecycle as an observable state machine.
 
 {{ comp.apiTable({
-  caption: "Transport lifecycle — @netscript/ai/mcp",
+  caption: "Transport lifecycle: @netscript/ai/mcp",
   rows: [
     { name: "McpConnectionState", type: "\"disconnected\" | \"connecting\" | \"connected\" | \"reconnecting\" | \"closed\"", desc: "The transport lifecycle union; `reconnecting` is a first-class state, not an error." },
     { name: "onStateChange(handler)", type: "(state, previous) => void", desc: "Subscribe to lifecycle transitions (`McpStateChangeHandler`); returns an unsubscribe function." },
@@ -78,7 +78,7 @@ wraps transports you already own. The pool is itself an `McpTransportPort`, so e
 accepts one transport accepts a pool.
 
 {{ comp.apiTable({
-  caption: "McpTransportPool — the multi-server surface",
+  caption: "McpTransportPool: the multi-server surface",
   rows: [
     { name: "connect(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Open every pooled transport and return the discovered tools, name-prefixed by server id so two servers' tools never collide." },
     { name: "listTools(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Re-list tools from all pooled transports without tearing down warm connections." },
@@ -185,7 +185,7 @@ Because resolution happens when the configuration module loads in your app proce
 `mcp add` needs no live server. At runtime, Aspire injects `services__orders-mcp__http__0` (or
 `services__orders-mcp__https__0` with `--protocol=https`) when your app references the MCP server
 resource in the AppHost. If discovery is missing, `getServiceUrl` throws an error naming the
-service and expected environment variable — there is no fallback port.
+service and expected environment variable. There is no fallback port.
 
 {{ comp.apiTable({
   caption: "netscript plugin ai mcp add options",
@@ -320,7 +320,7 @@ console.log(activeNames, groups); // ["alpha", "gamma"], ["INV", "2026", "0042"]
 ## Contract-level UI resource and visibility descriptors (`@netscript/contracts/mcp`)
 
 When your own services expose MCP tools and UI resources from shared oRPC contracts, declare the
-resource descriptors and tool visibility directly in `@netscript/contracts/mcp` — a browser-safe
+resource descriptors and tool visibility directly in `@netscript/contracts/mcp`: a browser-safe
 subpath with zero server or MCP runtime dependencies:
 
 - **`defineMcpUiResource`** creates an immutable `ui://` resource descriptor

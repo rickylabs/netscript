@@ -153,7 +153,67 @@ describe('generateRegisterServices', () => {
     assertStringIncludes(output, "'--watch-hmr'");
   });
 
-  it('should emit FFI permission only for SQLite-backed service commands', () => {
+  it('should set NETSCRIPT_WATCH_MODE for watched services including path-qualified watch flags', () => {
+    const watchEnv = "withEnvironment('NETSCRIPT_WATCH_MODE', 'true')";
+    const unwatched = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const excludeOnly = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-net', '--watch-exclude=tmp'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByDefault = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: true },
+    });
+    const watchedByPermission = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-net', '--watch-hmr'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByPathQualifiedHmr = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-env', '--allow-net', '--watch-hmr=src'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByPathQualifiedWatch = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-env', '--allow-net', '--watch=src'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    assertEquals(unwatched.includes(watchEnv), false);
+    assertEquals(excludeOnly.includes(watchEnv), false);
+    assertStringIncludes(watchedByDefault, watchEnv);
+    assertStringIncludes(watchedByPermission, watchEnv);
+    assertStringIncludes(watchedByPathQualifiedHmr, watchEnv);
+    assertStringIncludes(watchedByPathQualifiedWatch, watchEnv);
+  });
+
+  it('never injects --allow-ffi for Drizzle SQLite or server engines', () => {
     const engines = [undefined, 'Postgres', 'Mysql', 'Mssql', 'Sqlite'] as const;
 
     for (const databaseEngine of engines) {
@@ -166,13 +226,13 @@ describe('generateRegisterServices', () => {
 
       assertEquals(
         emittedFfiPermissions,
-        databaseEngine === 'Sqlite' ? 1 : 0,
+        0,
         `${databaseEngine ?? 'none'} service permission set`,
       );
     }
   });
 
-  it('should preserve explicit service permissions while requiring SQLite FFI once', () => {
+  it('should preserve explicit service permissions without duplicating FFI', () => {
     const output = generateRegisterServices({
       ...emptyOptions,
       services: {
@@ -349,10 +409,15 @@ describe('generateRegisterPlugins', () => {
     );
     assertStringIncludes(output, "'--unstable-no-legacy-abort'");
     assertStringIncludes(output, "await resource.withHttpEndpoint({ port: 4400, env: 'PORT' });");
+    assertStringIncludes(
+      output,
+      "if (perms.some((f) => f === '--watch' || f === '--watch-hmr' || f.startsWith('--watch=') || f.startsWith('--watch-hmr='))) {",
+    );
+    assertStringIncludes(output, "await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');");
     assertStringIncludes(output, 'plugins.set("auth"');
   });
 
-  it('emits SQLite FFI exactly once for plugin services', () => {
+  it('never injects --allow-ffi for Drizzle SQLite plugin services while preserving explicit FFI', () => {
     const output = generateRegisterPlugins({
       ...emptyOptions,
       plugins: { auth: fixtures.MINIMAL_PLUGIN },
@@ -369,7 +434,7 @@ describe('generateRegisterPlugins', () => {
       databaseEngine: 'Sqlite',
     });
 
-    assertEquals(output.match(/--allow-ffi/g)?.length, 1);
+    assertEquals(output.match(/--allow-ffi/g)?.length ?? 0, 0);
     assertEquals(explicitOutput.match(/--allow-ffi/g)?.length, 1);
   });
 
@@ -527,7 +592,7 @@ describe('generateRegisterPlugins', () => {
   it('should pass saga store backend appsettings to plugin env', () => {
     const sagaPlugin = {
       ...fixtures.MINIMAL_PLUGIN,
-      Sagas: { Store: { Backend: 'prisma' }, Projection: { Backend: 'none' } },
+      Sagas: { Store: { Backend: 'database' }, Projection: { Backend: 'none' } },
     } as PluginEntry;
     const output = generateRegisterPlugins({
       ...emptyOptions,
@@ -535,7 +600,7 @@ describe('generateRegisterPlugins', () => {
     });
     assertStringIncludes(
       output,
-      'resource.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "prisma")',
+      'resource.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "database")',
     );
     assertStringIncludes(output, 'resource.withEnvironment(\'NETSCRIPT_SAGA_PROJECTION\', "none")');
   });

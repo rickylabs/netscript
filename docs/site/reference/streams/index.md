@@ -93,8 +93,6 @@ Re-exported unchanged from [`@netscript/plugin`](/reference/plugin/), which docu
 | `ServiceContribution` | interface |
 | `TelemetryContribution` | interface |
 | `E2eContribution` | interface |
-| `DbSchemaContribution` | interface |
-| `MigrationContribution` | interface |
 | `BackgroundProcessorContribution` | interface |
 | `ContractVersionContribution` | interface |
 | `RuntimeConfigTopicContribution` | interface |

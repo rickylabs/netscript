@@ -1,6 +1,6 @@
-import { assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals, assertThrows } from 'jsr:@std/assert@1';
 import { buildPostgresConnectionString } from '../../mod.ts';
-import { createMockDatabaseAdapter } from '../../testing/mod.ts';
+import { DbError, requireRow } from '../../src/contracts/mod.ts';
 
 Deno.test('docs: builds a PostgreSQL connection string from parts', () => {
   const url = buildPostgresConnectionString({
@@ -14,15 +14,13 @@ Deno.test('docs: builds a PostgreSQL connection string from parts', () => {
   assertEquals(url, 'postgresql://app:secret@localhost:5432/app');
 });
 
-Deno.test('docs: mock adapter follows basic lifecycle', async () => {
-  const adapter = createMockDatabaseAdapter();
+Deno.test('docs: requireRow selects one row or throws DbError', () => {
+  const row = requireRow([{ id: 'ord_1' }], { space: 'orders', entity: 'order' });
+  assertEquals(row.id, 'ord_1');
 
-  await adapter.connect();
-  assertEquals(await adapter.healthCheck(), true);
-
-  const result = await adapter.executeRaw<{ query: string }>('select 1');
-  assertEquals(result.query, 'select 1');
-
-  await adapter.disconnect();
-  assertEquals(await adapter.healthCheck(), false);
+  const missing = assertThrows(
+    () => requireRow([], { space: 'orders', entity: 'order' }),
+    DbError,
+  );
+  assertEquals(missing.code, 'db.query.not_found');
 });

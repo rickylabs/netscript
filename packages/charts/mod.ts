@@ -3,9 +3,9 @@
  *
  * The other entries have one component for each question about data: `OverTime`, `Trend`, `Share`,
  * `Goal`, `Hours`, `Days`, `Cohort`, `Funnel`, `Ranking`, `Spread`, `Compare` and `Rows`, and the
- * plots `Scatter`, `Radar`, `Flow` and `Swarm`. This entry has the parts below them: `createChart`
- * composes a chart from marks, `createMark` makes a mark of an app, and `ChartProvider` gives every
- * chart of an app its settings.
+ * plots `Scatter`, `Radar`, `Flow`, `Swarm` and `Spans`. This entry has the parts below them:
+ * `createChart` composes a chart from marks, `createMark` makes a mark of an app, and
+ * `ChartProvider` gives every chart of an app its settings.
  *
  * @example
  * ```tsx

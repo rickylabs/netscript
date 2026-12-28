@@ -44,15 +44,41 @@ const sagasManifest: PluginManifest = definePlugin(
     name: SAGAS_API_SERVICE_NAME,
     entrypoint: './services/src/main.ts',
   })
-  .withDbSchemas([{ path: './database/sagas.prisma', engine: 'postgres' }])
-  .withMigrations([
-    { name: 'command-outbox', path: './database/command-outbox.migration.sql' },
-    { name: 'instance-status', path: './database/instance-status.migration.sql' },
-    {
-      name: 'command-outbox-partial-index',
-      path: './database/command-outbox-partial-index.migration.sql',
+  .withDatabaseSpaces([{
+    id: 'ns_sagas',
+    dialect: 'postgres',
+    module: '@netscript/plugin-sagas/database/postgres',
+    export: 'nsSagasSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-sagas/database/postgres',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mysql: {
+        module: '@netscript/plugin-sagas/database/mysql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mssql: {
+        module: '@netscript/plugin-sagas/database/mssql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      sqlite: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasSpace',
+        requires: [],
+      },
+      turso: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasTursoSpace',
+        requires: [],
+      },
     },
-  ])
+    requires: ['skipLocked'],
+    grants: [{ role: 'tenant_runtime', table: 'netscript_command_outbox', privileges: ['INSERT'] }],
+  }])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
   .withRuntimeConfigTopics([{ name: SAGAS_PLUGIN_ID, schemaPath: './runtime/sagas.schema.json' }])
   .withAspire('./src/aspire/mod.ts')
@@ -97,10 +123,5 @@ const sagasManifest: PluginManifest = definePlugin(
 /** Plugin manifest for NetScript sagas. */
 export const sagasPlugin: PluginManifest = sagasManifest;
 
-export {
-  SAGAS_API_DEFAULT_PORT,
-  SAGAS_API_SERVICE_NAME,
-  SAGAS_PLUGIN_ID,
-  SAGAS_PLUGIN_VERSION,
-} from '../constants.ts';
+export { SAGAS_API_SERVICE_NAME, SAGAS_PLUGIN_ID, SAGAS_PLUGIN_VERSION } from '../constants.ts';
 export type { SagasApiServiceName, SagasPluginId, SagasPluginVersion } from '../constants.ts';

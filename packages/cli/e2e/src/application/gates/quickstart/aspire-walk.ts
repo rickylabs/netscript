@@ -60,7 +60,7 @@ export async function runBoundedAspireWalk(
     [
       'aspire',
       'wait',
-      'postgres',
+      'main',
       '--status',
       'healthy',
       '--timeout',

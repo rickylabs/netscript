@@ -53,8 +53,11 @@ Hard invariants enforced across every harnessed run:
 - **Separate evaluator session:** the generator never certifies its own plan or implementation;
   first review is always an opposite-family session selected per `harness.config.json`.
 - **Tracked run evidence (`.llm/runs/**`):** run directories are intentionally committed cross-agent
-  context and must not be stripped, untracked, or deleted without explicit owner selection after a
-  stable release (`AGENTS.md` Operating Rule 7). Never place secrets or tokens in `.llm/runs/**`.
+  context and must not be stripped, untracked, or deleted automatically on PR merge (`AGENTS.md`
+  Operating Rule 7). Unpinned runs are retained for a maximum of **30 days** unless explicitly
+  pinned via `.llm/runs/<run-id>/PINNED.md` (or cited by an active RFC under `rfcs/*.md`); pruning
+  is owner-controlled via `deno task maint:prune-runs -- --apply --confirm-file <list>`. Never
+  place secrets or tokens in `.llm/runs/**`.
 
 ## NetScript Key Concepts
 
@@ -65,7 +68,7 @@ Hard invariants enforced across every harnessed run:
 | **Scope overlay** | `SCOPE-frontend.md`, `SCOPE-service.md`, `SCOPE-docs.md`                                             |
 | **Gate matrix**   | [`.llm/harness/gates/archetype-gate-matrix.md`](../../../.llm/harness/gates/archetype-gate-matrix.md) |
 | **Plan-Gate**     | [`.llm/harness/gates/plan-gate.md`](../../../.llm/harness/gates/plan-gate.md) (incl. `jsr-audit` scan) |
-| **Anti-patterns** | [`.llm/harness/evaluator/anti-pattern-catalog.md`](../../../.llm/harness/evaluator/anti-pattern-catalog.md) (`AP-1`..`AP-27`) |
+| **Anti-patterns** | [`.llm/harness/evaluator/anti-pattern-catalog.md`](../../../.llm/harness/evaluator/anti-pattern-catalog.md) (`AP-1`..`AP-35`) |
 | **Debt registry** | [`.llm/harness/debt/arch-debt.md`](../../../.llm/harness/debt/arch-debt.md) + `templates/debt-entry.md` |
 | **Tooling index** | [`.llm/harness/workflow/tooling.md`](../../../.llm/harness/workflow/tooling.md)                      |
 | **Canary cadence** | [`.llm/harness/workflow/canary-cadence.md`](../../../.llm/harness/workflow/canary-cadence.md)        |
@@ -94,7 +97,7 @@ Treat legacy profile hints (`profile: package`, `profile: docs`, etc.) as intent
    (`quality:scan` + `arch:check`) in addition to the scoped check/lint/fmt wrappers.
 6. Record any deferred doctrine violation in `.llm/harness/debt/arch-debt.md` using
    `.llm/harness/templates/debt-entry.md`, and use `.llm/harness/templates/evaluate.md` for
-   NetScript F-1..F-19, F-21 / AP-1..AP-27 evaluation evidence.
+   NetScript F-1..F-19, F-21..F-25 / AP-1..AP-35 evaluation evidence.
 7. When a docs-only PR is opened, apply `ci:skip-e2e` (and `ci:skip-scaffold` when scaffold-static
    is not applicable); use `ci:full` when the full CI surface must run.
 
@@ -153,10 +156,10 @@ In addition to Harness evaluator profiles (`profiles/plan-evaluator.md`,
 | `.llm/harness/gates/plan-gate.md`                   | NetScript Plan-Gate checklist                        |
 | `.llm/harness/gates/fitness-gates.md`               | Executable doctrine fitness scripts                  |
 | `.llm/harness/gates/release-gates.md`               | Release-gate class (`scaffold.runtime`, `e2e-cli-prod`) |
-| `.llm/harness/evaluator/anti-pattern-catalog.md`    | `AP-1`..`AP-27` evaluator quick reference            |
-| `.llm/harness/debt/arch-debt.md`                    | Persistent architecture debt registry                |
+| `.llm/harness/evaluator/anti-pattern-catalog.md`    | `AP-1`..`AP-35` evaluator quick reference            |
+| `.llm/harness/debt/arch-debt.md`                    | Active persistent architecture debt registry         |
 | `.llm/harness/templates/debt-entry.md`              | Architecture debt entry template                     |
-| `.llm/harness/templates/evaluate.md`                | NetScript F-1..F-19, F-21 / AP-1..AP-27 evaluation checklist |
+| `.llm/harness/templates/evaluate.md`                | NetScript F-1..F-19, F-21..F-25 / AP-1..AP-35 evaluation checklist |
 | `.llm/harness/workflow/lane-policy.md`              | Generated routing summary of `harness.config.json`   |
 | `.llm/harness/workflow/tooling.md`                  | Mandatory NetScript tooling index                    |
 

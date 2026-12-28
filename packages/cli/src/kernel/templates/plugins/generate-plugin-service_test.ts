@@ -96,9 +96,9 @@ for (const acquire of [false, true]) {
   Deno.test(`generated host disposal closes acquired clients once (acquire=${acquire})`, async () => {
     const fakeDatabase = `
       export let requests = 0;
-      export let disconnects = 0;
-      const first = { async $disconnect() { disconnects++; } };
-      const second = { async $disconnect() { disconnects++; } };
+      export let closed = 0;
+      const first = { async close() { closed++; } };
+      const second = { async [Symbol.asyncDispose]() { closed++; } };
       export const db = { async getClient() { requests++; return { first, alias: first, second }; } };
     `;
     const databaseUrl = `data:application/typescript,${encodeURIComponent(fakeDatabase)}`;
@@ -112,7 +112,7 @@ for (const acquire of [false, true]) {
       if (${acquire}) { await probe.db.getClient(); await probe.db.getClient(); }
       if (!probe.dispose) throw new Error('missing owner disposal');
       await probe.dispose(); await probe.dispose();
-      if (state.requests !== ${acquire ? 1 : 0} || state.disconnects !== ${acquire ? 2 : 0}) {
+      if (state.requests !== ${acquire ? 1 : 0} || state.closed !== ${acquire ? 2 : 0}) {
         throw new Error('client acquisition or disposal was not deduplicated');
       }
     `;

@@ -1,0 +1,441 @@
+/** Reports and funnels on the project database. Every query names the workspace, not only the site. */
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+} from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  BreakdownDimensionSchema,
+  DeviceKindSchema,
+  EventKindSchema,
+  EventPropertiesSchema,
+  type Funnel,
+  type FunnelStepInput,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { FunnelStore } from '../application/funnels.ts';
+import type { ReportStore } from '../application/reports.ts';
+import type { StoredEventRecord } from '../domain/visits.ts';
+import { type AppSpaceDb, inSnapshotTx, inTx } from './drizzle-db.ts';
+
+const {
+  analyticsEvents,
+  dailyBreakdowns,
+  dailyTotals,
+  funnels,
+  funnelSteps,
+  hourlyTotals,
+  sites,
+} = appSchema;
+
+function parseProperties(raw: string | null): Record<string, string> {
+  return raw ? EventPropertiesSchema.parse(JSON.parse(raw)) : {};
+}
+
+function toStoredEvent(row: {
+  eventId: string;
+  occurredAt: Date;
+  day: string;
+  visitorHash: string;
+  kind: string;
+  path: string;
+  name: string | null;
+  source: string | null;
+  country: string | null;
+  device: string;
+  browser: string;
+}): StoredEventRecord {
+  return {
+    eventId: row.eventId,
+    occurredAt: row.occurredAt,
+    day: row.day,
+    visitorHash: row.visitorHash,
+    kind: EventKindSchema.parse(row.kind),
+    path: row.path,
+    name: row.name,
+    source: row.source,
+    country: row.country,
+    device: DeviceKindSchema.parse(row.device),
+    browser: row.browser,
+  };
+}
+
+function toFunnel(
+  row: typeof funnels.$inferSelect,
+  steps: readonly (typeof funnelSteps.$inferSelect)[],
+): Funnel {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    siteId: row.siteId,
+    name: row.name,
+    steps: steps.map((step) => ({
+      position: step.position,
+      kind: EventKindSchema.parse(step.kind),
+      match: step.match,
+      label: step.label,
+    })),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function hydrateFunnels(
+  d: AppSpaceDb,
+  rows: readonly (typeof funnels.$inferSelect)[],
+): Promise<Funnel[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  const steps = await d.select()
+    .from(funnelSteps)
+    .where(inArray(funnelSteps.funnelId, ids))
+    .orderBy(asc(funnelSteps.position));
+  const byFunnel = Map.groupBy(steps, (step) => step.funnelId);
+  return rows.map((row) => toFunnel(row, byFunnel.get(row.id) ?? []));
+}
+
+export function createDrizzleReportStore(database: AppDb): ReportStore {
+  return {
+    async siteExists(workspaceId, siteId) {
+      const [row] = await database.spaces.app.execute((d) =>
+        d.select({ total: count() })
+          .from(sites)
+          .where(and(eq(sites.id, siteId), eq(sites.workspaceId, workspaceId)))
+      );
+      return Number(row?.total ?? 0) > 0;
+    },
+
+    siteTotals(workspaceId, fromDay, toDay) {
+      return database.spaces.app.execute((d) =>
+        d.select({
+          siteId: dailyTotals.siteId,
+          day: dailyTotals.day,
+          visitors: dailyTotals.visitors,
+          pageViews: dailyTotals.pageViews,
+        })
+          .from(dailyTotals)
+          .innerJoin(sites, eq(sites.id, dailyTotals.siteId))
+          .where(
+            and(
+              eq(sites.workspaceId, workspaceId),
+              gte(dailyTotals.day, fromDay),
+              lte(dailyTotals.day, toDay),
+            ),
+          )
+      );
+    },
+
+    async periodTotals(workspaceId, siteId, fromDay, toDay, includeHourly) {
+      // All three come from one moment, also while a day is built again.
+      return await inSnapshotTx(database, async (d) => {
+        const daily = await d.select({
+          day: dailyTotals.day,
+          visitors: dailyTotals.visitors,
+          visits: dailyTotals.visits,
+          pageViews: dailyTotals.pageViews,
+          bounces: dailyTotals.bounces,
+          visitDurationSeconds: dailyTotals.visitDurationSeconds,
+        })
+          .from(dailyTotals)
+          .innerJoin(sites, eq(sites.id, dailyTotals.siteId))
+          .where(
+            and(
+              eq(dailyTotals.siteId, siteId),
+              eq(sites.workspaceId, workspaceId),
+              gte(dailyTotals.day, fromDay),
+              lte(dailyTotals.day, toDay),
+            ),
+          )
+          .orderBy(asc(dailyTotals.day));
+
+        const hourly = includeHourly
+          ? await d.select({
+            day: hourlyTotals.day,
+            hour: hourlyTotals.hour,
+            visitors: hourlyTotals.visitors,
+            visits: hourlyTotals.visits,
+            pageViews: hourlyTotals.pageViews,
+          })
+            .from(hourlyTotals)
+            .innerJoin(sites, eq(sites.id, hourlyTotals.siteId))
+            .where(
+              and(
+                eq(hourlyTotals.siteId, siteId),
+                eq(sites.workspaceId, workspaceId),
+                gte(hourlyTotals.day, fromDay),
+                lte(hourlyTotals.day, toDay),
+              ),
+            )
+            .orderBy(asc(hourlyTotals.day), asc(hourlyTotals.hour))
+          : [];
+
+        const breakdowns = await d.select({
+          day: dailyBreakdowns.day,
+          dimension: dailyBreakdowns.dimension,
+          value: dailyBreakdowns.value,
+          count: dailyBreakdowns.count,
+          visitors: dailyBreakdowns.visitors,
+        })
+          .from(dailyBreakdowns)
+          .innerJoin(sites, eq(sites.id, dailyBreakdowns.siteId))
+          .where(
+            and(
+              eq(dailyBreakdowns.siteId, siteId),
+              eq(sites.workspaceId, workspaceId),
+              gte(dailyBreakdowns.day, fromDay),
+              lte(dailyBreakdowns.day, toDay),
+            ),
+          );
+
+        return {
+          daily,
+          hourly,
+          breakdowns: breakdowns.map((row) => ({
+            day: row.day,
+            dimension: BreakdownDimensionSchema.parse(row.dimension),
+            value: row.value,
+            count: row.count,
+            visitors: row.visitors,
+          })),
+        };
+      });
+    },
+
+    async dayEvents(workspaceId, siteId, day, until) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          eventId: analyticsEvents.eventId,
+          occurredAt: analyticsEvents.occurredAt,
+          day: analyticsEvents.day,
+          visitorHash: analyticsEvents.visitorHash,
+          kind: analyticsEvents.kind,
+          path: analyticsEvents.path,
+          name: analyticsEvents.name,
+          source: analyticsEvents.source,
+          country: analyticsEvents.country,
+          device: analyticsEvents.device,
+          browser: analyticsEvents.browser,
+        })
+          .from(analyticsEvents)
+          .innerJoin(sites, eq(sites.id, analyticsEvents.siteId))
+          .where(
+            and(
+              eq(analyticsEvents.siteId, siteId),
+              eq(sites.workspaceId, workspaceId),
+              eq(analyticsEvents.day, day),
+              lte(analyticsEvents.occurredAt, until),
+            ),
+          )
+      );
+      return rows.map(toStoredEvent);
+    },
+
+    async eventsSince(workspaceId, siteId, from) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          eventId: analyticsEvents.eventId,
+          occurredAt: analyticsEvents.occurredAt,
+          day: analyticsEvents.day,
+          visitorHash: analyticsEvents.visitorHash,
+          kind: analyticsEvents.kind,
+          path: analyticsEvents.path,
+          name: analyticsEvents.name,
+          source: analyticsEvents.source,
+          country: analyticsEvents.country,
+          device: analyticsEvents.device,
+          browser: analyticsEvents.browser,
+        })
+          .from(analyticsEvents)
+          .innerJoin(sites, eq(sites.id, analyticsEvents.siteId))
+          .where(
+            and(
+              eq(analyticsEvents.siteId, siteId),
+              eq(sites.workspaceId, workspaceId),
+              gte(analyticsEvents.occurredAt, from),
+            ),
+          )
+      );
+      return rows.map(toStoredEvent);
+    },
+
+    async findFunnel(workspaceId, siteId, funnelId) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select()
+          .from(funnels)
+          .where(
+            and(
+              eq(funnels.id, funnelId),
+              eq(funnels.workspaceId, workspaceId),
+              eq(funnels.siteId, siteId),
+            ),
+          )
+          .limit(1);
+        if (!row) return null;
+        return (await hydrateFunnels(d, [row]))[0]!;
+      });
+    },
+
+    async listCustomEvents(workspaceId, siteId, { name, limit, cursor }) {
+      return await database.spaces.app.execute(async (d) => {
+        const baseWhere = and(
+          eq(analyticsEvents.siteId, siteId),
+          eq(sites.workspaceId, workspaceId),
+          eq(analyticsEvents.kind, 'event'),
+          name ? eq(analyticsEvents.name, name) : isNotNull(analyticsEvents.name),
+        )!;
+        const where = cursor
+          ? and(
+            baseWhere,
+            or(
+              lt(analyticsEvents.occurredAt, cursor.occurredAt),
+              and(
+                eq(analyticsEvents.occurredAt, cursor.occurredAt),
+                lt(analyticsEvents.eventId, cursor.eventId),
+              ),
+            ),
+          )!
+          : baseWhere;
+
+        const [rows, nameRows] = await Promise.all([
+          d.select({
+            eventId: analyticsEvents.eventId,
+            occurredAt: analyticsEvents.occurredAt,
+            path: analyticsEvents.path,
+            name: analyticsEvents.name,
+            source: analyticsEvents.source,
+            country: analyticsEvents.country,
+            device: analyticsEvents.device,
+            browser: analyticsEvents.browser,
+            propertiesText: analyticsEvents.propertiesText,
+          })
+            .from(analyticsEvents)
+            .innerJoin(sites, eq(sites.id, analyticsEvents.siteId))
+            .where(where)
+            .orderBy(desc(analyticsEvents.occurredAt), desc(analyticsEvents.eventId))
+            .limit(limit + 1),
+          d.selectDistinct({ name: analyticsEvents.name })
+            .from(analyticsEvents)
+            .innerJoin(sites, eq(sites.id, analyticsEvents.siteId))
+            .where(
+              and(
+                eq(analyticsEvents.siteId, siteId),
+                eq(sites.workspaceId, workspaceId),
+                eq(analyticsEvents.kind, 'event'),
+                isNotNull(analyticsEvents.name),
+              ),
+            )
+            .orderBy(asc(analyticsEvents.name)),
+        ]);
+
+        const hasMore = rows.length > limit;
+        const page = hasMore ? rows.slice(0, limit) : rows;
+        return {
+          rows: page.map((row) => ({
+            eventId: row.eventId,
+            occurredAt: row.occurredAt.toISOString(),
+            path: row.path,
+            name: row.name ?? '',
+            source: row.source,
+            country: row.country,
+            device: DeviceKindSchema.parse(row.device),
+            browser: row.browser,
+            properties: parseProperties(row.propertiesText),
+          })),
+          names: nameRows.flatMap((entry) => (entry.name ? [entry.name] : [])),
+          hasMore,
+        };
+      });
+    },
+  };
+}
+
+const toStepRows = (funnelId: number, steps: readonly FunnelStepInput[]) =>
+  steps.map((step, position) => ({
+    funnelId,
+    position,
+    kind: step.kind,
+    match: step.match,
+    label: step.label ?? null,
+  }));
+
+export function createDrizzleFunnelStore(database: AppDb): FunnelStore {
+  const siteExists = async (d: AppSpaceDb, workspaceId: number, siteId: number) => {
+    const [row] = await d.select({ total: count() })
+      .from(sites)
+      .where(and(eq(sites.id, siteId), eq(sites.workspaceId, workspaceId)));
+    return Number(row?.total ?? 0) > 0;
+  };
+
+  return {
+    async list(workspaceId, siteId) {
+      return await database.spaces.app.execute(async (d) => {
+        if (!await siteExists(d, workspaceId, siteId)) return null;
+        const rows = await d.select()
+          .from(funnels)
+          .where(and(eq(funnels.workspaceId, workspaceId), eq(funnels.siteId, siteId)))
+          .orderBy(asc(funnels.createdAt), asc(funnels.id));
+        return await hydrateFunnels(d, rows);
+      });
+    },
+
+    async create(workspaceId, siteId, { name, steps }) {
+      return await inTx(database, async (d) => {
+        if (!await siteExists(d, workspaceId, siteId)) return null;
+        const now = new Date();
+        const [created] = await d.insert(funnels)
+          .values({ workspaceId, siteId, name, createdAt: now, updatedAt: now })
+          .returning();
+        const createdSteps = steps.length > 0
+          ? await d.insert(funnelSteps).values(toStepRows(created!.id, steps)).returning()
+          : [];
+        createdSteps.sort((a, b) => a.position - b.position);
+        return toFunnel(created!, createdSteps);
+      });
+    },
+
+    async update(workspaceId, siteId, funnelId, { name, steps }) {
+      return await inTx(database, async (d) => {
+        const [updated] = await d.update(funnels)
+          .set({ name, updatedAt: new Date() })
+          .where(
+            and(
+              eq(funnels.id, funnelId),
+              eq(funnels.workspaceId, workspaceId),
+              eq(funnels.siteId, siteId),
+            ),
+          )
+          .returning();
+        if (!updated) return null;
+        await d.delete(funnelSteps).where(eq(funnelSteps.funnelId, funnelId));
+        const createdSteps = steps.length > 0
+          ? await d.insert(funnelSteps).values(toStepRows(funnelId, steps)).returning()
+          : [];
+        createdSteps.sort((a, b) => a.position - b.position);
+        return toFunnel(updated, createdSteps);
+      });
+    },
+
+    async remove(workspaceId, siteId, funnelId) {
+      const deleted = await database.spaces.app.execute((d) =>
+        d.delete(funnels)
+          .where(
+            and(
+              eq(funnels.id, funnelId),
+              eq(funnels.workspaceId, workspaceId),
+              eq(funnels.siteId, siteId),
+            ),
+          )
+          .returning({ id: funnels.id })
+      );
+      return deleted.length > 0;
+    },
+  };
+}

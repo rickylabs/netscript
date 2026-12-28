@@ -53,7 +53,12 @@ export function shopFiles(
     [`apps/${app}/routes/api/assistant/mcp.ts`, TEMPLATE_KEYS.shopAssistantMcpRoute],
     [`apps/${app}/assets/assistant.css`, TEMPLATE_KEYS.shopAssistantCss],
     ['starter/setup.ts', TEMPLATE_KEYS.shopSetup],
-    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
+    [
+      'starter/steps.ts',
+      engine === 'postgres'
+        ? TEMPLATE_KEYS.starterSetupStepsPostgres
+        : TEMPLATE_KEYS.starterSetupStepsSqlite,
+    ],
     ['starter/README.md', TEMPLATE_KEYS.shopReadme],
     ['starter/resources/services.ts', TEMPLATE_KEYS.shopJobServices],
     ['starter/resources/checkout.ts', TEMPLATE_KEYS.shopCheckoutJob],
@@ -71,7 +76,7 @@ export function shopFiles(
     ['services/shop/src/router.ts', TEMPLATE_KEYS.shopServiceRouter],
     ['services/shop/src/routers/v1.ts', TEMPLATE_KEYS.shopServiceRouterV1],
     ['services/shop/src/application/accounts.ts', TEMPLATE_KEYS.shopServiceAccounts],
-    ['services/shop/src/adapters/prisma-accounts.ts', TEMPLATE_KEYS.shopServiceAccountStore],
+    ['services/shop/src/adapters/drizzle-accounts.ts', TEMPLATE_KEYS.shopServiceAccountStore],
     ['services/shop/src/application/shop.ts', TEMPLATE_KEYS.shopServiceUseCases],
     ['services/shop/src/application/shop_test.ts', TEMPLATE_KEYS.shopServiceUseCasesTest],
     ['services/shop/src/application/products.ts', TEMPLATE_KEYS.shopServiceProducts],
@@ -80,16 +85,16 @@ export function shopFiles(
     ['services/shop/src/domain/product_test.ts', TEMPLATE_KEYS.shopServiceProductTest],
     ['services/shop/src/application/reports.ts', TEMPLATE_KEYS.shopServiceReports],
     ['services/shop/src/application/reports_test.ts', TEMPLATE_KEYS.shopServiceReportsTest],
-    ['services/shop/src/adapters/prisma-report-store.ts', TEMPLATE_KEYS.shopServiceReportStore],
+    ['services/shop/src/adapters/drizzle-report-store.ts', TEMPLATE_KEYS.shopServiceReportStore],
     ['services/shop/src/domain/report.ts', TEMPLATE_KEYS.shopServiceReport],
     ['services/shop/src/domain/report_test.ts', TEMPLATE_KEYS.shopServiceReportTest],
-    ['services/shop/src/adapters/prisma-shop-store.ts', TEMPLATE_KEYS.shopServiceStore],
-    ['services/shop/src/adapters/prisma-product-store.ts', TEMPLATE_KEYS.shopServiceProductStore],
+    ['services/shop/src/adapters/drizzle-shop-store.ts', TEMPLATE_KEYS.shopServiceStore],
+    ['services/shop/src/adapters/drizzle-product-store.ts', TEMPLATE_KEYS.shopServiceProductStore],
     [
-      'services/shop/src/adapters/prisma-checkout-store.ts',
+      'services/shop/src/adapters/drizzle-checkout-store.ts',
       TEMPLATE_KEYS.shopServiceCheckoutStore,
     ],
-    ['services/shop/src/adapters/prisma-storefront.ts', TEMPLATE_KEYS.shopServiceStorefrontReads],
+    ['services/shop/src/adapters/drizzle-storefront.ts', TEMPLATE_KEYS.shopServiceStorefrontReads],
     ['services/shop/src/adapters/order-mail.ts', TEMPLATE_KEYS.shopServiceOrderMail],
     ['services/shop/src/adapters/test-payments.ts', TEMPLATE_KEYS.shopServiceTestPayments],
     ['services/shop/src/application/payments.ts', TEMPLATE_KEYS.shopServicePayments],
@@ -157,7 +162,7 @@ export function shopFiles(
 export function replacedFiles(app: string): readonly string[] {
   return [
     'services/shop/src/application/order.ts',
-    'services/shop/src/adapters/prisma-order-repository.ts',
+    'services/shop/src/adapters/drizzle-order-repository.ts',
     `apps/${app}/WEB-LAYER.md`,
     `apps/${app}/routes/records`,
     `apps/${app}/routes/index.tsx`,

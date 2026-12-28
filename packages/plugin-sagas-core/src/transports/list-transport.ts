@@ -4,6 +4,7 @@ import type {
   SagaTransportPort,
   SagaTransportSubscription,
 } from '../ports/mod.ts';
+import { awaitReadLoopBounded, closeRedisClientBounded } from './redis-transport-commands.ts';
 import {
   acknowledgeListMessage,
   type GarnetListTransportOptions,
@@ -79,7 +80,7 @@ export class GarnetListTransport implements SagaTransportPort {
     this.#stopOrphanClaimLoop();
     await Promise.all([...this.#subscriptions.values()].map((record) => this.#stopRecord(record)));
     if (!this.#options.redis) {
-      await this.#redis?.quit();
+      await closeRedisClientBounded(this.#redis);
     }
 
     this.#delayed = undefined;
@@ -248,8 +249,12 @@ export class GarnetListTransport implements SagaTransportPort {
 
   async #stopRecord(record: ListTransportSubscriptionRecord): Promise<void> {
     record.requestStop();
-    await record.readLoopPromise;
-    await record.blockingClient?.quit();
+    await awaitReadLoopBounded(
+      record.readLoopPromise,
+      record.blockingClient,
+      Math.max(1_000, this.#options.blockTimeoutMs + 1_000),
+    );
+    await closeRedisClientBounded(record.blockingClient);
     record.clearRuntime();
   }
 

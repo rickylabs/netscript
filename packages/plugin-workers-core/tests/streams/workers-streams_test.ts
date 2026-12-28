@@ -1,11 +1,11 @@
-import { context, propagation, trace, type Tracer } from 'npm:@opentelemetry/api@^1.9.1';
+import { context, propagation, trace, type Tracer } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { extractContext, withContext } from '@netscript/telemetry/context';
 import {
@@ -207,7 +207,7 @@ function recordingProducer(tracer: Tracer): WorkersStreamProducer {
 function createTelemetryHarness(): Readonly<{
   tracer: Tracer;
   exporter: InMemorySpanExporter;
-  provider: BasicTracerProvider;
+  provider: TracerProvider;
   close(): Promise<void>;
 }> {
   trace.disable();
@@ -217,8 +217,8 @@ function createTelemetryHarness(): Readonly<{
   assert(context.setGlobalContextManager(contextManager));
   assert(propagation.setGlobalPropagator(new W3CTraceContextPropagator()));
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   assert(trace.setGlobalTracerProvider(provider));
   return {

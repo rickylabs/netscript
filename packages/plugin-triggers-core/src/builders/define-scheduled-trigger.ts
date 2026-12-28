@@ -4,10 +4,14 @@ import {
   type ScheduledTriggerDefinition,
   type ScheduledTriggerPayload,
   type ScheduledTriggerSpec,
+  type TriggerCircuitBreakerSpec,
+  type TriggerConcurrencySpec,
   type TriggerContext,
+  type TriggerDeduplicationSpec,
   type TriggerEvent,
   type TriggerHandler,
   type TriggerId,
+  type TriggerRetryPolicy,
   TriggersError,
 } from '../domain/mod.ts';
 
@@ -23,6 +27,10 @@ export type DefineScheduledTriggerSpec<TId extends string = string> =
     id: TId;
     name?: string;
     enabled?: boolean;
+    retry?: TriggerRetryPolicy;
+    concurrency?: TriggerConcurrencySpec;
+    circuitBreaker?: TriggerCircuitBreakerSpec;
+    deduplication?: TriggerDeduplicationSpec;
     description?: string;
     tags?: readonly string[];
     metadata?: Readonly<Record<string, unknown>>;
@@ -46,6 +54,11 @@ export function defineScheduledTrigger<TId extends string>(
 > {
   assertNonEmpty(spec.id, 'Scheduled trigger id is required.');
   assertNonEmpty(spec.cron, 'Scheduled trigger cron expression is required.');
+  if (
+    spec.concurrency && (!Number.isInteger(spec.concurrency.limit) || spec.concurrency.limit < 1)
+  ) {
+    throw TriggersError.validationFailed('Trigger concurrency limit must be a positive integer.');
+  }
   return Object.freeze({
     id: spec.id as TriggerId<TId>,
     kind: 'scheduled',
@@ -55,6 +68,10 @@ export function defineScheduledTrigger<TId extends string>(
     handler,
     cron: spec.cron as CronExpression,
     timezone: spec.timezone,
+    retry: spec.retry ? Object.freeze({ ...spec.retry }) : undefined,
+    concurrency: spec.concurrency ? Object.freeze({ ...spec.concurrency }) : undefined,
+    circuitBreaker: spec.circuitBreaker ? Object.freeze({ ...spec.circuitBreaker }) : undefined,
+    deduplication: spec.deduplication ? Object.freeze({ ...spec.deduplication }) : undefined,
     description: spec.description,
     tags: spec.tags ? Object.freeze([...spec.tags]) : undefined,
     metadata: spec.metadata ? Object.freeze({ ...spec.metadata }) : undefined,

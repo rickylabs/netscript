@@ -414,6 +414,8 @@ export async function verifyWorkspaceJsrProvenance(options: {
   readonly fetcher?: typeof fetch;
   readonly maxRetries?: number;
   readonly retryBaseDelayMs?: number;
+  /** Bounded worker concurrency across workspace members. Default `6`. */
+  readonly concurrency?: number;
 }): Promise<ProvenanceVerificationReport> {
   if (options.packageNames.length === 0) {
     throw new Error('Cannot verify JSR provenance for an empty package list.');
@@ -422,24 +424,34 @@ export async function verifyWorkspaceJsrProvenance(options: {
   if (!options.expectedRunId.trim()) {
     throw new Error('expectedRunId is required for provenance verification.');
   }
-
-  const members: MemberProvenanceCheck[] = [];
-  for (const packageName of options.packageNames) {
-    members.push(
-      await verifyMemberJsrProvenance({
-        packageName,
-        version: options.version,
-        expectedCommitSha: options.expectedCommitSha,
-        expectedRunId: options.expectedRunId,
-        expectedRepository: options.expectedRepository,
-        expectedTag: options.expectedTag,
-        expectedWorkflowPath: options.expectedWorkflowPath,
-        fetcher: options.fetcher,
-        maxRetries: options.maxRetries,
-        retryBaseDelayMs: options.retryBaseDelayMs,
-      }),
-    );
+  const concurrency = options.concurrency ?? 6;
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error(`concurrency must be a positive integer, got: ${concurrency}`);
   }
+
+  const members: MemberProvenanceCheck[] = new Array(options.packageNames.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, options.packageNames.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= options.packageNames.length) return;
+        members[index] = await verifyMemberJsrProvenance({
+          packageName: options.packageNames[index],
+          version: options.version,
+          expectedCommitSha: options.expectedCommitSha,
+          expectedRunId: options.expectedRunId,
+          expectedRepository: options.expectedRepository,
+          expectedTag: options.expectedTag,
+          expectedWorkflowPath: options.expectedWorkflowPath,
+          fetcher: options.fetcher,
+          maxRetries: options.maxRetries,
+          retryBaseDelayMs: options.retryBaseDelayMs,
+        });
+      }
+    }),
+  );
   const verifiedCount = members.filter(
     (m) => m.integrityOk && m.provenanceOk && m.errors.length === 0,
   ).length;

@@ -139,6 +139,7 @@ export type {
   UpdateComponentsMessage,
   UpdateDataModelMessage,
 } from '@netscript/ai/a2ui';
+export type { A2uiMessageChunk, A2uiStreamStatusChunk } from '@netscript/ai/contracts';
 export type {
   McpUiResourceCsp,
   McpUiResourceMeta,
@@ -161,6 +162,11 @@ export {
   NETSCRIPT_CHAT_A2UI_CHUNK,
   NETSCRIPT_CHAT_MCP_APP_CHUNK,
 } from './a2ui/durable-chunks.ts';
+export {
+  type AgentA2uiEncoder,
+  type AgentA2uiEncoderOptions,
+  createAgentA2uiEncoder,
+} from './a2ui/agent-encoder.ts';
 export {
   projectHistoryForModel,
   type ProjectHistoryForModelOptions,

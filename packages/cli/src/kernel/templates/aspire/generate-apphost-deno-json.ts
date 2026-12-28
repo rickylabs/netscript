@@ -12,7 +12,7 @@
 import { resolveLocalImportSpecifier } from '../../adapters/scaffold/import-resolver.ts';
 import { JSR_SPECIFIERS } from '../../constants/jsr-specifiers.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import type { DbEngineChoice } from '../../domain/db-engine.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
@@ -51,7 +51,12 @@ export function appHostDenoRuntimeImports(
     net: 'node:net',
     'vscode-jsonrpc/node.js': APPHOST_VSCODE_JSONRPC_SPECIFIER,
     zod: 'catalog:',
-    ...(dbEngines.includes('postgres') ? { pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}` } : {}),
+    ...(dbEngines.includes('postgres')
+      ? {
+        'drizzle-orm/postgres/client':
+          `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
+      }
+      : {}),
   };
 }
 
@@ -102,7 +107,12 @@ export function reconcileAppHostDenoJson(
   const declared = isRecord(parsed.imports) ? parsed.imports : {};
   const required: Record<string, string> = {
     'vscode-jsonrpc/node.js': APPHOST_VSCODE_JSONRPC_SPECIFIER,
-    ...(dbEngines.includes('postgres') ? { pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}` } : {}),
+    ...(dbEngines.includes('postgres')
+      ? {
+        'drizzle-orm/postgres/client':
+          `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
+      }
+      : {}),
   };
   const missing = Object.entries(required).filter(([name]) => !(name in declared));
   if (missing.length === 0) return null;

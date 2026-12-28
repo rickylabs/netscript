@@ -19,13 +19,11 @@ export interface Receipts {
   labels: Record<string, string>;
   cells: Record<string, Record<string, Cell>>;
   cold: Record<string, number[]>;
-  web: (string | number)[][];
   runtimes: (string | number)[][];
   features: string[];
   support: string[][];
-  lighthouse: number;
 }
-export const next = 'netscript-next', stable = 'netscript-stable';
+export const next = 'netscript-next';
 export const modes: string[] = ['Full application', 'Database only'],
   cpus: number[] = [1, 2, 4],
   groups: string[] = ['All', 'TypeScript', 'Compiled', 'PHP, Python, Ruby, Elixir'];
@@ -60,7 +58,7 @@ export function ordinal(n: number): string {
 }
 export function family(id: string): number {
   if (
-    ['express-prisma', 'nestjs', 'nextjs', 'fastify-prisma', 'adonis', next, stable].includes(id)
+    ['express-prisma', 'nestjs', 'nextjs', 'fastify-prisma', 'adonis', next].includes(id)
   ) return 1;
   if (
     ['go-gin-gorm', 'dotnet-minimal', 'spring', 'axum-seaorm', 'ktor', 'quarkus']
@@ -99,10 +97,10 @@ export function comparison(data: Receipts, state: Selection): Model {
   const { mode, cpu, group } = state;
   const full = mode === 'batteries';
   const cells = data.cells[mode + '.' + cpu];
-  const ids = Object.keys(cells).filter((id) =>
-    !group || family(id) === group || id === next || id === stable
-  ).sort((a, b) => cells[b].rps - cells[a].rps);
-  const rivals = ids.filter((id) => id !== next && id !== stable);
+  const ids = Object.keys(cells).filter((id) => !group || family(id) === group || id === next).sort(
+    (a, b) => cells[b].rps - cells[a].rps,
+  );
+  const rivals = ids.filter((id) => id !== next);
   const vs = rivals.includes(state.vs) ? state.vs : rivals[0];
   const label = (id: string) => data.labels[id] ?? id;
   const values = (
@@ -126,14 +124,12 @@ export function comparison(data: Receipts, state: Selection): Model {
     return { ...s, history, gain: history[2] / history[0] };
   });
   const warm = data.cells['batteries.2'];
-  const cold = [mode, full ? 'raw' : 'batteries'].flatMap((m) =>
-    [next, stable].map((id) => ({
-      name: (id === next ? 'ns-next' : 'ns-stable') + ', ' + modes[+(m === 'raw')],
-      values: data.cold[id + '.' + m],
-      tone: id === next ? 1 as const : 2 as const,
-    }))
-  );
-  const picks = [next, stable, vs];
+  const cold = [mode, full ? 'raw' : 'batteries'].map((m, i) => ({
+    name: modes[+(m === 'raw')],
+    values: data.cold[next + '.' + m],
+    tone: i ? 2 as const : 1 as const,
+  }));
+  const picks = [next, vs];
   return {
     cells,
     stacks,

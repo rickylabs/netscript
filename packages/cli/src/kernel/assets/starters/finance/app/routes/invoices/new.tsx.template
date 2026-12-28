@@ -1,0 +1,178 @@
+/** A new invoice. The service saves it as a draft, and somebody issues it on its own page. */
+import { Alert, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
+import InvoiceLines, { type InvoiceLineText } from '@app/islands/InvoiceLines.tsx';
+import { hasPermission } from '@app/lib/account.ts';
+import { explain, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { textOf } from '@app/lib/forms.ts';
+import { CURRENCIES, parseDecimalInputToCents } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Account } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { TextAreaField } from '../../(_components)/finance-fields.tsx';
+import { BackLink, Section, withOutcome } from '../../(_components)/finance-parts.tsx';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+import { TextField } from '../../(_components)/text-field.tsx';
+
+const TERM_DAYS = 30;
+const DAY = 86_400_000;
+
+interface NewInvoiceData {
+  readonly values: Readonly<Record<string, string>>;
+  readonly lines: readonly InvoiceLineText[];
+  readonly error?: string;
+}
+
+interface NewInvoiceProps extends NewInvoiceData {
+  readonly account?: Account;
+  readonly locale: string;
+}
+
+function NewInvoicePage({ account, values, lines, error, locale }: NewInvoiceProps) {
+  if (!hasPermission(account, 'invoices.write')) {
+    return <PermissionDenied title='New invoice' permission='invoices.write' account={account} />;
+  }
+  const currency = values.currency ?? account?.reportingCurrency ?? 'USD';
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        class='finance-heading'
+        breadcrumb={<BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>}
+        title='New invoice'
+        description='Saved as a draft. The customer owes nothing until you issue it.'
+      />
+      {error && <Alert variant='destructive' title='The invoice was not saved'>{error}</Alert>}
+      <form method='post' class='finance-form' f-client-nav={false}>
+        <Section title='Customer'>
+          <div class='finance-fields'>
+            <TextField
+              name='customerName'
+              label='Name'
+              required
+              maxLength={160}
+              placeholder='Harbor Studio'
+              value={values.customerName}
+            />
+            <TextField
+              name='customerEmail'
+              label='Billing email'
+              type='email'
+              required
+              placeholder='billing@harbor.example'
+              value={values.customerEmail}
+            />
+            <TextField
+              name='dueDate'
+              label='Due date'
+              type='date'
+              required
+              help={`Set to ${TERM_DAYS} days from today.`}
+              value={values.dueDate ??
+                new Date(Date.now() + TERM_DAYS * DAY).toISOString().slice(0, 10)}
+            />
+          </div>
+        </Section>
+        <Card class='finance-section'>
+          <InvoiceLines
+            lines={lines}
+            tax={values.tax}
+            currency={currency}
+            currencies={[...new Set([currency, ...CURRENCIES])]}
+            locale={locale}
+          />
+        </Card>
+        <Card class='finance-section'>
+          <div class='finance-fields' data-first='true'>
+            <TextAreaField
+              name='notes'
+              label='Note to the customer'
+              maxLength={500}
+              rows={3}
+              placeholder='Payment instructions or a purchase order number'
+              value={values.notes}
+            />
+          </div>
+        </Card>
+        <div class='finance-submit'>
+          <Button type='submit'>Save draft</Button>
+          <Button type='link' variant='ghost' href={appRoutes.invoices.href()}>Cancel</Button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+export const newInvoicePage = definePage().withRoute(appRoutes.newInvoice)
+  .withMeta(() => ({ title: 'New invoice | {{projectName}}' }))
+  .withLayer('newInvoice', NewInvoicePage, {
+    loader: (ctx) => ({
+      account: ctx.state.account,
+      locale: localeOf(ctx.req),
+      ...((ctx.data as NewInvoiceData | undefined) ?? { values: {}, lines: [] }),
+    }),
+  })
+  .withLayout((slots) => slots.newInvoice())
+  .withHandler('GET', () => ({ data: { values: {}, lines: [] } }))
+  .withHandler('POST', async (ctx) => {
+    const foreign = refuseForeign(ctx.req);
+    if (foreign) return foreign;
+    const form = await ctx.req.formData();
+    const values = {
+      customerName: textOf(form, 'customerName'),
+      customerEmail: textOf(form, 'customerEmail'),
+      currency: (textOf(form, 'currency') || 'USD').toUpperCase(),
+      dueDate: textOf(form, 'dueDate'),
+      tax: textOf(form, 'tax'),
+      notes: textOf(form, 'notes'),
+    };
+    const column = (name: string) => form.getAll(name).map((value) => String(value).trim());
+    const [quantities, prices] = [column('quantity'), column('unitPrice')];
+    const lines = column('description').map((description, index) => ({
+      description,
+      quantity: quantities[index] || '1',
+      unitPrice: prices[index] ?? '',
+    }));
+    const refuse = (error: string) => ({ data: { values, lines, error } });
+    const taxCents = values.tax ? parseDecimalInputToCents(values.tax) : 0;
+    if (taxCents === null && Number(values.tax) !== 0) {
+      return refuse('Enter the tax as an amount, for example 96.00.');
+    }
+    const checked = lines.map(({ description, quantity, unitPrice }) => ({
+      description,
+      quantity: Number(quantity),
+      unitPriceCents: parseDecimalInputToCents(unitPrice) ?? 0,
+    }));
+    const wrongPrice = checked.findIndex(({ unitPriceCents }) => unitPriceCents === 0);
+    if (wrongPrice >= 0) {
+      return refuse(
+        `Enter the unit price of line ${wrongPrice + 1} as an amount, for example 1200.00.`,
+      );
+    }
+    const wrongQuantity = checked.findIndex(({ quantity }) =>
+      !Number.isInteger(quantity) || quantity < 1
+    );
+    if (wrongQuantity >= 0) {
+      return refuse(`Enter a whole number as the quantity of line ${wrongQuantity + 1}.`);
+    }
+    const { client, context } = financeClient(ctx.req);
+    try {
+      const created = await client.invoices.create({
+        customerName: values.customerName,
+        customerEmail: values.customerEmail,
+        currency: values.currency,
+        dueDate: values.dueDate,
+        taxCents: taxCents ?? 0,
+        notes: values.notes || undefined,
+        lines: checked,
+      }, { context });
+      return redirect(
+        withOutcome(appRoutes.invoice.href({ path: { invoice: String(created.id) } }), 'drafted'),
+      );
+    } catch (error) {
+      return refuse(explain(error));
+    }
+  })
+  .build();
+export const { handler, default: page } = newInvoicePage;
+export { page as default };

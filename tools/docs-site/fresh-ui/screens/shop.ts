@@ -79,9 +79,9 @@ export const WEEKS = [
   { label: '28 Nov', value: 53321, tone: 'primary' },
 ] as const;
 
-// Weekly counts add up to the totals above.
-const orders = [582, 615, 608, 769, 608];
-const refunds = [9, 10, 13, 14, 11];
+/** Orders of each week. They add up to the totals above, as the refunds do. */
+export const ORDERS_PER_WEEK: readonly number[] = [582, 615, 608, 769, 608];
+export const REFUNDS_PER_WEEK: readonly number[] = [9, 10, 13, 14, 11];
 
 export const REFUND_RATE = 1.8;
 
@@ -105,7 +105,7 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'success',
     detail: 'from 3,057',
     accent: 'success',
-    weeks: orders,
+    weeks: ORDERS_PER_WEEK,
     icon: 'cart',
   },
   {
@@ -116,7 +116,7 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'success',
     detail: 'from $86.14',
     accent: 'warning',
-    weeks: WEEKS.map(({ value }, week) => value / orders[week]),
+    weeks: WEEKS.map(({ value }, week) => value / ORDERS_PER_WEEK[week]),
     icon: 'receipt',
   },
   {
@@ -127,17 +127,41 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'destructive',
     detail: '57 orders',
     accent: 'destructive',
-    weeks: refunds.map((count, week) => count / orders[week] * 100),
+    weeks: REFUNDS_PER_WEEK.map((count, week) => count / ORDERS_PER_WEEK[week] * 100),
     icon: 'undo',
   },
 ];
 
-/** Revenue of each category, in dollars. */
+/** Revenue of each category, in dollars, with the five weeks before and week by week. */
 export const CATEGORIES = [
-  { label: 'Kitchen', value: 127714, tone: 'primary' },
-  { label: 'Tableware', value: 76928, tone: 'primary' },
-  { label: 'Textiles', value: 51286, tone: 'primary' },
-  { label: 'Home', value: 28992, tone: 'primary' },
+  {
+    label: 'Kitchen',
+    value: 127714,
+    before: 118306,
+    weeks: [22990, 24308, 24410, 31830, 24176],
+    tone: 'primary',
+  },
+  {
+    label: 'Tableware',
+    value: 76928,
+    before: 74420,
+    weeks: [16878, 11186, 12290, 20281, 16293],
+    tone: 'primary',
+  },
+  {
+    label: 'Textiles',
+    value: 51286,
+    before: 44962,
+    weeks: [6593, 12909, 12896, 11186, 7702],
+    tone: 'primary',
+  },
+  {
+    label: 'Home',
+    value: 28992,
+    before: 25639,
+    weeks: [4793, 5400, 5870, 7779, 5150],
+    tone: 'primary',
+  },
 ] as const;
 
 /** Something a person has to look at, with the place where it can be solved. */

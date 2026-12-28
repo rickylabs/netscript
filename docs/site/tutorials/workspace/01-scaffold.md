@@ -8,17 +8,17 @@ next: { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" }
 
 # Scaffold the team workspace
 
-In this chapter you create `my-workspace/`, a NetScript workspace with an example service and a
-Postgres database, and boot it under Aspire. The auth backend, the team database, the provisioning
-job and the route guards in later chapters all attach to this app.
+Create `my-workspace/`, a NetScript workspace with an example service and a Postgres database, and boot
+it under Aspire. The auth backend, team database, provisioning job and route guards in later chapters
+all attach to this app.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -48,7 +48,7 @@ netscript --help
 
 The public command groups are `agent`, `config`, `contract`, `db`, `deploy`, `generate`, `init`, `marketplace`, `plugin`, `service`, `tokens`, `ui:add`, `ui:init`, `ui:list`, `ui:remove` and `ui:update`. If `netscript` is not found, add Deno's install directory to your `PATH` and open a new terminal.
 
-## Step 1 — Preview the scaffold
+## Step 1: Preview the scaffold
 
 `--dry-run` plans the scaffold and prints per-phase file and directory totals without writing to
 disk:
@@ -63,7 +63,7 @@ A clean dry run confirms your flags are valid. The CLI rejects bad combinations,
 This track uses `--db postgres`, the recommended default. You can swap it for `mysql`, `mssql` or
 `sqlite` and follow along the same way; SQLite is file-backed, so it has no Aspire container.
 
-## Step 2 — Create `my-workspace/`
+## Step 2: Create `my-workspace/`
 
 Run the same command without `--dry-run`:
 
@@ -90,7 +90,7 @@ running a health probe; no fixed service port is required.
   ]
 }) }}
 
-## Step 3 — Tour what you got
+## Step 3: Tour what you got
 
 `my-workspace/` has this shape. The rest of the track edits these directories:
 
@@ -98,8 +98,8 @@ running a health probe; no fixed service port is required.
   { name: "my-workspace/", children: [
     { name: "apps/dashboard/", comment: "Fresh frontend (defineFreshApp)" },
     { name: "contracts/", comment: "Shared oRPC + Zod contracts, versioned under versions/v1/" },
-    { name: "services/workspace/", comment: "The example oRPC service (src/main.ts, router.ts) — guarded in chapter 5" },
-    { name: "plugins/", comment: "Plugin registry — empty until you add the auth plugin in chapter 2" },
+    { name: "services/workspace/", comment: "The example oRPC service (src/main.ts, router.ts), guarded in chapter 5" },
+    { name: "plugins/", comment: "Plugin registry (empty until you add the auth plugin in chapter 2)" },
     { name: "database/", comment: "The primary Postgres workspace; a second db is added in chapter 3" },
     { name: "aspire/", comment: "Aspire TypeScript orchestration (native Deno AppHost)" },
     { name: "appsettings.json", comment: "Infrastructure config (Services / Databases / Persistent)" },
@@ -112,13 +112,13 @@ You return to two of them most: **`services/workspace/`** is the oRPC service wh
 protect in chapter 5, and **`plugins/`** is where the `auth` plugin lands in chapter 2. Everything
 takes its types from `contracts/`, the typed seam between your services and any client.
 
-{{ comp callout { type: "note", title: "Where is packages/?" } }}
+{{ comp callout { type: "note", title: "The packages/ directory" } }}
 If you scaffolded from a checkout of the NetScript repo, you may see a vendored
 <code>packages/</code> directory. A normal JSR install doesn't have one: your project pulls
 <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> throughout this track.
 {{ /comp }}
 
-## Step 4 — Bring up orchestration
+## Step 4: Bring up orchestration
 
 Aspire provisions your database and cache; you don't start containers by hand. Run it from the
 `aspire/` folder so the CLI finds `apphost.mts`:
@@ -164,7 +164,7 @@ deno task check
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` passes.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
 <code>redis</code> healthy in the dashboard? (2) is Docker running (<code>docker info</code>)? (3) did
 you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A
@@ -173,7 +173,7 @@ failed <code>curl</code> usually means the service is still starting: wait a few
 
 ## What you built
 
-A NetScript workspace at `my-workspace/`: a typed `workspace` service at its allocated endpoint, shared contracts,
-a Postgres database and a Redis cache, all orchestrated by Aspire and visible in one dashboard. The
-service still answers anyone. Next, you add an identity layer so the app can tell a team member from
-a stranger.
+`my-workspace/` is a NetScript workspace with a typed `workspace` service at its allocated endpoint,
+shared contracts, a Postgres database and a Redis cache, all orchestrated by Aspire and visible in
+one dashboard. The service still answers anyone. The next step adds an identity layer so the app can
+tell a team member from a stranger.

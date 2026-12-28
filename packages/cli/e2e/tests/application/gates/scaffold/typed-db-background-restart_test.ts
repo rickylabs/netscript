@@ -44,7 +44,7 @@ Deno.test('typed migrate success restarts only the KV background runtimes and pr
     assertEquals(invocations, [
       [
         'resource',
-        `${database}-cli`,
+        'main-cli',
         'migrate',
         '--timeout',
         '60',
@@ -72,7 +72,7 @@ Deno.test('typed migrate failure still falls back to the full AppHost restart', 
   assertEquals(invocations, [
     [
       'resource',
-      'postgres-cli',
+      'main-cli',
       'migrate',
       '--timeout',
       '60',
@@ -101,7 +101,7 @@ Deno.test('a failed targeted restart falls back to the full AppHost restart with
   assertEquals(invocations, [
     [
       'resource',
-      'postgres-cli',
+      'main-cli',
       'migrate',
       '--timeout',
       '60',

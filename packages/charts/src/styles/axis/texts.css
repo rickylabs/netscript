@@ -57,7 +57,7 @@
     opacity: calc(min(var(--at) + 0.0125, 1.0125 - var(--at)) * 80);
   }
   [data-part='rule'] > [data-part='text'] {
-    font-weight: 550;
+    font-weight: min(550, var(--plot-strong));
   }
 
   [data-part='marked'] {
@@ -77,7 +77,7 @@
     b {
       color: var(--plot-ink);
       font-size: var(--plot-title);
-      font-weight: 650;
+      font-weight: var(--plot-strong);
     }
   }
   /* A reader looks at another value, which has a box of its own. */

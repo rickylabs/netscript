@@ -133,7 +133,7 @@ export const PHASE_ONE_EXACT_VERSIONS: Readonly<Record<string, PhaseOnePinPolicy
  * the other projects. Keep every description, NetScript cell and outer page.
  */
 function scaffoldPinSource(path: string, source: string): string {
-  const manual = path === 'docs/site/comparisons/_pg18.json';
+  const manual = path === 'docs/presentation/data/pg18.json';
   const json = manual
     ? source.trim()
     : path === 'docs/presentation/brand/results.js'

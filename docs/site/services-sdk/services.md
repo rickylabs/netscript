@@ -7,9 +7,8 @@ order: 1
 
 # Services & contracts
 
-This page explains how a NetScript service implements a versioned contract and which runtime APIs
-serve it: `defineService`, the fluent builder, OpenAPI, health probes, graceful shutdown, TLS and
-service-level auth.
+`defineService` and `createService` implement versioned contracts on a typed HTTP runtime. The APIs
+cover OpenAPI, health probes, graceful shutdown, TLS and service-level authentication.
 
 A **service** is a typed HTTP runtime that implements an [`@orpc/contract`](/explanation/contracts/)
 definition. You define the versioned public contract (routes with Zod input and output),
@@ -55,9 +54,10 @@ an object and passed to `implement()` from `@orpc/server`. `implement()` returns
 contracts under `contracts/versions/v1/` and re-exports them as `@<project>/contracts`, so a contract
 bump is an explicit, reviewable version directory.
 
-For a database-backed service, the public Zod shape usually starts from a generated schema: run
-`netscript db generate`, import from `@database/zod`, and narrow or extend the model before binding
-it to the route. See the [generated-schema step](/data-persistence/database/#generated-schemas-feed-public-contracts)
+For a database-backed service, the public Zod shape usually starts from a browser-safe DTO schema:
+author or emit `spaces/app/dto.ts` (using `crudSchemas` or `netscript db dto-emit`), import from
+`@database/dto` (or `@database/zod`), and narrow or extend the model before binding it to the
+route. See the [database DTO boundary](/data-persistence/database/#generated-schemas-feed-public-contracts)
 and the [two contract origins](/explanation/contracts/#where-the-public-shape-begins). A service
 without a database authors the same public shape directly.
 
@@ -82,7 +82,7 @@ Because the client imports the same contract object, a renamed field or a change
 compile error in both the handler and the caller. [Contracts](/explanation/contracts/) traces the
 full chain from contract to island.
 
-## Two ways to construct a service
+## defineService and createService {#two-ways-to-construct-a-service}
 
 Workspace services use the one-call `defineService(router, options)`, the default for most
 services. Plugin API services (workers, sagas, auth) use the fluent
@@ -92,12 +92,12 @@ auth middleware, or custom context step by step. Both run the same Hono and oRPC
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Simple — defineService (one-shot)",
+    label: "defineService (one-shot)",
     lang: "ts",
     code: "// services/users/src/main.ts\nimport { defineService } from '@netscript/service';\nimport { router } from './router.ts';\n\n// One call wires CORS, request logging, OpenAPI, RPC, and health endpoints.\nawait defineService(router, {\n  auth: { public: true, reason: 'Public example service; add guards before exposing private data' },\n  name: 'users',\n  version: '1.0.0',\n  port: parseInt(Deno.env.get('PORT') || '3001'), // note: your scaffold's port will differ\n  openapi: { title: 'Users API', description: 'users service' },\n  debug: true,\n});"
   },
   {
-    label: "Advanced — createService().serve() (fluent)",
+    label: "createService().serve() (fluent)",
     lang: "ts",
     code: "// plugins/workers/services/src/main.ts — step-by-step composition\nimport { createService } from '@netscript/service';\nimport { router } from './router.ts';\n\nawait createService(router, { name: 'workers', version: '1.0.0', port: Number(Deno.env.get('PORT')) }) // note: your scaffold's port will differ\n  .withCors()\n  .withLogger()\n  .withOpenAPI({ title: 'Workers API' })\n  .withDocs()\n  .withDatabase(dbClient)\n  .withContext(() => ({ workers: runtime }))\n  .withRPC({ traceContext: true })\n  .withHealth()\n  .withServiceInfo()\n  .onStartup(async () => {/* seed, warm caches */})\n  .serve();"
   }
@@ -123,7 +123,7 @@ preset-only keys below. This is the complete option list.
     { name: "name", type: "string (required)", desc: "Service name used for logging, telemetry, and health-check labels." },
     { name: "version", type: "string?", desc: "Service version (e.g. '1.0.0'); surfaced on /health and the OpenAPI spec." },
     { name: "port", type: "number?", desc: "Default listener port; the generated entrypoint reads Deno.env.get('PORT') first." },
-    { name: "db", type: "DbContext?", desc: "Database context injected as context.db: one Prisma client or a multi-db record. The configured $queryRaw client backs /health/ready." },
+    { name: "db", type: "DbContext?", desc: "Database context injected as context.db: one Drizzle database handle or a multi-target record implementing DbHealthPort for /health/ready." },
     { name: "openapi", type: "{ title?; description? }?", desc: "Turns on the generated OpenAPI spec endpoint and the Scalar docs UI with this title/description." },
     { name: "debug", type: "boolean?", desc: "Enables verbose oRPC logging. Defaults to the NETSCRIPT_DEBUG env var." },
     { name: "auth", type: "ServiceAuthPolicy (required)", desc: "Choose native { authn, authz? } guards or an explicit { public: true, reason } opt-out. The reason must be nonblank; omission fails before startup." },
@@ -149,7 +149,7 @@ A router aggregates versioned handlers, for example
 bound from the implemented contract:
 <code>v1.users.list.handler(async ({ input }) =&gt; { /* return records */ })</code>. In the
 scaffold's <strong>Step 5</strong> the <code>users</code> handlers return seeded in-memory records
-(no database yet). See <a href="/data-persistence/database/">Database</a> to wire Prisma.
+(no database yet). See <a href="/data-persistence/database/">Database &amp; Drizzle</a> to wire Drizzle ORM v1.
 {{ /comp }}
 
 ## Endpoints & ports
@@ -162,7 +162,7 @@ Postgres and Redis first), or when you run it directly with `deno task --cwd ser
   caption: "Users service surface",
   rows: [
     { name: "/api/v1/users/*", type: "HTTP/OpenAPI", desc: "REST surface generated from the contract (list, updateStatus, health)." },
-    { name: "/api/rpc/*", type: "oRPC", desc: "Typed RPC endpoint a generated client calls — same contract object, no drift. This is the served default path (not /rpc)." },
+    { name: "/api/rpc/*", type: "oRPC", desc: "Generated clients call this typed RPC endpoint with the same contract object, so caller and server cannot drift. The served default path is /api/rpc/*, not /rpc." },
     { name: "/health", type: "HTTP", desc: "Liveness/readiness check; anonymous by default (excluded from authn)." },
     { name: "Assigned", type: "port", desc: "The service port allocated at scaffold time (read from Deno.env.get('PORT'))." }
   ]
@@ -198,7 +198,7 @@ them in a host app:
     { name: "createHealthHandler(options?)", type: "→ ServiceHandler", desc: "Runs all checks in parallel, returns an aggregate HealthResponse. options: HealthHandlerOptions { checks?, version?, includeDetails? (default true) }." },
     { name: "createReadinessHandler(checks)", type: "→ ServiceHandler", desc: "Readiness probe: checks is Array<() => Promise<boolean>>; reports not-ready until every check resolves true. Mount at /health/ready." },
     { name: "createLivenessHandler()", type: "→ ServiceHandler", desc: "Liveness probe: 200 OK while the process runs, no dependency checks. Mount at /health/live." },
-    { name: "healthChecks.database(db)", type: "→ HealthCheck", desc: "Pre-built DB probe; runs a $queryRaw `SELECT 1`-style ping against the Prisma client." },
+    { name: "healthChecks.database(db)", type: "→ HealthCheck", desc: "Pre-built DB probe; calls DbHealthPort.checkHealth() against the configured Drizzle database handle." },
     { name: "healthChecks.kv()", type: "→ HealthCheck", desc: "Pre-built check for the KV store." },
     { name: "healthChecks.service(name, baseUrl)", type: "→ HealthCheck", desc: "Probes another service's health endpoint by name + base URL." },
     { name: "healthChecks.custom(name, fn)", type: "→ HealthCheck", desc: "Wraps your own async () => Promise<boolean> as a named check." }
@@ -209,7 +209,7 @@ them in a host app:
   {
     label: "Compose probes by hand",
     lang: "ts",
-    code: "// host/health-routes.ts — readiness + liveness + aggregate health\nimport {\n  createHealthHandler,\n  createLivenessHandler,\n  createReadinessHandler,\n  healthChecks,\n} from '@netscript/service';\nimport { db } from '@database';\n\n// Aggregate health (parallel checks + details)\napp.get('/health', createHealthHandler({\n  version: '1.0.0',\n  checks: [healthChecks.database(db)],\n}));\n\n// Liveness: is the process up?\napp.get('/health/live', createLivenessHandler());\n\n// Readiness: are dependencies reachable?\napp.get('/health/ready', createReadinessHandler([\n  async () => { await db.$queryRaw`SELECT 1`; return true; },\n]));"
+    code: "// host/health-routes.ts — readiness + liveness + aggregate health\nimport {\n  createHealthHandler,\n  createLivenessHandler,\n  createReadinessHandler,\n  healthChecks,\n} from '@netscript/service';\nimport { db } from '@database';\n\n// Aggregate health (parallel checks + details)\napp.get('/health', createHealthHandler({\n  version: '1.0.0',\n  checks: [healthChecks.database(db)],\n}));\n\n// Liveness: is the process up?\napp.get('/health/live', createLivenessHandler());\n\n// Readiness: are dependencies reachable?\napp.get('/health/ready', createReadinessHandler([\n  async () => (await db.checkHealth()).healthy,\n]));"
   }
 ] }) }}
 
@@ -238,12 +238,12 @@ bounds the drain (default `30_000`); when it elapses the service stops anyway, a
     { name: "ShutdownContext", type: "{ reason: ShutdownReason; signal?: Deno.Signal }", desc: "Passed to each hook. signal is set only when reason is 'signal'." },
     { name: "ShutdownReason", type: "'signal' | 'manual' | 'startup-failure'", desc: "Why the drain started: an OS signal, a manual stop() call, or a failed startup hook." },
     { name: "ShutdownHookOutcome", type: "{ ok: boolean; error?: string }", desc: "Per-hook result; error holds a normalized message when a hook throws or rejects." },
-    { name: "ShutdownReport", type: "{ reason; timedOut: boolean; hooks: readonly ShutdownHookOutcome[] }", desc: "Final result of a completed shutdown — the reason, whether the timeout elapsed, and every hook outcome in execution order." }
+    { name: "ShutdownReport", type: "{ reason; timedOut: boolean; hooks: readonly ShutdownHookOutcome[] }", desc: "Final result of a completed shutdown: the reason, whether the timeout elapsed and every hook outcome in execution order." }
   ]
 }) }}
 
 {{ comp.apiTable({
-  caption: "ServeOptions (serve()) — shutdown-relevant keys",
+  caption: "ServeOptions (serve()): shutdown-relevant keys",
   rows: [
     { name: "port", type: "number?", desc: "Preferred listener port; use 0 for an ephemeral port." },
     { name: "signal", type: "AbortSignal?", desc: "External signal that stops the listener when aborted (drives the drain)." },
@@ -257,7 +257,7 @@ bounds the drain (default `30_000`); when it elapses the service stops anyway, a
   {
     label: "onShutdown teardown",
     lang: "ts",
-    code: "// services/users/src/main.ts — drain + teardown on signal or manual stop\nimport { createService } from '@netscript/service';\nimport { router } from './router.ts';\nimport { db } from '@database';\n\nconst running = await createService(router, { name: 'users', version: '1.0.0' })\n  .withRPC()\n  .withHealth()\n  .onShutdown(async ({ reason, signal }) => {\n    // reason: 'signal' | 'manual' | 'startup-failure'\n    audit.record({ event: 'shutdown', reason, signal });\n    await db.$disconnect();\n  })\n  .serve({\n    port: 3001, // note: your scaffold's port will differ\n    drainTimeoutMs: 10_000, // wait up to 10s for in-flight work\n    handleSignals: true,    // SIGINT/SIGTERM/SIGBREAK\n  });\n\n// Later, in tests or a supervisor: trigger the same drain manually.\nawait running.stop();"
+    code: "// services/users/src/main.ts — drain + teardown on signal or manual stop\nimport { createService } from '@netscript/service';\nimport { router } from './router.ts';\nimport { db } from '@database';\n\nconst running = await createService(router, { name: 'users', version: '1.0.0' })\n  .withRPC()\n  .withHealth()\n  .onShutdown(async ({ reason, signal }) => {\n    // reason: 'signal' | 'manual' | 'startup-failure'\n    audit.record({ event: 'shutdown', reason, signal });\n    await db.close();\n  })\n  .serve({\n    port: 3001, // note: your scaffold's port will differ\n    drainTimeoutMs: 10_000, // wait up to 10s for in-flight work\n    handleSignals: true,    // SIGINT/SIGTERM/SIGBREAK\n  });\n\n// Later, in tests or a supervisor: trigger the same drain manually.\nawait running.stop();"
   }
 ] }) }}
 
@@ -296,8 +296,8 @@ ignored.
 {{ comp.apiTable({
   caption: "ServiceTlsOptions (@netscript/service) + env fallback",
   rows: [
-    { name: "cert", type: "string (required)", desc: "PEM-encoded certificate chain — the contents, not a path." },
-    { name: "key", type: "string (required)", desc: "PEM-encoded private key — the contents, not a path." },
+    { name: "cert", type: "string (required)", desc: "PEM-encoded certificate chain contents, not a path." },
+    { name: "key", type: "string (required)", desc: "PEM-encoded private key contents, not a path." },
     { name: "NETSCRIPT_TLS_CERT_FILE", type: "env (path)", desc: "Fallback when tls is omitted: file path to the PEM certificate chain. Both env vars must be set together." },
     { name: "NETSCRIPT_TLS_KEY_FILE", type: "env (path)", desc: "Fallback when tls is omitted: file path to the PEM private key. Both env vars must be set together." }
   ]
@@ -330,7 +330,7 @@ default `/api` is protected and `/health` is anonymous; `AuthnOptions.protect` a
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Fluent — withAuthn / withAuthz",
+    label: "withAuthn / withAuthz (fluent)",
     lang: "ts",
     code: "// Gate a service with a static credential + scope check\nimport { createService } from '@netscript/service';\nimport {\n  createStaticCredentialAuthenticator,\n  createScopeAuthorizer,\n} from '@netscript/service/auth';\nimport { router } from './router.ts';\n\nconst authenticator = createStaticCredentialAuthenticator({\n  credentials: {\n    [Deno.env.get('SERVICE_API_KEY') ?? '']: {\n      subject: 'service:ci',\n      scopes: ['users:write'],\n    },\n  },\n});\nconst authorizer = createScopeAuthorizer({\n  rules: [{ match: () => true, requireScopes: ['users:write'] }],\n  denyByDefault: true,\n});\n\nawait createService(router, { name: 'users', version: '1.0.0', port: 3001 }) // note: your scaffold's port will differ\n  .withRPC()\n  .withAuthn({ authenticator })\n  .withAuthz({ authorizer })\n  .withHealth() // /health stays anonymous\n  .serve();"
   },
@@ -382,7 +382,7 @@ Beyond `serve()`, `createService()` supports three server composition capabiliti
   [Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/).
 - **Non-listening `start()`.** Call `await builder.start({ drainTimeoutMs? })` to run `onStartup`
   hooks, track in-flight calls and streams, and expose a graceful `stop()` handle without binding a
-  TCP port — ideal for hosting services with
+  TCP port for hosting services with
   [`@netscript/sdk/in-process`](/services-sdk/how-to/call-services-in-process/).
 - **Authorizing SSE stream proxies.** Mount revocable Durable Streams proxies with
   `.withStreamProxy(mount)` or `defineService({ streamProxies })`. See

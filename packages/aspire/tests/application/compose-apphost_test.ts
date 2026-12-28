@@ -14,7 +14,9 @@ import { AspireNSPluginContribution } from '../../src/runtime/mod.ts';
 
 class MemoryBuilder implements AspireBuilder {
   readonly resources: AspireResource[] = [];
-  readonly references: Array<{ from: string; to: string; waitFor: boolean }> = [];
+  readonly references: Array<
+    { from: string; to: string; waitFor: boolean; waitForCompletion?: boolean }
+  > = [];
 
   addDenoService(name: string, spec: DenoServiceSpec): AspireResource {
     return this.pushResource(name, 'deno-service', spec.port, spec);
@@ -54,6 +56,10 @@ class MemoryBuilder implements AspireBuilder {
 
   waitFor(from: string, to: string): void {
     this.references.push({ from, to, waitFor: true });
+  }
+
+  waitForCompletion(from: string, to: string): void {
+    this.references.push({ from, to, waitFor: true, waitForCompletion: true });
   }
 
   private pushResource(

@@ -1,0 +1,34 @@
+// netscript-workers-resource: {"kind":"job","id":"export-records","enabled":true,"entrypoint":"workers/jobs/export-records.ts","topic":"default","maxRetries":3,"timeout":120000,"tags":["finance","exports"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { type CallOptions, finance } from '../services.ts';
+
+const payload = z.object({ exportId: z.number().int().positive() });
+
+export interface ExportRecordsPorts {
+  readonly finance: {
+    runExportJob(
+      input: { exportId: number },
+      options: CallOptions,
+    ): Promise<{ readonly id: number; readonly status: string; readonly rowCount: number } | null>;
+  };
+}
+
+/** Generates a formula-safe CSV export stored on the finance service. */
+export function createExportRecordsJob(ports: ExportRecordsPorts = { finance: finance.internal }) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.finance.runExportJob(
+      { exportId: job.payload.exportId },
+      { context: { signal: job.signal } },
+    );
+    await job.reportProgress?.(
+      100,
+      result ? `Export #${result.id} ready (${result.rowCount} rows)` : 'Export job not found',
+    );
+    return createSuccessResult({ exportId: job.payload.exportId, status: result?.status ?? 'missing' });
+  });
+}
+
+export const exportRecordsJob = createExportRecordsJob();
+export default exportRecordsJob;

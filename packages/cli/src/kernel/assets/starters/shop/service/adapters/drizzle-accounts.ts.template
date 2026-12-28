@@ -1,0 +1,38 @@
+/** Finds the person behind a session, and the seller that they work for. */
+import { asc, eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { Principal } from '@netscript/service/auth';
+import { accountPrincipal } from '../application/accounts.ts';
+
+export function createDrizzleAccounts(database: AppDb) {
+  return {
+    async identify(userId: string, session: string): Promise<Principal | undefined> {
+      return await database.spaces.app.execute(async (d) => {
+        const [user] = await d.select({
+          id: appSchema.authUsers.id,
+          name: appSchema.authUsers.name,
+          email: appSchema.authUsers.email,
+        })
+          .from(appSchema.authUsers)
+          .where(eq(appSchema.authUsers.id, userId))
+          .limit(1);
+        if (!user) return undefined;
+        // A person can work for several sellers. The back office opens the first one.
+        const [seller] = await d.select({
+          id: appSchema.sellers.id,
+          name: appSchema.sellers.name,
+          currency: appSchema.sellers.currency,
+        })
+          .from(appSchema.sellerMembers)
+          .innerJoin(appSchema.sellers, eq(appSchema.sellers.id, appSchema.sellerMembers.sellerId))
+          .where(eq(appSchema.sellerMembers.userId, userId))
+          .orderBy(asc(appSchema.sellerMembers.sellerId))
+          .limit(1);
+        return accountPrincipal(
+          { ...user, name: user.name || user.email, seller: seller ?? null },
+          session,
+        );
+      });
+    },
+  };
+}

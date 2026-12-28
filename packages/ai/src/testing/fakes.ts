@@ -54,16 +54,27 @@ export interface FakeTelemetryPort extends TelemetryPort {
  */
 export function createFakeTelemetryPort(): FakeTelemetryPort {
   const records: RecordedTelemetry[] = [];
-  const span: TelemetrySpan = {
-    setAttribute(): void {},
-    recordException(): void {},
-    end(): void {},
-  };
   return {
     records,
     startSpan(name: string, attributes?: TelemetryAttributes): TelemetrySpan {
-      records.push({ kind: 'span', name, attributes });
-      return span;
+      let attrs: Record<string, string | number | boolean> | undefined = attributes !== undefined
+        ? { ...attributes }
+        : undefined;
+      const entry: { kind: 'span'; name: string; attributes?: TelemetryAttributes } = {
+        kind: 'span',
+        name,
+        attributes: attrs,
+      };
+      records.push(entry);
+      return {
+        setAttribute(key: string, value: string | number | boolean): void {
+          attrs ??= {};
+          attrs[key] = value;
+          entry.attributes = attrs;
+        },
+        recordException(): void {},
+        end(): void {},
+      };
     },
     recordEvent(name: string, attributes?: TelemetryAttributes): void {
       records.push({ kind: 'event', name, attributes });

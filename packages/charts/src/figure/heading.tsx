@@ -31,7 +31,7 @@ export function Heading(props: HeadingProps): VNode {
         )}
       </div>
       {(actions || pause) && <div data-part='actions'>{actions}{pause}</div>}
-      {(figure !== undefined || note) && (
+      {(figure !== undefined && figure !== false || note) && (
         <p data-part='total'>
           <strong data-part='value'>{blank ? DASH : figure}</strong>
           {change && !blank && <b data-part='change'>{change}</b>}

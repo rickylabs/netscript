@@ -1,0 +1,6 @@
+/** Opens the print dialog of the browser, which can also save a PDF. */
+import { Button } from '@app/components/ui/mod.ts';
+
+export default function PrintButton() {
+  return <Button type='button' variant='outline' onClick={() => print()}>Print</Button>;
+}

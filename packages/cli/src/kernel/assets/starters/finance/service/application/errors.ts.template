@@ -1,0 +1,39 @@
+/** Domain and application errors mapped to HTTP status codes by the v1 router. */
+
+export class FinanceForbiddenError extends Error {
+  override readonly name = 'FinanceForbiddenError';
+
+  constructor(
+    message: string,
+    readonly requiredPermission?: string,
+  ) {
+    super(message);
+  }
+}
+
+export class FinanceValidationError extends Error {
+  override readonly name = 'FinanceValidationError';
+
+  constructor(
+    message: string,
+    readonly field?: string,
+  ) {
+    super(message);
+  }
+}
+
+export class FinanceConflictError extends Error {
+  override readonly name = 'FinanceConflictError';
+
+  constructor(message: string) {
+    super(message);
+  }
+}
+
+export class FinanceNotFoundError extends Error {
+  override readonly name = 'FinanceNotFoundError';
+
+  constructor(message: string) {
+    super(message);
+  }
+}

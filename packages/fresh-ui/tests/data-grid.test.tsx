@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { h } from 'preact';
-import { render } from 'npm:preact-render-to-string@^6.7.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { DataGrid } from '../mod.ts';
 import type { DataGridColumn, DataGridProps, DataGridState } from '../mod.ts';
 

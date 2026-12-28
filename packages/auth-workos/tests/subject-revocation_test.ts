@@ -316,6 +316,182 @@ Deno.test('WorkOS provider clock ahead of logout is covered by the skew margin a
   assertEquals(await store.isRevoked('bob', 'skewed', Date.parse(cutoff)), false);
 });
 
+Deno.test('WorkOS v12 Date session timestamps preserve millisecond precision across the skew boundary and reject invalid Date', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const store = createWorkosRevocationStore(kv);
+  await store.revokeSubject('alice', cutoff);
+  const delivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(delivery);
+  const revoked: string[] = [];
+  await revokeWorkosSubjectPage(
+    store,
+    {
+      userManagement: {
+        listSessions: () =>
+          Promise.resolve({
+            data: [
+              {
+                id: 'boundary-date',
+                userId: 'alice',
+                createdAt: new Date('2026-10-11T12:01:00.000Z'),
+              },
+              {
+                id: 'after-1ms-date',
+                userId: 'alice',
+                createdAt: new Date('2026-10-11T12:01:00.001Z'),
+              },
+            ],
+            listMetadata: {},
+          }),
+        revokeSession: ({ sessionId }) => {
+          revoked.push(sessionId);
+          return Promise.resolve();
+        },
+      },
+    },
+    delivery,
+    new AbortController().signal,
+  );
+  assertEquals(revoked, ['boundary-date']);
+  assertEquals(await store.isRevoked('alice', 'boundary-date', Date.parse(cutoff) + 60_000), true);
+  assertEquals(
+    await store.isRevoked('alice', 'after-1ms-date', Date.parse(cutoff) + 60_001),
+    false,
+  );
+
+  await store.revokeSubject('carol', cutoff);
+  const carolDelivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(carolDelivery);
+  await assertRejects(
+    () =>
+      revokeWorkosSubjectPage(
+        store,
+        {
+          userManagement: {
+            listSessions: () =>
+              Promise.resolve({
+                data: [{ id: 'bad', userId: 'carol', createdAt: new Date(NaN) }],
+                listMetadata: {},
+              }),
+            revokeSession: () => Promise.resolve(),
+          },
+        },
+        carolDelivery,
+        new AbortController().signal,
+      ),
+    Error,
+    'invalid session creation time',
+  );
+});
+
+Deno.test('WorkOS listSessions 404 for deleted user completes global logout and clears fence', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const store = createWorkosRevocationStore(kv);
+  await store.revokeSubject('deleted-user', cutoff);
+  const delivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(delivery);
+  const notFound = Object.assign(new Error('User not found'), {
+    name: 'NotFoundException',
+    status: 404,
+  });
+  await revokeWorkosSubjectPage(
+    store,
+    {
+      userManagement: {
+        listSessions: () => Promise.reject(notFound),
+        revokeSession: () => Promise.resolve(),
+      },
+    },
+    delivery,
+    new AbortController().signal,
+  );
+  assertEquals(await store.nextDelivery(Date.parse(cutoff)), undefined);
+  assertEquals(await store.isRevoked('deleted-user', 'new', Date.parse(cutoff) + 1000), false);
+  assertEquals(await store.isRevoked('deleted-user', 'old', Date.parse(cutoff)), true);
+});
+
+Deno.test('WorkOS page isolates per-session failures, skips non-active sessions, and confirms 404/already-ended', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const store = createWorkosRevocationStore(kv, { now: () => Date.parse(cutoff) });
+  await store.revokeSubject('alice', cutoff);
+  const delivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(delivery);
+  const called: string[] = [];
+  await assertRejects(
+    () =>
+      revokeWorkosSubjectPage(
+        store,
+        {
+          userManagement: {
+            listSessions: () =>
+              Promise.resolve({
+                data: [
+                  { id: 'already-ended', userId: 'alice', createdAt: cutoff, status: 'ended' },
+                  { id: 'transient-fail', userId: 'alice', createdAt: cutoff, status: 'active' },
+                  { id: 'gone-404', userId: 'alice', createdAt: cutoff, status: 'active' },
+                  { id: 'succeeds', userId: 'alice', createdAt: cutoff, status: 'active' },
+                ],
+                listMetadata: {},
+              }),
+            revokeSession: ({ sessionId }) => {
+              called.push(sessionId);
+              if (sessionId === 'transient-fail') return Promise.reject(new Error('upstream 502'));
+              if (sessionId === 'gone-404') {
+                return Promise.reject(Object.assign(new Error('Not found'), { status: 404 }));
+              }
+              return Promise.resolve();
+            },
+          },
+        },
+        delivery,
+        new AbortController().signal,
+      ),
+    Error,
+    'upstream 502',
+  );
+  // Non-active session was skipped upstream, while gone-404 and succeeds still ran despite transient-fail.
+  assertEquals(called, ['transient-fail', 'gone-404', 'succeeds']);
+  // Confirmed sessions received expiry; failed session retains indefinite tombstone and job stays queued.
+  assert(
+    (await kv.get<{ expiresAt?: number }>([
+      'auth-workos',
+      'revocation',
+      'session',
+      'alice',
+      'already-ended',
+    ]))?.value.expiresAt,
+  );
+  assert(
+    (await kv.get<{ expiresAt?: number }>([
+      'auth-workos',
+      'revocation',
+      'session',
+      'alice',
+      'gone-404',
+    ]))?.value.expiresAt,
+  );
+  assert(
+    (await kv.get<{ expiresAt?: number }>([
+      'auth-workos',
+      'revocation',
+      'session',
+      'alice',
+      'succeeds',
+    ]))?.value.expiresAt,
+  );
+  assertEquals(
+    (await kv.get<{ expiresAt?: number }>([
+      'auth-workos',
+      'revocation',
+      'session',
+      'alice',
+      'transient-fail',
+    ]))?.value.expiresAt,
+    undefined,
+  );
+  assert(await store.nextDelivery(Date.parse(cutoff)));
+});
+
 Deno.test('WorkOS refresh identity changes have a distinct reason without emitting a cookie', async () => {
   await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
   const revocations = createWorkosRevocationStore(kv);

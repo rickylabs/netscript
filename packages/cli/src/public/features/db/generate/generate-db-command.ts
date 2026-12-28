@@ -1,5 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
-import { Command } from '@cliffy/command';
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 /**
  * @module public/features/db/generate/generate-db-command
  */
@@ -12,7 +11,7 @@ import {
 /** Public `db generate` command owner. */
 export class GenerateDbCommand extends DbOperationCommand {
   constructor(dependencies: DbOperationCommandDependencies) {
-    super('generate', 'Generate Prisma client and Zod schemas', dependencies);
+    super('generate', 'Generate Drizzle SQL migrations and schema snapshots', dependencies);
   }
 }
 

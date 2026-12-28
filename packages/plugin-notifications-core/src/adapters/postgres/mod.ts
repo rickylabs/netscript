@@ -2,8 +2,8 @@
  * PostgreSQL adapter implementing all six notification Store Ports plus the transactional
  * Unit-of-Work port (`#2902`), with first-class support for joining an active host transaction.
  *
- * Compatible with `@netscript/database/pg-fast` (`adaptPgFastClient`), Prisma interactive
- * transactions (`adaptPrismaSqlClient`), and `pg` (`adaptPgPoolClient`).
+ * Compatible with `@netscript/database/pg-fast` (`adaptPgFastClient`) and
+ * `pg` (`adaptPgPoolClient`).
  *
  * @module
  */
@@ -74,7 +74,6 @@ import {
 export {
   adaptPgFastClient,
   adaptPgPoolClient,
-  adaptPrismaSqlClient,
   buildNotificationsPostgresSchemaSql,
   buildNotificationsPostgresSchemaStatements,
   buildNotificationsPostgresSchemaUpgradeStatements,
@@ -87,7 +86,6 @@ export {
   type PgPoolLikeClient,
   type PostgresNotificationSchemaOptions,
   type PostgresNotificationTables,
-  type PrismaLikeSqlClient,
   resolvePostgresNotificationTables,
 } from './schema.ts';
 export {

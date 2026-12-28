@@ -1,0 +1,29 @@
+{{# A page that draws its whole window itself, without the header, the sidebar and the footer of the docs. #}}
+<!doctype html>
+<html lang="en" data-scheme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="netscript-version" content="{{ releaseVersion }}" />
+    <title>{{ title }} | NetScript</title>
+    <meta name="description" content="{{ description }}" />
+    <link rel="icon" href="{{ '/favicon.svg' |> url }}" type="image/svg+xml" />
+    <link rel="preload" href="{{ '/assets/fonts/host-grotesk-latin.woff2' |> url }}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{{ '/styles/fonts.css' |> url }}" />
+    <script>
+      (() => {
+        let scheme;
+        try { scheme = localStorage.getItem("ns-theme"); } catch (_) {}
+        if (scheme !== "light" && scheme !== "dark") {
+          scheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.scheme = scheme;
+      })();
+    </script>
+  </head>
+  <body>
+    <article class="ns-prose" data-pagefind-body data-pagefind-filter="lane:{{ getDocsLane(url).label }}">
+      {{ content }}
+    </article>
+  </body>
+</html>

@@ -23,18 +23,22 @@ export interface DenoDeployInvocation {
   readonly prod?: boolean;
   /** Entrypoint module argument passed to `deno deploy`. */
   readonly entrypoint?: string;
-  /** Path to an env file loaded via `deno deploy env load`. */
+  /** Path to an env file loaded via `--env-file`. */
   readonly envFile?: string;
+  /** For `logs`: capture currently available logs and exit instead of streaming live (`--once`). */
+  readonly once?: boolean;
 }
 
 /** Normalized result of a `deno deploy` invocation. */
 export interface DenoDeployCliResult {
   /** Process exit code (0 = success). */
   readonly code: number;
-  /** Captured standard output. */
+  /** Captured standard output (empty when {@link streamed} is true). */
   readonly stdout: string;
-  /** Captured standard error. */
+  /** Captured standard error (empty when {@link streamed} is true). */
   readonly stderr: string;
+  /** True when stdout/stderr streamed directly to the caller's terminal. */
+  readonly streamed?: boolean;
 }
 
 /**
@@ -44,11 +48,9 @@ export interface DenoDeployCliResult {
 export interface DenoDeployCliPort {
   /** `deno deploy [--prod] [--org] [--app] [--env-file] [entrypoint]`. */
   deploy(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult>;
-  /** `deno deploy logs [--org] [--app]`. */
+  /** `deno deploy logs [--org] [--app] [--once]`. */
   logs(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult>;
-  /** `deno deploy delete [--org] [--app]` (bring the deployment down). */
-  remove(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult>;
-  /** `deno deploy show [--org] [--app]` (report deployment status). */
+  /** `deno deploy apps get [--org] [--app]` (report application status). */
   status(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult>;
 }
 

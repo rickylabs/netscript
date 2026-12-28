@@ -206,7 +206,7 @@ Deno.test('service client schema precondition rejects a project before database 
     await assertRejects(
       () => assertGeneratedServiceSchemaReady(projectRoot),
       Error,
-      'database/<engine>/schema/.generated/zod/crud.ts',
+      'database/<engine>/spaces/app/dto.ts',
     );
   } finally {
     await Deno.remove(projectRoot, { recursive: true });

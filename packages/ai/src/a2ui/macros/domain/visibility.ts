@@ -11,7 +11,8 @@
  * @module
  */
 
-import { applyDataModelUpdate, resolveJsonPointer } from '../../domain/json-pointer.ts';
+import { resolveJsonPointer } from '../../domain/json-pointer.ts';
+import { applyDataModelUpdate } from '../../domain/schema/data-model.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 import {
   buildTemplateScopeMap,

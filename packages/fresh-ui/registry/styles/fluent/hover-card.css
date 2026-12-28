@@ -1,0 +1,12 @@
+/* What a hover card looks like inside. */
+.ns-hover-card__content {
+  padding: 16px;
+}
+
+.ns-hover-card__avatar {
+  border-radius: 50%;
+}
+
+.ns-hover-card__content :is([data-part='description'], [data-part='meta']) {
+  color: var(--ns-fluent-text-secondary, var(--ns-muted-fg));
+}

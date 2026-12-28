@@ -1,11 +1,11 @@
 /** Build the shipped scaffold loader without traversing optional server providers. */
 import { join, toFileUrl } from '@std/path';
 // deno-lint-ignore no-import-prefix -- Tool-only import uses the existing root catalog pin without changing consumer import maps.
-import { build } from 'npm:vite@8.4.1';
+import { build } from 'npm:vite@8.4.4';
 import { readTemplateAssetSync } from '../../../packages/cli/src/kernel/adapters/templates/template-asset.ts';
 import { TEMPLATE_KEYS } from '../../../packages/cli/src/kernel/assets/manifest.ts';
 
-const PROVIDER_SPECIFIER = 'npm:@tanstack/ai@0.68.0';
+const PROVIDER_SPECIFIER = 'npm:@tanstack/ai@1.16.0';
 const RUNTIME_LOAD = "await loadAiModule<AiRuntime>(root, 'ai.ts')";
 const REGRESSION_LOAD =
   "await Object.values(import.meta.glob<AiRuntime>('../../../ai/ai.ts'))[0]?.()";

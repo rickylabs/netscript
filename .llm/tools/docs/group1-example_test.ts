@@ -170,7 +170,7 @@ Deno.test('the scaffold discovers the export, registers both triggers and runs t
       return result.text;
     };
     await run(`set -e
-netscript db generate --offline
+netscript db generate --offline --name invitations
 deno check --unstable-kv workers/tasks/export-members.ts workers/jobs/record-mail-bounce.ts \\
   workers/jobs/expire-invitations.ts triggers/mail-bounced.ts triggers/expire-invitations.ts \\
   .netscript/generated/plugin-workers/job-registry.ts .netscript/generated/plugin-triggers/triggers.registry.ts`);
@@ -201,26 +201,34 @@ NETSCRIPT_TASKS_DIR="$PWD" ${cli} run-task export-members --env='${env}'`);
     }
 
     await run(`set -e
-export SQLITE_URI="file:$PWD/invitations.db"
-deno task --cwd database/sqlite db:push
+export ConnectionStrings__main="$PWD/invitations.db"
+netscript db migrate --url "$ConnectionStrings__main"
 deno eval --unstable-kv '
 import assert from "node:assert/strict";
 import { InProcessJobRunner } from "@netscript/plugin-workers-core/runtime";
-import { db } from "./database/mod.ts";
+import { appSchema, db } from "./database/mod.ts";
 import { registry as jobs } from "./.netscript/generated/plugin-workers/job-registry.ts";
 import { registry as triggers } from "./.netscript/generated/plugin-triggers/triggers.registry.ts";
 
+const { eq, invitations, members } = appSchema;
 assert.equal(triggers.get("mail-bounced")?.kind, "webhook");
 assert.equal(triggers.get("expire-invitations")?.kind, "scheduled");
-const member = await db.client.member.create({ data: { name: "Li", email: "li@acme.example" } });
+const [member] = await db.spaces.app.execute((tx) =>
+  tx.insert(members).values({ name: "Li", email: "li@acme.example" }).returning()
+);
 assert.ok(member.updatedAt instanceof Date);
-const invitations = db.client.invitation;
-const old = await invitations.create({
-  data: { email: "ada@acme.example", createdAt: new Date("2026-01-01T02:00:00Z") },
-});
-const fresh = await invitations.create({
-  data: { email: "zoe@acme.example", createdAt: new Date("2026-01-01T02:00:01Z") },
-});
+const [old] = await db.spaces.app.execute((tx) =>
+  tx.insert(invitations).values({
+    email: "ada@acme.example",
+    createdAt: new Date("2026-01-01T02:00:00Z"),
+  }).returning()
+);
+const [fresh] = await db.spaces.app.execute((tx) =>
+  tx.insert(invitations).values({
+    email: "zoe@acme.example",
+    createdAt: new Date("2026-01-01T02:00:01Z"),
+  }).returning()
+);
 const runner = new InProcessJobRunner({ registry: jobs });
 const dispatch = async (id, payload) => {
   assert.ok(jobs.has(id), id);
@@ -239,11 +247,16 @@ assert.deepEqual(await dispatch("record-mail-bounce", changed), { recorded: 0 })
 const expiry = { scheduledAt: "${scheduledAt}" };
 assert.deepEqual(await dispatch("expire-invitations", expiry), { expired: 1 });
 assert.deepEqual(await dispatch("expire-invitations", expiry), { expired: 0 });
-const saved = await invitations.findUniqueOrThrow({ where: { id: old.id } });
+const [saved] = await db.spaces.app.execute((tx) =>
+  tx.select().from(invitations).where(eq(invitations.id, old.id))
+);
 assert.equal(saved.bounceReason, bounce.reason);
 assert.equal(saved.expiredAt.toISOString(), expiry.scheduledAt);
-assert.deepEqual(await invitations.findUniqueOrThrow({ where: { id: fresh.id } }), fresh);
-await db.disconnect();
+const [freshSaved] = await db.spaces.app.execute((tx) =>
+  tx.select().from(invitations).where(eq(invitations.id, fresh.id))
+);
+assert.deepEqual(freshSaved, fresh);
+await db.close();
 '`);
   } finally {
     await workspace.remove();

@@ -79,6 +79,7 @@ Diagnostics, traced-job helpers, and the instrumentation registry contract.
 | `describeTelemetryConfig` | function | `function describeTelemetryConfig(): TelemetryConfigDescription` | Describe the effective configuration for diagnostics. |
 | `isTelemetryEnabled` | function | `function isTelemetryEnabled(): boolean` | Whether telemetry is enabled in the current environment. |
 | `getServiceName` | function | `function getServiceName(): string` | Resolve the configured OTEL service name. |
+| `isDevelopmentRun` | function | `function isDevelopmentRun(): boolean` | Return whether `NETSCRIPT_ENV` is `development` and none of `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`, `DOTNET_ENVIRONMENT` and `ASPNETCORE_ENVIRONMENT` names another environment. |
 | `getOtlpEndpoint` | function | `function getOtlpEndpoint(): string \| undefined` | Resolve the OTLP exporter endpoint, if set. |
 | `getOtelEnvVars` | function | `function getOtelEnvVars(): Record<string, string>` | Collect the resolved OTEL environment variables. |
 | `OTEL_ENV_VARS` | const | `const OTEL_ENV_VARS` | Map of the supported OTEL environment variable names. |
@@ -308,7 +309,13 @@ executor. The attribute builders and closed vocabularies live in `@netscript/tel
 
 ## SDK process ownership
 
-The opt-in `OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
+The opt-in `OtelSdkTracerProvider` loads OpenTelemetry JS SDK 3.x packages dynamically
+(`@opentelemetry/sdk-trace`, `@opentelemetry/sdk-metrics`, `@opentelemetry/resources`,
+`@opentelemetry/core`, `@opentelemetry/context-async-hooks`, and
+`@opentelemetry/exporter-*-otlp-http`). Node consumers running the OpenTelemetry JS SDK 3.x and
+`@opentelemetry/instrumentation` line require Node 22.15 or newer.
+
+`OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
 signal listeners before awaiting exporters. It does not terminate the process or select an exit
 code. NetScript service and child runtimes own termination after their work and resource drains.
 Standalone SDK embedders must compose a runtime or install their own signal/exit policy; explicit

@@ -124,15 +124,33 @@ export function findRunningAppHost(statusJson: string, apphostPath: string): boo
   });
 }
 
+/** Map a CLI database operation onto the generated Drizzle workspace task suffix. */
+export function resolveDrizzleTaskOperation(
+  operation: DbOperationRequest['operation'],
+): string {
+  switch (operation) {
+    case 'deploy':
+    case 'init':
+      return 'migrate';
+    case 'validate':
+      return 'check';
+    case 'introspect':
+      return 'pull';
+    default:
+      return operation;
+  }
+}
+
 export function buildDbCliEnv(
   operation: DbOperationRequest['operation'],
   configKey: string,
   migrationName?: string,
   interactive?: boolean,
+  spaceId?: string,
 ): Record<string, string> {
   return {
     ASPIRE_CLI_START_TIMEOUT: String(resolveDbCliTimeoutSeconds()),
-    ...buildDbTaskEnv(operation, configKey, migrationName, interactive),
+    ...buildDbTaskEnv(operation, configKey, migrationName, interactive, spaceId),
   };
 }
 
@@ -142,13 +160,19 @@ export function buildDbTaskEnv(
   configKey: string,
   migrationName?: string,
   interactive?: boolean,
+  spaceId?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {
-    NETSCRIPT_PRISMA_OPERATION: operation,
-    NETSCRIPT_PRISMA_TARGET: configKey,
+    NETSCRIPT_DB_DRIVER: 'drizzle',
+    NETSCRIPT_DB_OPERATION: operation,
+    NETSCRIPT_DB_TASK_OPERATION: resolveDrizzleTaskOperation(operation),
+    NETSCRIPT_DB_TARGET: configKey,
   };
   if (migrationName) {
-    env.PRISMA_MIGRATION_NAME = migrationName;
+    env.NETSCRIPT_DB_MIGRATION_NAME = migrationName;
+  }
+  if (spaceId) {
+    env.NETSCRIPT_DB_SPACE = spaceId;
   }
   if (interactive !== undefined) {
     env.NETSCRIPT_MIGRATION_INTERACTIVE = String(interactive);

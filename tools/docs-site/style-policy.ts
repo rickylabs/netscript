@@ -204,7 +204,9 @@ export function analyzeStylePolicy(sources: StyleSource[]): StyleFinding[] {
         .test(part) ||
       /\[aria-invalid\s*=\s*(?:"true"|'true'|true)\s*\]/.test(part) || /\.ns-error\b/.test(part)
     );
-    if (red(value) && !logo && !error) finding(entry, 'red-outside-state');
+    // The one part of a figure that its page is about.
+    const subject = selectors.every((part) => /\.dg-signal$/.test(part.trim()));
+    if (red(value) && !logo && !error && !subject) finding(entry, 'red-outside-state');
   }
   return findings;
 }

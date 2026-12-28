@@ -64,6 +64,9 @@ const HTML_RAW_TEXT = new Set([
 /** Keep comments and quoted attributes whole when reading an HTML block's tags. */
 const HTML_TAG = /<!--[\s\S]*?-->|<\/?([a-z][a-z0-9-]*)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 
+/** The end of a component can follow a code block without an empty line, as a paragraph of its own. */
+const CLOSING_TAGS = /^(?:\s*<\/[a-z][a-z0-9-]*>)+\s*$/i;
+
 interface AlertMeta {
   readonly kind: CalloutType;
   readonly marker: string;
@@ -174,7 +177,9 @@ export function markdownAlerts(instance: object, options: MarkdownAlertsOptions 
     const htmlContainers: string[] = [];
     for (let index = 0; index < tokens.length; index++) {
       const open = tokens[index];
-      if (open.type === 'html_block') {
+      if (
+        open.type === 'html_block' || (open.type === 'inline' && CLOSING_TAGS.test(open.content))
+      ) {
         trackHtmlContainers(open.content, htmlContainers);
         continue;
       }

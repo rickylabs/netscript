@@ -11,13 +11,14 @@ import {
 for (const path of ['/api/v1/auth/signout', '/api/rpc/v1/auth/signout', '/api/rpc/v1/signout']) {
   Deno.test(`WorkOS everywhere signout ends both subject sessions over ${path}`, async () => {
     await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+    const now = new Date();
     const revocations = createWorkosRevocationStore(kv);
     const backend = createWorkosBackend({
-      workos: sessionClient(),
+      workos: sessionClient(Math.floor(now.getTime() / 1000) - 60),
       cookiePassword: 'x'.repeat(32),
       cookie: { name: '__Host-ns_session' },
       revocations,
-      now: () => new Date(cutoff),
+      now: () => now,
     });
     const registry = createAuthBackendRegistry(new Map([['workos', backend]]), 'workos');
     await using service = await serveAuthTestService(registry);

@@ -3,6 +3,7 @@ import { assertNativeDenoAppHost } from '../../../../kernel/adapters/aspire/apph
 import { reconcileBrowserAuth } from '../../../../kernel/adapters/plugin/browser-auth-reconciler.ts';
 import { join } from '@std/path';
 
+import { regenerateDrizzleSpacesRegistry } from '../../../../kernel/adapters/plugin/db-integration.ts';
 import { reconcilePluginReferences } from '../../../../kernel/adapters/plugin/plugin-reference-reconciler.ts';
 import { regenerateAspireHelpersWithDependencies } from '../../../../kernel/adapters/service/workspace-mutator.ts';
 import { IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
@@ -105,6 +106,13 @@ export async function removePlugin(
       .removeNetScriptConfigPlugin(input.projectRoot, input.pluginName);
     const removedGeneratedDirs = await removeExistingDirs(plan.generatedDirs, dependencies.fs);
     const removedSchemaDirs = await removeExistingDirs(plan.schemaDirs, dependencies.fs);
+    if (removedSchemaDirs.length > 0) {
+      await regenerateAffectedSpaceRegistries(
+        input.projectRoot,
+        dependencies.fs,
+        dependencies.scaffolder,
+      );
+    }
     const removedPluginDir = await removeExistingDir(plan.pluginDir, dependencies.fs);
     await reverseManagedRootDenoJson(input.projectRoot, plan.installState, dependencies.fs);
     if (!await hasConfiguredPlugins(input.projectRoot, dependencies.fs)) {
@@ -155,6 +163,19 @@ export async function removePlugin(
       `Unable to remove plugin "${input.pluginName}". Project state was rolled back.`,
       { cause: error },
     );
+  }
+}
+
+async function regenerateAffectedSpaceRegistries(
+  projectRoot: string,
+  fs: FileSystemPort,
+  scaffolder?: ScaffolderPort,
+): Promise<void> {
+  const databaseRoot = join(projectRoot, 'database');
+  if (!await fs.exists(databaseRoot)) return;
+  for (const entry of await fs.readDir(databaseRoot)) {
+    if (!entry.isDirectory) continue;
+    await regenerateDrizzleSpacesRegistry(projectRoot, entry.name, fs, scaffolder);
   }
 }
 

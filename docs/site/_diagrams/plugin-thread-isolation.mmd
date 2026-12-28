@@ -1,10 +1,13 @@
-%% Source for assets/diagrams/plugin-thread-isolation.svg
 flowchart TB
-  API["Plugin API service process"] -->|enqueue| Queue["Durable queue"]
-  Queue --> Jobs
-  subgraph Background["Background worker service process"]
-    Jobs["In-process job handlers<br/>Shared isolate and event loop<br/>Cooperative async concurrency"]
-    Tasks["Task executor"]
+  accTitle: Processes of the workers plugin
+  api(["Plugin API<br/>service process"])
+  queue[("Durable queue")]
+  subgraph background["Background worker service process"]
+    jobs(["In-process job handlers<br/>Shared isolate and event loop<br/>Cooperative async concurrency"]):::strong
+    tasks(["Task executor"])
   end
-  Tasks --> Child["Task subprocess<br/>Separate OS process"]
-  Reserved["web-worker / subprocess job-runner modes<br/>Reserved; not implemented"]
+  child(["Task subprocess<br/>Separate OS process"])
+  api -->|enqueue| queue
+  queue --> jobs
+  queue --> tasks
+  tasks --> child

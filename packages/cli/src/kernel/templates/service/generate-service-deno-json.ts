@@ -10,6 +10,7 @@
 import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
+import type { DatabaseDriver, DbEngine } from '../../domain/db-engine.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
 /** Options for generating a service's `deno.json`. */
@@ -24,6 +25,10 @@ export interface ServiceDenoJsonOptions {
   readonly localBase?: string;
   /** Whether this service imports the scaffolded database facade. */
   readonly hasDatabase?: boolean;
+  /** Database engine (`postgres` default when omitted). */
+  readonly dbEngine?: DbEngine;
+  /** Database driver family (`drizzle`). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Enabled auth plugin discovery name, when the generated service is guarded. */
   readonly authServiceName?: string;
   /**
@@ -76,7 +81,15 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
       [SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE]:
         resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE],
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
-      ...(options.hasDatabase ? { '@database': '../../database/mod.ts' } : {}),
+      ...(options.hasDatabase
+        ? {
+          '@database': '../../database/mod.ts',
+          'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
+          [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]:
+            resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS],
+          ...drizzleAdapterImport(options.dbEngine, resolvedImports),
+        }
+        : {}),
       [SCAFFOLD_PACKAGES.NETSCRIPT_SERVICE]: resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_SERVICE],
       ...(options.authServiceName !== undefined
         ? {
@@ -92,4 +105,20 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
   };
 
   return JSON.stringify(config, null, 2) + '\n';
+}
+
+function drizzleAdapterImport(
+  engine: DbEngine | undefined,
+  resolvedImports: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const key = engine === 'sqlite'
+    ? SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_SQLITE
+    : engine === 'mysql'
+    ? SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MYSQL
+    : engine === 'mssql'
+    ? SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MSSQL
+    : engine === 'turso'
+    ? SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TURSO
+    : SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES;
+  return { [key]: resolvedImports[key] };
 }

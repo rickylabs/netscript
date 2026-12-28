@@ -5,15 +5,26 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
+import { gitCommit, PROVENANCE, provenance } from '../../../tools/docs-site/parity/files.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { chartAssets } from './chart-assets.ts';
+import { benchmarkCharts } from './styles.ts';
 import { assembleSite } from './assemble.ts';
 import { APP_ROOT } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
-import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
+import {
+  assertPageWeight,
+  BENCHMARK_LIMITS,
+  DATA_LIMIT_KB,
+  gzipSize,
+  kilobytes,
+  LANDING_LIMITS,
+  PAGE_LIMITS,
+  weighPage,
+} from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
@@ -42,10 +53,23 @@ for (const path of files) {
   await Deno.mkdir(dirname(dest), { recursive: true });
   await Deno.copyFile(join(root, path), dest);
 }
-const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'benchmarks'];
+const keys = [
+  ...site.pages.map((p) => p.logicalUrl.slice(1, -1)),
+  'docs',
+  'explore',
+  'benchmarks',
+];
 if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
-const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl);
+const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl, benchmarkCharts());
 await savePages(keys);
+// The words of the hub come from the site that `assembleSite()` has just written.
+const { hubMarkdown } = await import('../content/hub.ts');
+await Deno.writeTextFile(join(DIST_DIR, 'docs/index.md'), hubMarkdown());
+await Deno.mkdir(join(DIST_DIR, 'benchmarks'), { recursive: true });
+await Deno.copyFile(
+  join(APP_ROOT, 'content/benchmark-edition1.json'),
+  join(DIST_DIR, 'benchmarks/edition-1.json'),
+);
 for (const { from, to, fragment } of manifest.redirects) {
   const target = url(to + (fragment ? '#' + fragment : ''));
   const dir = join(DIST_DIR, from);
@@ -56,27 +80,61 @@ for (const { from, to, fragment } of manifest.redirects) {
       `<meta http-equiv="refresh" content="0;url=${target}"><a href="${target}">Continue</a></html>`,
   );
 }
+const weights: Record<string, Awaited<ReturnType<typeof weighPage>>> = {};
+let data = 0;
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
   assertPageWeight(page, weight);
+  weights[page] = weight;
   if (key === 'benchmarks') {
-    const data = await gzipSize(
+    data = await gzipSize(
       await Deno.readFile(join(APP_ROOT, 'content/benchmark-data.json')),
     );
-    if (data > 20 * 1024) throw new Error('Benchmark data exceeds 20 KB with gzip.');
+    if (data > DATA_LIMIT_KB * 1024) throw new Error('Benchmark data exceeds 20 KB with gzip.');
     console.log(
       `Benchmarks (gzip bytes) scripts ${weight.scripts}, styles ${weight.styles}, data ${data}`,
     );
     continue;
   }
+  if (page === 'index.html') continue;
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
 }
 
+const payloadReport = Deno.env.get('DOCS_PAYLOAD_REPORT');
+if (payloadReport) {
+  await Deno.writeTextFile(
+    payloadReport,
+    JSON.stringify({
+      weights,
+      heaviest,
+      regularLimits: PAGE_LIMITS,
+      landing: weights['index.html'],
+      landingLimits: LANDING_LIMITS,
+      benchmark: weights[join('benchmarks', 'index.html')],
+      benchmarkLimits: BENCHMARK_LIMITS,
+      data,
+      dataLimit: DATA_LIMIT_KB,
+      deferredCharts: await gzipSize(await Deno.readFile(join(DIST_DIR, 'docs-ui/charts.css'))),
+    }),
+  );
+}
 await buildSearch(manifest, DIST_DIR, reference);
+if (site.preview || site.channel === 'next') {
+  const commit = Deno.env.get('DOCS_COMMIT') ?? await gitCommit(APP_ROOT).catch(() => undefined);
+  if (commit) {
+    const receipt = await provenance(
+      DIST_DIR,
+      commit,
+      site.channel,
+      new URL(site.baseUrl).pathname,
+    );
+    await Deno.writeTextFile(join(DIST_DIR, PROVENANCE), JSON.stringify(receipt, null, 2) + '\n');
+  }
+}
 console.log(
   `${keys.length} Fresh captures, ${manifest.redirects.length} redirects, ${files.length} compiler files (including ${manifest.agentFiles.twins.length} twins and both agent indexes). Maximum regular page bytes`,
   heaviest,
@@ -97,7 +155,6 @@ if (Deno.env.get('DOCS_VERIFY_MANIFEST')) {
       '/design-system/components/button/',
       '/tutorials/chat/03-chat-ui/',
       '/web-layer/fresh-ui/',
-      '/',
       '/upgrade/',
     ],
     stdout: 'inherit',
@@ -136,13 +193,21 @@ async function savePages(keys: readonly string[]): Promise<void> {
       const body = await requestPage(origin + address, PAGE_LIMIT_MS);
       const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, withoutSharedCharts(body));
+      const html = path === join('create', 'index.html') ? withoutDocsScript(body) : body;
+      await Deno.writeTextFile(file, withoutSharedCharts(html));
     };
     for (const key of keys) await save(url('/' + (key ? key + '/' : '')), join(key, 'index.html'));
   } finally {
     stopped.catch(() => {});
     await stopProcess(server, STOP_LIMIT_MS);
   }
+}
+
+/** The theme builder has its own script for the scheme and the keyboard, so it takes none of the docs. */
+function withoutDocsScript(html: string): string {
+  const page = html.replace(/<script type="module" src="[^"]*entry\.client[^"]*"><\/script>/, '');
+  if (page === html) throw new Error('The theme builder has no script of the docs to leave out');
+  return page;
 }
 
 function freePort(): number {

@@ -42,6 +42,16 @@ function painted(colorOf: ColorOfRole, layers: readonly string[]): Color | undef
   }, colorOf('bg'));
 }
 
+/** Every surface on which the registry of contrast pairs has a foreground, in the new colors. */
+export function registeredGrounds(
+  role: string,
+  { scheme, presets, after }: Pick<PairInput, 'scheme' | 'presets' | 'after'>,
+): readonly Color[] {
+  return (pairsOf(presets, scheme).get(role) ?? []).flatMap(({ background }) =>
+    painted(after, background) ?? []
+  );
+}
+
 /** The color as hex holds it. */
 const rounded = (color: Color): Color => new Color(hexOf(color));
 

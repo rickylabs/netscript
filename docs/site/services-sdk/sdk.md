@@ -7,17 +7,15 @@ order: 2
 
 # Typed SDK & client
 
-This page explains how `@netscript/sdk` turns a contract into a typed client, cache-first query
-factories and TanStack Query helpers, and how to call a service safely from a loader or an island.
+`@netscript/sdk` creates typed service clients, KV-backed stale-while-revalidate query factories
+and [TanStack Query](https://tanstack.com/query) helpers from a contract. Server loaders and islands
+use the same contract types as the service.
 {{ comp.badge({ status: "pre-1.0" }) }}
 
-The SDK turns an [`@orpc/contract`](/explanation/contracts/) into a discovered, type-safe service
-client, wraps each contract action in a cache-first query factory (KV-backed stale-while-revalidate),
-and bridges those into [TanStack Query](https://tanstack.com/query) for islands. The
-[service](/services-sdk/services/) implements the same contract object the client imports, so input,
-output, and declared-error types cannot drift between caller and server. Transport failures and
-arbitrary thrown values are not declared contract errors; `safe()` keeps them on its non-defined
-branch. Subpath barrels are stable, but signatures may still change before 1.0.
+Each [`@orpc/contract`](/explanation/contracts/) action retains its input, output and declared-error
+types across the discovered client and query factory. The [service](/services-sdk/services/)
+implements the same contract object. Transport failures and arbitrary thrown values stay on
+`safe()`'s non-defined branch. Subpath barrels are stable, but signatures may change before 1.0.
 
 {{ comp.diagram({
   src: "/assets/diagrams/sdk-data-flow.svg",
@@ -38,15 +36,12 @@ The SDK has three layers, and you can use any one without the others:
 - **L3, the preset.** `defineServices()` builds clients, server query factories, and frontend query
   utils from one contract map.
 
-Use the bare client for service-to-service RPC. Add query factories when you want KV-backed caching
-and TanStack option helpers, and use [Fresh](/web-layer/) when an island must hydrate the same query
-key on the client.
-
-From one contract action, the factory derives the server KV cache key (`key()`), the client TanStack
-key (`clientKey()`), the `queryOptions`/`mutationOptions` helpers, and the cache reads. For routes
-built from `baseContract`, the declared error schemas also flow through the client promise and
-`safe()`. One edit to the contract updates the client, the OpenAPI surface and the query layer
-together.
+Use the bare client for service-to-service RPC. Add query factories for KV-backed caching and
+TanStack helpers, and use [Fresh](/web-layer/) when an island must hydrate the same query key on the
+client. For each action, the factory derives the server KV key (`key()`), client TanStack key
+(`clientKey()`), `queryOptions`/`mutationOptions` helpers and cache reads. For `baseContract` routes,
+declared error schemas also flow through the client promise and `safe()`. A contract edit updates the
+client, OpenAPI surface and query layer together.
 
 ## Minimal example
 
@@ -82,20 +77,18 @@ its client needs <code>routerName</code> in addition to <code>serviceName</code>
 Plain workspace services omit it.
 {{ /comp }}
 
-## Key types first
+## Action method helpers {#key-types-first}
 
-Each contract action becomes an `ActionMethod` with the full cache-first surface: keys, prefetch,
-cached reads, and TanStack option helpers. You call these methods from a `definePage` loader and from
-an island.
+Each contract action becomes an `ActionMethod`. Loaders and islands call these helpers:
 
 {{ comp.apiTable({
-  caption: "ActionMethod — per-action query helpers (ordersQueries.list.*)",
+  caption: "ActionMethod: per-action query helpers (ordersQueries.list.*)",
   rows: [
     { name: "queryOptions(props, options?)", type: "(input, ActionQueryOptions?) => QueryOptions", desc: "TanStack queryOptions with a typed queryKey and queryFn derived from the contract. The primary helper a loader/island passes to useQuery." },
     { name: "mutationOptions(options?)", type: "(ActionMutationOptions?) => MutationOptions", desc: "TanStack mutationOptions with a typed mutationKey and mutationFn for writes (e.g. updateStatus)." },
     { name: "key(props)", type: "(input) => readonly [string, action, string]", desc: "Canonical SERVER cache key [resource, action, serializedInput] used by the KV cache." },
     { name: "clientKey(props?)", type: "(input?) => readonly unknown[]", desc: "CLIENT-side TanStack query key, prefix-matchable for invalidateQueries. clientKey() vs key() is the server↔client split." },
-    { name: "getCachedEntry(props)", type: "(input) => Promise<CachedEntry<Output> | null>", desc: "Read cached data WITH its cache timestamp (cachedAt) — the SWR primitive a layer loader uses to decide stale-reload." },
+    { name: "getCachedEntry(props)", type: "(input) => Promise<CachedEntry<Output> | null>", desc: "Read cached data with its cache timestamp (cachedAt), the SWR primitive a layer loader uses to decide stale reload." },
     { name: "getCachedData(props)", type: "(input) => Promise<Output | null>", desc: "Read cached data only, without fetching." },
     { name: "prefetch(props, options?)", type: "(input, QueryParams?) => void", desc: "Warm the cache in the background (fire-and-forget)." },
     { name: "invalidate()", type: "() => Promise<void>", desc: "Invalidate all cached queries for this action." }
@@ -108,10 +101,10 @@ an island.
 over `{ contract, client }`.
 
 {{ comp.apiTable({
-  caption: "createServiceClient<Contract>(options) — CreateServiceClientOptions",
+  caption: "createServiceClient<Contract>(options): CreateServiceClientOptions",
   rows: [
-    { name: "contract", type: "TContract — required", desc: "The @orpc/contract object. Drives both client typing AND HTTP method inference." },
-    { name: "serviceName", type: "string — required", desc: "Service name registered in Aspire / NetScript config. Resolved to a URL via discovery (services__{name}__{protocol}__{index}; browser uses the VITE_ mirror)." },
+    { name: "contract", type: "TContract (required)", desc: "The @orpc/contract object. Drives client typing and HTTP method inference." },
+    { name: "serviceName", type: "string (required)", desc: "Service name registered in Aspire / NetScript config. Resolved to a URL via discovery (services__{name}__{protocol}__{index}; browser uses the VITE_ mirror)." },
     { name: "routerName", type: "string?", desc: "Router-name segment for URL path construction; defaults to serviceName. Required for plugin API services, omitted for plain services." },
     { name: "protocol", type: "'http' | 'https'?", desc: "Resolved protocol for service discovery. Defaults to 'http' (resolves the __http__ endpoint)." },
     { name: "apiPath / apiVersion", type: "string?", desc: "Base RPC path and API version segment overrides. Default to '/api/rpc' and 'v1'; match what the service serves." },
@@ -246,12 +239,10 @@ derive a partition from a credential, session id, email address, or another reve
 Contribution factories do not read ambient environment variables, cookies, or browser storage.
 Plugin manifest references only make factories discoverable; they do not activate them.
 
-The L3 alternative builds all three layers from one map:
-`defineServices({ orders: { contract, serviceName: 'orders' } })` returns
-`{ clients, queries, queryUtils }`: the same L2 values, composed in one call. Import it from
-`@netscript/sdk/presets` in browser/shared modules so the graph contains only the preset and its
-package-owned type closure. The root also exports `defineServices`, but neither entry installs a
-server cache provider.
+`defineServices({ orders: { contract, serviceName: 'orders' } })` from `@netscript/sdk/presets`
+returns `{ clients, queries, queryUtils }`, the same L2 values composed from one map. Use this entry
+in browser/shared modules to limit the graph to the preset and its package-owned type closure. The
+root also exports `defineServices`; neither entry installs a server cache provider.
 
 NetScript-managed Fresh apps register the shared provider when `defineFreshApp()` is called. A
 custom server composition root must do so explicitly:
@@ -298,12 +289,12 @@ setCacheProvider(cacheQuery);
 Cache writes are non-fatal. If the action refetches over a stale entry and the fetch succeeds but
 the KV write fails, the action still returns the fetched `data`, and KV keeps the older entry.
 `getCachedEntry` then returns that older entry, so the `??` fallback does not fire and the loader
-returns the persisted `{ data, cachedAt }`: internally consistent, but older than `data`.
+returns the persisted `{ data, cachedAt }`. The pair is internally consistent but older than `data`.
 
-That is the intended contract. The returned `data` and `cachedAt` always describe the same persisted
-value, so the freshness stamp never vouches for data the cache did not record. On a cold cache the
-same failure leaves no entry, and the fallback returns `data` with the current time. A loader that
-needs the freshest value rather than a consistent pair returns `data` itself.
+The returned `data` and `cachedAt` always describe the same persisted value, so the freshness stamp
+never vouches for data the cache did not record. On a cold cache, the failure leaves no entry and
+the fallback returns `data` with the current time. A loader that needs the freshest value rather
+than a consistent pair returns `data` itself.
 
 ```ts
 import type { CachedEntry } from '@netscript/sdk/cache';
@@ -385,7 +376,7 @@ Both helper families are supported on a service-client promise: the SDK's `safe`
 
 When inspecting transport or protocol failures on the `!result.isDefined` branch, read HTTP status
 codes through `getErrorHttpStatus(error)` from `@netscript/sdk/client` instead of `error.status`
-(which returns an integer `100`–`599` or `undefined` on response-less transports and stays
+(which returns an integer `100` to `599` or `undefined` on response-less transports and stays
 compatible with oRPC v2). Both HTTP and in-process SDK links also refuse HTTP redirects so
 contributed credentials and trace headers cannot leak across origins. See
 [Handle SDK errors with oRPC v2](/services-sdk/how-to/handle-sdk-errors/) for
@@ -393,16 +384,14 @@ contributed credentials and trace headers cannot leak across origins. See
 
 ### Bare promises and the defined-error arm
 
-When a promise carries no contract error type, `TError` falls back to `Error`. In that case the
-`isDefined: true` arm of `SafeFailure<Error>` types `error` as `never`, while its
-`isDefined: false` arm carries the `Error`. The defined arm is therefore unreachable in the type
-system, but it can still be reached at runtime when a `DefinedError` rejects that bare promise and
-`safe()` returns a failure whose `isDefined` value is `true`.
+When a promise carries no contract error type, `TError` falls back to `Error`. `SafeFailure<Error>`
+then types `error` as `never` in the `isDefined: true` arm and as `Error` in the `isDefined: false`
+arm. The defined arm is unreachable in the type system but can be reached at runtime when a
+`DefinedError` rejects the bare promise and `safe()` returns `isDefined: true`.
 
-This is a deliberate characteristic of the API. To make the defined-error arm available to the
-type checker, pass `safe()` a promise carrying contract error typing, such as the promise returned
-by a service-client method, rather than a bare `Promise`. For an existing typed error union,
-`isDefinedError()` narrows to the `DefinedError` members already present in that union.
+This API behavior is deliberate. Pass `safe()` a promise with contract error typing, such as a
+service-client method, to make the defined arm available to the type checker. For an existing typed error union, `isDefinedError()`
+narrows to its `DefinedError` members.
 
 ## Production notes
 

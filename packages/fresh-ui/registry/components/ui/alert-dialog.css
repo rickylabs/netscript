@@ -1,5 +1,6 @@
 .ns-alert-dialog {
   box-sizing: border-box;
+  margin: auto;
   inline-size: calc(var(--ns-space-16) * 8);
   max-inline-size: calc(100vw - var(--ns-space-8));
   max-block-size: calc(100vh - var(--ns-space-8));
@@ -7,7 +8,8 @@
   padding: var(--ns-card-padding);
   border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-card);
-  background: var(--ns-card);
+  /* See-through cards need a solid ground. */
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   color: var(--ns-fg);
   box-shadow: var(--ns-shadow-md);
 }
@@ -52,6 +54,7 @@
   font-size: var(--ns-text-small);
   color: var(--ns-muted-fg);
   line-height: var(--ns-leading-small);
+  text-wrap: pretty;
 }
 .ns-alert-dialog > [data-part='summary'] {
   margin-block-start: var(--ns-space-4);

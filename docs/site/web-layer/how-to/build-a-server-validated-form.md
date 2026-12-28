@@ -9,9 +9,8 @@ oldUrl: /how-to/build-a-server-validated-form/
 
 # Build a server-validated form
 
-This recipe adds a server-validated form to a Fresh page with `definePage().withForm()`. One typed
-page definition carries the route-bound form state, server validation, the mutation, and a redirect
-or same-page success.
+`definePage().withForm()` adds a server-validated form to a Fresh page. One typed page definition
+carries the route-bound form state, server validation, mutation and redirect or same-page success.
 
 ## Prerequisites
 
@@ -79,17 +78,17 @@ function FieldError(props: { errors?: readonly string[] }) {
 
 ## Keep stored secrets write-only
 
-When a form edits an existing API key, webhook signing secret, or secret HTTP header, pass only a
-boolean `hasValue` indicator to `SecretField` or `KeyValueEditor` — never return the stored secret
-value to the browser. On `POST`, resolve the submitted field with `resolveSecretFieldSubmission`
-(or `parseKeyValueFormData` for indexed key-value rows) from `@netscript/fresh-ui/interactive`:
+When a form edits an existing API key, webhook signing secret or secret HTTP header, pass only a
+boolean `hasValue` indicator to `SecretField` or `KeyValueEditor`. Never return the stored secret
+value to the browser. On `POST`, resolve the submitted field with `resolveSecretFieldSubmission`,
+or `parseKeyValueFormData` for indexed key-value rows, from `@netscript/fresh-ui/interactive`:
 
 - `mode: 'keep'` (`__ns_secret_unchanged__` or omitted field when a secret is already stored): leave
   the stored secret untouched.
 - `mode: 'replace'`: encrypt and persist `submission.value`.
 - `mode: 'clear'` (`__ns_secret_clear__`): delete the stored secret explicitly.
 - `mode: 'unset'`: no secret was stored and none was provided.
-- `mode: 'invalid'`: conflicting action/value, unknown action, or non-text payload — reject the
+- `mode: 'invalid'`: conflicting action/value, unknown action or non-text payload. Reject the
   request (HTTP 400) without mutating stored credentials.
 
 Always authorize submitted row IDs against records owned by the authenticated caller before reading

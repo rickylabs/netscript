@@ -41,7 +41,7 @@ export interface ChartProps {
   readonly id?: string;
   /** A sentence under the title. */
   readonly description?: ChartContent;
-  /** The number in the heading. */
+  /** The number in the heading. `false` hides the one that a chart shows by itself. */
   readonly figure?: ChartContent;
   /** The text after the number. */
   readonly note?: ChartContent;

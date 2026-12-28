@@ -11,6 +11,10 @@ export function getPlatformAnchorName(scope: string, id: string): string {
   return `--ns-${scope}-${safeId}-anchor`;
 }
 
+/**
+ * The CSS `position-area` of a placement. An aligned surface shares one edge with its trigger and
+ * reaches over the rest of the side, so `bottom-start` is `bottom span-x-end`.
+ */
 export function getPositionArea(placement: string): string {
   const [side, align] = placement.split('-');
 
@@ -18,7 +22,11 @@ export function getPositionArea(placement: string): string {
     return side;
   }
 
-  return `${side} ${align}`;
+  // Up and down stay the same in every direction of the text, start and end do not.
+  const [start, end] = side === 'left' || side === 'right'
+    ? ['span-bottom', 'span-top']
+    : ['span-x-end', 'span-x-start'];
+  return `${side} ${align === 'start' ? start : end}`;
 }
 
 export function mergePlatformStyle(
@@ -56,7 +64,8 @@ export function useSyncedPopover(
 ): void {
   useLayoutEffect(() => {
     const element = ref.current as PlatformPopoverElement | null;
-    if (!element?.showPopover || !element.hidePopover) {
+    // Without the attribute the element stays in the flow of the page, and only its state changes.
+    if (!element?.showPopover || !element.hidePopover || !element.hasAttribute('popover')) {
       return;
     }
 

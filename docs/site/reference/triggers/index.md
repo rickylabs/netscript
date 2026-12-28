@@ -29,12 +29,24 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-triggers/services` | `./services/src/main.ts` | Trigger ingress/management HTTP service entrypoint. |
 | `@netscript/plugin-triggers/streams` | `./streams/mod.ts` | Stream integration surface. |
 | `@netscript/plugin-triggers/streams/server` | `./streams/server.ts` | Stream server entrypoint. |
+| `@netscript/plugin-triggers/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_triggers`)](#postgresql-database-space), event store, idempotency store, DLQ store, and Realtime dispatch handler. |
+| `@netscript/plugin-triggers/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle space (`ns_triggers`), event store, idempotency store, and DLQ store. |
+| `@netscript/plugin-triggers/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle space (`ns_triggers`), event store, idempotency store, and DLQ store. |
+| `@netscript/plugin-triggers/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle spaces (`ns_triggers`), event store, idempotency store, and DLQ store. |
 
 ## Plugin manifest
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
 | `triggersPlugin` | const | `const triggersPlugin: PluginManifest` | Plugin manifest for NetScript triggers. |
+
+## PostgreSQL database space
+
+`@netscript/plugin-triggers/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsTriggersSpace`, `nsTriggersSchema`, `nsTriggersMigrations`), durable event, idempotency, and
+dead-letter stores (`createDrizzlePostgresTriggerEventStore`,
+`createDrizzlePostgresTriggerIdempotency`, `createDrizzlePostgresTriggerDlq`), and the idempotent
+`(event.pk, lsn)` Realtime dispatch bridge (`createRealtimeTriggerHandler`).
 
 ## Manifest constants
 
@@ -43,7 +55,6 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `TRIGGERS_PLUGIN_ID` | const | `const TRIGGERS_PLUGIN_ID = "triggers"` | Stable plugin identifier for NetScript triggers. |
 | `TRIGGERS_PLUGIN_VERSION` | const | `const TRIGGERS_PLUGIN_VERSION = "0.1.0"` | Initial plugin package version. |
 | `TRIGGERS_API_SERVICE_NAME` | const | `const TRIGGERS_API_SERVICE_NAME = "triggers-api"` | Default HTTP service name for trigger ingress and management APIs. |
-| `TRIGGERS_API_DEFAULT_PORT` | const | `const TRIGGERS_API_DEFAULT_PORT = 8093` | Default HTTP port for trigger ingress and management APIs. |
 
 ## Manifest types
 

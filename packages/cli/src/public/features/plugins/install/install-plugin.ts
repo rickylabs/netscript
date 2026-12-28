@@ -221,11 +221,12 @@ export async function installPlugin(
         );
 
       const contributesSchemas =
-        resolvedPlugin.descriptor.manifest.databaseRequirement === undefined ||
-        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations;
-      const packageSchemaFragments = plan.dbDetection.requiresDb && contributesSchemas
+        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations === true;
+      const packageSchemaFragments = plan.dbDetection.requiresDb &&
+          plan.dbDetection.targetEngine && contributesSchemas
         ? await resolvePluginSchemaFragments(
           resolvedPlugin,
+          plan.dbDetection.targetEngine,
           dependencies.fs,
           dependencies.packageFileFetcher,
         )
@@ -238,13 +239,13 @@ export async function installPlugin(
         {
           overwrite: plan.overwrite,
           packageFragments: packageSchemaFragments,
-          schemaDeclared: requiresPackageSchemaFragments(resolvedPlugin) &&
-            resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations,
-          packageSearchPath: resolvedPlugin.source.kind === 'jsr'
-            ? jsrPackageSchemaSearchPath(resolvedPlugin.descriptor)
+          schemaDeclared: requiresPackageSchemaFragments(resolvedPlugin),
+          packageSearchPath: resolvedPlugin.source.kind === 'jsr' && plan.dbDetection.targetEngine
+            ? jsrPackageSchemaSearchPath(resolvedPlugin.descriptor, plan.dbDetection.targetEngine)
             : undefined,
         },
       );
+      const installedDatabaseSpaces = collectInstalledDatabaseSpaces(schemaCopies);
       await dependencies.workspaceMutator.updateAppsettings(
         plan.projectRoot,
         rendered.plugin,
@@ -291,6 +292,7 @@ export async function installPlugin(
         managedFilesBefore,
         rootDenoJsonBefore,
         plugin: rendered.plugin,
+        databaseSpaces: installedDatabaseSpaces,
       });
       const contributionWarnings = await compileInstalledPluginRegistries(
         plan.projectRoot,
@@ -353,6 +355,7 @@ export async function persistPluginMetadata(
     readonly managedFilesBefore?: Readonly<Record<string, string | null>>;
     readonly rootDenoJsonBefore?: string;
     readonly plugin?: PluginScaffoldResult;
+    readonly databaseSpaces?: readonly { readonly engine: string; readonly spaceId: string }[];
   } = {},
 ): Promise<void> {
   const doctorEntrypoint = resolvedPlugin.descriptor.manifest.officialSource?.doctorEntrypoint ??
@@ -399,6 +402,12 @@ export async function persistPluginMetadata(
       managedFilesAfter: await readManagedInstallFiles(plan.projectRoot, fs),
       rootDenoJsonBefore: installState.rootDenoJsonBefore,
       rootDenoJsonAfter: await readOptionalRootDenoJson(plan.projectRoot, fs),
+      ...(installState.databaseSpaces && installState.databaseSpaces.length > 0
+        ? {
+          databaseSpaces: installState.databaseSpaces,
+          spaceIds: [...new Set(installState.databaseSpaces.map((entry) => entry.spaceId))],
+        }
+        : {}),
     },
     ...(officialSource || doctorSpecifier
       ? {
@@ -439,6 +448,22 @@ async function createInstallationRecord(
       ? installedJsrSpecifier(packageName, version)
       : await Deno.realPath(resolve(resolvedPlugin.source.path)),
   };
+}
+
+/** Extract unique installed Drizzle space references from schema copy results. */
+export function collectInstalledDatabaseSpaces(
+  schemaCopies: readonly { readonly spaceId?: string; readonly engine?: string }[],
+): readonly { readonly engine: string; readonly spaceId: string }[] {
+  const seen = new Set<string>();
+  const spaces: { readonly engine: string; readonly spaceId: string }[] = [];
+  for (const copy of schemaCopies) {
+    if (!copy.spaceId || !copy.engine) continue;
+    const key = `${copy.engine}:${copy.spaceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    spaces.push({ engine: copy.engine, spaceId: copy.spaceId });
+  }
+  return spaces;
 }
 
 async function readOptionalRootDenoJson(

@@ -83,7 +83,9 @@ export interface HoursProps<Row> extends ChartProps {
   readonly every?: number;
   /** The value with the lightest color. Zero by default. */
   readonly from?: number;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'hours'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'hours'>;
 }
 
@@ -320,7 +322,7 @@ function Clock({ view, messages }: PartProps): VNode {
  * @returns A figure with the chart.
  */
 export function Hours<Row>(props: HoursProps<Row>): ChartContent {
-  const form = useForm('hours', FORMS, props.form);
+  const form = useForm('hours', FORMS, props.form, props.suggest);
   const messages = useMessages(HOURS_ENGLISH, props.messages);
   const view = useMatrix(props, {
     repeats: true,

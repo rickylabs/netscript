@@ -4,7 +4,7 @@
  * Tier 1 generator for a scaffolded plugin manifest (`mod.ts`).
  */
 
-import { toPascalCase } from '@std/text';
+import { toPascalCase, toSnakeCase } from '@std/text';
 
 import type { PluginKindProvider, PluginScaffoldOptions } from '../../domain/plugin-kind.ts';
 
@@ -66,7 +66,10 @@ export function generatePluginMod(
     lines.push('  })');
   }
   if (options.requiresDb) {
-    lines.push("  .withDbSchemas([{ path: './database/schema.prisma', engine: 'postgres' }])");
+    const spaceId = `ns_${toSnakeCase(options.pluginName).replace(/[^a-z0-9_]+/g, '_')}`;
+    lines.push(
+      `  .withDatabaseSpaces([{ id: '${spaceId}', dialect: 'postgres', module: './database/space.ts', export: 'space' }])`,
+    );
   }
   lines.push("  .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])");
   lines.push('  .withHooks({');

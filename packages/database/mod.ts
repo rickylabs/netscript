@@ -1,124 +1,86 @@
 /**
  * @netscript/database
  *
- * Core database utilities, adapters, and connection management.
- * Provides a unified interface for multiple database backends.
+ * Narrow database ports, browser-safe error contracts, Aspire connection-string helpers,
+ * PostgreSQL pool allocation math, and transaction helpers for NetScript.
  *
- * This package is designed to be JSR-publishable with NO user-specific schemas.
- * User database schemas should live in the root /database folder.
+ * Concrete SQL database composition lives in `@netscript/database-drizzle` and the
+ * per-dialect packages (`@netscript/database-drizzle-{postgres,mysql,mssql,turso,sqlite}`).
  *
- * Features:
- * - Multi-database support (PostgreSQL, MSSQL, MySQL, SQLite)
- * - Adapter-based architecture for consistent API
- * - Auto-discovery from Aspire environment
- * - OpenTelemetry instrumentation
- * - Transaction helpers
- * - Connection pool management
- *
- * @example Basic Usage with Adapters
+ * @example
  * ```typescript
- * import { createPostgresAdapter } from '@netscript/database/adapters/postgres';
- * import { createMssqlAdapter } from '@netscript/database/adapters/mssql';
- * import { PrismaClient } from '@database';
+ * import { allocateConnections, buildPostgresConnectionString } from '@netscript/database';
  *
- * declare const pgUrl: string;
- * declare const mssqlUrl: string;
- *
- * // PostgreSQL
- * const pgAdapter = createPostgresAdapter({ connectionString: pgUrl });
- * const pgClient = new PrismaClient({ adapter: pgAdapter.getDriverAdapter() });
- *
- * // SQL Server
- * const mssqlAdapter = createMssqlAdapter({ connectionString: mssqlUrl });
- * const mssqlClient = new PrismaClient({ adapter: mssqlAdapter.getDriverAdapter() });
+ * const url = buildPostgresConnectionString({
+ *   host: 'localhost',
+ *   port: 5432,
+ *   database: 'app',
+ *   user: 'app',
+ *   password: 'secret',
+ * });
+ * const limits = allocateConnections({ total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 1 });
+ * console.log(url, limits.limitFor('web', 0));
  * ```
  *
  * @module
  */
 
-import { enablePrismaTracing } from './prisma-tracing.ts';
-
 // ============================================================================
-// OTEL INSTRUMENTATION
-// ============================================================================
-
-/**
- * Enable Prisma OTEL instrumentation for database tracing
- *
- * Call this before creating any Prisma clients.
- * Only works when OTEL_DENO=true.
- *
- * Uses a lightweight tracing helper that avoids the CJS-heavy
- * `@opentelemetry/instrumentation` dependency (which breaks Deno bundle/compile).
- *
- * @returns true if instrumentation was enabled successfully
- */
-export function enableInstrumentation(): boolean {
-  if (Deno.env.get('OTEL_DENO') === 'true') {
-    try {
-      enablePrismaTracing();
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-// ============================================================================
-// INTERFACE EXPORTS
-// ============================================================================
-
-export type {
-  DatabaseAdapter,
-  DatabaseAdapterFactory,
-  DatabaseConnectionOptions,
-  DatabaseConnectionStatus,
-  DatabaseProvider,
-  IsolationLevel,
-  SharedDatabaseConfig,
-  TransactionOptions,
-} from './ports/mod.ts';
-
-// ============================================================================
-// ADAPTER EXPORTS
+// CONTRACT & NARROW PORT EXPORTS
 // ============================================================================
 
 export {
-  createPostgresAdapter,
-  PostgresAdapter,
-  type PostgresConnectedDriverAdapter,
-  type PostgresConnectionOptions,
-  type PostgresDriverAdapter,
-} from './adapters/mod.ts';
+  DbError,
+  type DbErrorCode,
+  type DbErrorDetails,
+  type DbRpcCode,
+  requireRow,
+} from './src/contracts/mod.ts';
 
-// MSSQL and MySQL adapters are available as sub-exports to avoid pulling in
-// heavy dependencies (mssql, mysql2, @netscript/prisma-adapter-mysql) into
-// consumers that only need Postgres.
-//
-//   import { MssqlAdapter } from '@netscript/database/adapters/mssql';
-//   import { MysqlAdapter } from '@netscript/database/adapters/mysql';
+export {
+  type DatabaseProvider,
+  type DbCapabilities,
+  type DbCdcPort,
+  type DbConnectionPort,
+  type DbDialect,
+  type DbHealthPort,
+  type DbOperations,
+  type DbTelemetryPort,
+  type DbTransactionHandle,
+  type IsolationLevel,
+  type MigrationPort,
+  type SeedPort,
+  type TransactionOptions,
+  type TransactionPort,
+  TX_BRAND,
+} from './ports/mod.ts';
+
+export type { TransactionClientPort } from './ports/transaction-client.ts';
 
 // ============================================================================
-// EXTENSIONS EXPORTS
+// CONNECTION BUDGETING
 // ============================================================================
 
-export { jsonUtils, registerJsonFields } from './extensions/mod.ts';
+export {
+  allocateConnections,
+  type Allocation,
+  type ConnectionPlan,
+} from './src/adapters/postgres-connection-allocation.ts';
 
 // ============================================================================
 // TRANSACTION HELPERS
 // ============================================================================
 
-import type { TransactionOptions } from './ports/mod.ts';
+import type { TransactionOptions } from './ports/transaction-options.ts';
 import type { TransactionClientPort } from './ports/transaction-client.ts';
 
 /**
- * Execute operations within a transaction
+ * Execute operations within an interactive transaction boundary.
  *
- * @param client - Prisma client instance
- * @param fn - Function to execute within transaction
- * @param options - Transaction options
- * @returns Result of the transaction function
+ * @param client - Transaction client port exposing `$transaction`
+ * @param fn - Callback receiving the transaction-scoped client
+ * @param options - Optional isolation level and timeout settings
+ * @returns Result of the transaction callback
  *
  * @example
  * ```typescript
@@ -151,11 +113,11 @@ export function withTransaction<T, TTx>(
 // ============================================================================
 
 /**
- * Parse a database connection string
+ * Parse a database URI connection string.
  *
- * Supports PostgreSQL, MSSQL, MySQL connection strings.
+ * Supports PostgreSQL, MSSQL, and MySQL URI connection strings.
  *
- * @param connectionString - Database connection string
+ * @param connectionString - Database connection URI
  * @returns Parsed connection details
  */
 export function parseConnectionString(connectionString: string): {
@@ -168,8 +130,7 @@ export function parseConnectionString(connectionString: string): {
 } {
   const url = new URL(connectionString);
 
-  // Determine default port based on protocol
-  let defaultPort = 5432; // PostgreSQL default
+  let defaultPort = 5432;
   if (url.protocol === 'sqlserver:' || url.protocol === 'mssql:') {
     defaultPort = 1433;
   } else if (url.protocol === 'mysql:') {
@@ -187,7 +148,7 @@ export function parseConnectionString(connectionString: string): {
 }
 
 /**
- * Build a PostgreSQL connection string from parts
+ * Build a PostgreSQL URI connection string from parts.
  *
  * @param parts - Connection parts
  * @returns PostgreSQL connection string
@@ -207,10 +168,10 @@ export function buildPostgresConnectionString(parts: {
 }
 
 /**
- * Build a SQL Server connection string from parts
+ * Build a SQL Server connection string from parts.
  *
  * @param parts - Connection parts
- * @returns SQL Server connection string (Prisma format)
+ * @returns SQL Server connection string
  */
 export function buildMssqlConnectionString(parts: {
   host: string;
@@ -255,5 +216,3 @@ export function buildMssqlConnectionString(parts: {
 
   return `sqlserver://${server};${params.join(';')}`;
 }
-
-export type { TransactionClientPort } from './ports/transaction-client.ts';

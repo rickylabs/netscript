@@ -1,0 +1,123 @@
+/* The document around a view that a model wrote. The theme brings every colour and form. */
+html {
+  overflow: hidden;
+  touch-action: manipulation;
+}
+body {
+  padding: 0;
+}
+[data-view] {
+  min-height: 100vh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 28px 24px;
+  background: var(--ns-bg);
+}
+[data-view][hidden] {
+  display: none;
+}
+/* A view stands alone here, so its smallest text is 13 px. */
+[data-view] > div {
+  display: block !important;
+  width: min(100%, 440px);
+  zoom: 1.19;
+}
+.ns-a2ui-column {
+  gap: 20px;
+}
+.ns-plot[data-chart="goal"] [data-part="frame"] {
+  max-width: 300px;
+  margin-inline: auto;
+  width: 100%;
+}
+/* A choice is a row that a thumb can hit: 44 px on the screen. */
+.ns-a2ui-choice-picker {
+  margin: 0 0 -6px;
+  padding: 0;
+}
+.ns-a2ui-choice-picker legend {
+  margin-bottom: 2px;
+  padding: 0;
+}
+.ns-a2ui-choice-picker input {
+  margin-inline-start: 0;
+  accent-color: var(--ns-marker, var(--ns-primary));
+}
+.ns-a2ui-choice-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 37px;
+  cursor: pointer;
+}
+/* The view of the MCP server. */
+.floor {
+  color: var(--ns-fg);
+  font-family: var(--ns-font-body, inherit);
+}
+.floor p {
+  margin: 0;
+}
+.floor__place {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.floor__place b {
+  font-size: 19px;
+  line-height: 28px;
+}
+.floor__place span {
+  color: var(--ns-muted-fg);
+}
+.floor__plan {
+  margin: 18px 0 14px;
+  padding: 20px 18px;
+  border: 1px solid var(--ns-border);
+  background: var(--ns-surface);
+  border-radius: var(--ns-radius-card, 0);
+  display: grid;
+  gap: 12px;
+}
+.floor__row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.floor__row:nth-child(even) {
+  margin-bottom: 16px;
+}
+.floor__row:last-child {
+  margin-bottom: 0;
+}
+.floor button {
+  font: inherit;
+  font-size: 14px;
+  height: 46px;
+  border: 1px solid var(--ns-border-control, var(--ns-border-strong));
+  background: var(--ns-surface-raised);
+  color: var(--ns-fg);
+  border-radius: min(var(--ns-radius-control, 0px), 14px);
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.floor button:disabled {
+  background: none;
+  border-color: transparent;
+  color: var(--ns-muted-fg);
+  cursor: default;
+}
+.floor button[aria-pressed="true"] {
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+  border-color: var(--ns-primary);
+}
+.floor__hint {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ns-muted-fg);
+}

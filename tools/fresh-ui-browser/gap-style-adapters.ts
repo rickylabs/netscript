@@ -31,7 +31,7 @@ export const browserStyleAdapters: Readonly<Record<string, BrowserStyleAdapter>>
     // Copied PageHeader/SidebarShell/Breadcrumb depend on this registered layout support item.
     // Its equal-specificity layout rules win when it loads after the component sheets (for
     // example hiding the `.ns-btn` mobile sidebar trigger on desktop).
-    supportFiles: ['registry/styles/layouts.css'],
+    supportFiles: ['registry/styles/layouts.css', 'registry/islands/link-preview.css'],
     bundle: 'test-results/gap-fixture.js',
   },
 };

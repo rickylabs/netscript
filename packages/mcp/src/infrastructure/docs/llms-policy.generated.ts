@@ -49,8 +49,8 @@ export function sectionOf(url: string): string {
 
 /**
  * Concatenation order of llms-full.txt, which has no section headings. It predates the lane
- * sections above and stays fixed: the frozen carrier-parity fixture rebuilds the full corpus from
- * its legacy pages and compares digests, so reordering it would break that guarantee.
+ * sections above and stays fixed so generated full-corpus digests remain stable across releases
+ * (guarded by `.llm/tools/docs/build-agent-docs-bundle_test.ts`).
  */
 const CORPUS_ORDER = ['start', 'tutorials', 'howto', 'capabilities', 'reference', 'explanation'];
 

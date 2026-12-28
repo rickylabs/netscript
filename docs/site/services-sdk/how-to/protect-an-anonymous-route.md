@@ -8,9 +8,9 @@ order: 104
 
 # Protect an anonymous service route
 
-This recipe protects an anonymous device-flow start/poll pair with a shared client-address quota,
-without a signed-in principal. You add the service builder's rate-limit stage before the route
-handlers; the same stage protects the RPC and REST projections when you select their URL paths.
+A shared client-address quota protects an anonymous device-flow start/poll pair. The service
+builder's rate-limit stage runs before the route handlers and protects the selected RPC and REST URL
+paths without requiring a signed-in principal.
 
 ## Reserve the quota in KV
 
@@ -161,8 +161,8 @@ When you opt into `{ kind: 'gcra', burst? }`:
   `(resetAt - now) + 5_000` ms to tolerate up to 5 seconds of clock skew across instances.
 - **Dedicated, serialization-disjoint prefixes.** Callers sharing a rolling store or KV prefix must
   use one coherent `(limit, windowMs, burst)` policy; different tuples hit separate policy-scoped
-  buckets. When migrating a limiter from fixed-window to GCRA — especially on Redis, where key parts
-  are joined with `:` — choose a new KV prefix that cannot collide after serialization.
+  buckets. When migrating a limiter from fixed-window to GCRA, choose a new KV prefix that cannot
+  collide after serialization. This matters on Redis, where key parts are joined with `:`.
 
 Separate start and poll quotas can use additional stages with separate stores or prefixes and custom
 keys. For post-auth quotas keyed by authenticated principal or procedure path, see

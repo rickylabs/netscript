@@ -161,7 +161,7 @@ Deno.test('run-tool request mode writes the bounded typed-command result record'
         join(root, 'deno.json'),
         JSON.stringify({
           tasks: {
-            'db:seed:postgres': 'deno run --allow-all seed-failure.ts',
+            'db:seed': 'deno run --allow-all seed-failure.ts',
           },
         }),
       ),
@@ -176,7 +176,7 @@ Deno.exit(16);
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'seed',
+          NETSCRIPT_DB_OPERATION: 'seed',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),
@@ -223,13 +223,13 @@ Deno.test('run-tool separates the public database action from its task operation
       Deno.writeTextFile(runnerPath, template),
       Deno.writeTextFile(
         join(root, 'deno.json'),
-        JSON.stringify({ tasks: { 'db:deploy:postgres': 'deno eval ""' } }),
+        JSON.stringify({ tasks: { 'db:deploy': 'deno eval ""' } }),
       ),
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'migrate',
-          NETSCRIPT_PRISMA_TASK_OPERATION: 'deploy',
+          NETSCRIPT_DB_OPERATION: 'migrate',
+          NETSCRIPT_DB_TASK_OPERATION: 'deploy',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),
@@ -272,7 +272,7 @@ Deno.test('run-tool promotes a real error after an informational preamble', asyn
         join(root, 'deno.json'),
         JSON.stringify({
           tasks: {
-            'db:migrate:postgres': 'deno run --allow-all migrate-failure.ts',
+            'db:migrate': 'deno run --allow-all migrate-failure.ts',
           },
         }),
       ),
@@ -287,7 +287,7 @@ Deno.exit(16);
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'migrate',
+          NETSCRIPT_DB_OPERATION: 'migrate',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),
@@ -330,7 +330,7 @@ Deno.test('run-tool promotes a retained stdout failure after a stderr preamble',
         join(root, 'deno.json'),
         JSON.stringify({
           tasks: {
-            'db:migrate:postgres': 'deno run --allow-all migrate-failure.ts',
+            'db:migrate': 'deno run --allow-all migrate-failure.ts',
           },
         }),
       ),
@@ -344,7 +344,7 @@ Deno.exit(16);
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'migrate',
+          NETSCRIPT_DB_OPERATION: 'migrate',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),

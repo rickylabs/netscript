@@ -1,0 +1,58 @@
+/** The page for somebody who is signed in and has no role in the team. */
+import { Button, InlineNotice } from '@app/components/ui/mod.ts';
+import { startPage } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { requireAccount } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SignInFrame } from './(_components)/sign-in-frame.tsx';
+
+function NoAccessPage(
+  { email, emailVerified }: { readonly email: string; readonly emailVerified: boolean },
+) {
+  return (
+    <SignInFrame
+      title='You have no role yet'
+      text={
+        <>
+          You are signed in as{' '}
+          <strong>{email}</strong>. Ask an owner of Acme to invite this address.
+        </>
+      }
+    >
+      {!emailVerified && (
+        <InlineNotice variant='warning' title='Confirm your email first'>
+          An invitation counts only for a confirmed address. Sign out, then sign in with an email
+          code or an email link.
+        </InlineNotice>
+      )}
+      <form
+        method='post'
+        class='finance-form'
+        action={appRoutes.signOut.href()}
+        f-client-nav={false}
+      >
+        <Button type='submit' variant='outline'>Sign out</Button>
+      </form>
+    </SignInFrame>
+  );
+}
+
+export const noAccessPage = definePage().withRoute(appRoutes.noAccess)
+  .withMeta(() => ({ title: 'No access | {{projectName}}' }))
+  .withLayer('account', NoAccessPage, {
+    loader: (ctx) => ctx.data as { email: string; emailVerified: boolean },
+  })
+  .withLayout((slots) => slots.account())
+  .withHandler('GET', async (ctx) => {
+    const account = await requireAccount(ctx.req);
+    if (account instanceof Response) return account;
+    if (account.role) return redirect(startPage(account));
+    return {
+      data: { email: account.email, emailVerified: account.emailVerified },
+      headers: { 'cache-control': 'private, no-store' },
+    };
+  })
+  .build();
+export const { handler, default: page } = noAccessPage;
+export { page as default };

@@ -55,9 +55,9 @@ The `auth` capability is the reference realization:
 - `@netscript/auth-better-auth`, `@netscript/auth-kv-oauth`, and `@netscript/auth-workos` are thin
   backend adapters — one file group per technology behind the core's backend port.
 - `plugins/auth` (Archetype 5) is the delivery shell: it declares the adapter connector
-  (`authAdapterPlugin`), wires a service composition root, ships the Prisma schema contribution and
-  starter resources, and selects the single active backend. Its `mod.ts` is a few lines; the
-  capability lives in the core and the adapters.
+  (`authAdapterPlugin`), wires a service composition root, ships the `ns_auth` Drizzle database
+  space contribution and starter resources, and selects the single active backend. Its `mod.ts` is
+  a few lines; the capability lives in the core and the adapters.
 
 The `-core` naming is the established shape for this split: `plugin-auth-core`,
 `plugin-workers-core`, `plugin-sagas-core`, `plugin-triggers-core`, and `plugin-streams-core` each

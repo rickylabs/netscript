@@ -1,12 +1,11 @@
 import type { BackgroundProcessorContribution } from '../domain/background-processor-contribution.ts';
 import type { ContractVersionContribution } from '../domain/contract-version-contribution.ts';
-import type { DbSchemaContribution } from '../domain/db-schema-contribution.ts';
+import type { DatabaseSpaceContribution } from '../domain/db-schema-contribution.ts';
 import type { E2eContribution } from '../domain/e2e-contribution.ts';
 import {
   type FrontendContributionPointer,
   parseFrontendContributionPointer,
 } from '../../protocol/frontend-pointer.ts';
-import type { MigrationContribution } from '../domain/migration-contribution.ts';
 import type { PluginContributions } from '../domain/plugin-contributions.ts';
 import type { PluginDependencies } from '../domain/plugin-dependencies.ts';
 import type { PluginLifecycleHooks } from '../domain/plugin-lifecycle-hooks.ts';
@@ -206,16 +205,16 @@ export class PluginBuilder<
     return this.#withArrayContributions('streamTopics', topics);
   }
 
-  /** Add database schema contributions. */
-  withDbSchemas(
-    schemas: ContributionInput<readonly DbSchemaContribution[], TDependencies>,
+  /** Add compiled Drizzle database space contributions. */
+  withDatabaseSpaces(
+    databaseSpaces: ContributionInput<readonly DatabaseSpaceContribution[], TDependencies>,
   ): PluginBuilder<
     TName,
     TVersion,
-    TContributions & { readonly databaseSchemas: readonly DbSchemaContribution[] },
+    TContributions & { readonly databaseSpaces: readonly DatabaseSpaceContribution[] },
     TDependencies
   > {
-    return this.#withArrayContributions('databaseSchemas', schemas);
+    return this.#withArrayContributions('databaseSpaces', databaseSpaces);
   }
 
   /** Add runtime config topic contributions. */
@@ -266,18 +265,6 @@ export class PluginBuilder<
     TDependencies
   > {
     return this.#withArrayContributions('telemetry', telemetry);
-  }
-
-  /** Add migration contributions. */
-  withMigrations(
-    migrations: ContributionInput<readonly MigrationContribution[], TDependencies>,
-  ): PluginBuilder<
-    TName,
-    TVersion,
-    TContributions & { readonly migrations: readonly MigrationContribution[] },
-    TDependencies
-  > {
-    return this.#withArrayContributions('migrations', migrations);
   }
 
   /** Set the Aspire contribution module path. */

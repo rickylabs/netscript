@@ -68,6 +68,9 @@ Deno.test('command forwards the explicit client selector unchanged and emits tex
   await command.parse(['orders', '--procedure', 'admin.list', '--client', 'billing-v2']);
 
   assertEquals(seen, ['billing-v2']);
+  const loader = await fixture.fs.readFile(`${APP_ROOT}/routes/orders/(_shared)/orders-loaders.ts`);
+  assertStringIncludes(loader, 'cachedAt: Date.now()');
+  assert(!loader.includes('dehydratedState'));
   assert(fixture.output.some((line) => line.startsWith('WRITE routes/orders/index.tsx')));
   assertStringIncludes(fixture.output.at(-1) ?? '', 'Resource slice applied:');
 });

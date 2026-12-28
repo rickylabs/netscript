@@ -57,6 +57,10 @@
       padding: 0 var(--ns-space-3) 0 0;
       border: 0;
     }
+    & .ns-dashboard__sidebar-footer {
+      padding-block: 0;
+      border: 0;
+    }
     & :is(.ns-dashboard__nav-divider, span.ns-dashboard__nav-group-label) {
       display: none;
     }

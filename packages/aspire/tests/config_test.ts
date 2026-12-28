@@ -1,10 +1,11 @@
-import { assertEquals, assertExists, assertRejects } from '@std/assert';
+import { assertEquals, assertExists, assertRejects, assertStringIncludes } from '@std/assert';
 import {
   AppEntrySchema,
   AppSettingsSchema,
   AppTypeSchema,
   CacheEntrySchema,
   CacheModeSchema,
+  DatabaseEntrySchema,
   NetScriptConfigSchema,
   parseAppSettings,
   PluginEntrySchema,
@@ -164,35 +165,68 @@ Deno.test('config', async (t) => {
     assertEquals(result.success, false);
   });
 
-  await t.step('AppSettingsSchema: preserves saga store metadata', () => {
-    const result = AppSettingsSchema.parse({
-      NetScript: {
-        Name: 'saga-app',
-        Version: '1.0.0',
-        Plugins: {
-          'sagas-api': {
-            Port: 8092,
-            Sagas: { Store: { Backend: 'prisma' }, Projection: { Backend: 'none' } },
+  await t.step(
+    'AppSettingsSchema: preserves saga store metadata and rejects removed prisma backend',
+    () => {
+      const result = AppSettingsSchema.parse({
+        NetScript: {
+          Name: 'saga-app',
+          Version: '1.0.0',
+          Plugins: {
+            'sagas-api': {
+              Port: 8092,
+              Sagas: { Store: { Backend: 'database' }, Projection: { Backend: 'none' } },
+            },
+          },
+          BackgroundProcessors: {
+            sagas: {
+              Sagas: { Store: { Backend: 'kv' }, Projection: { Backend: 'kv' } },
+            },
           },
         },
-        BackgroundProcessors: {
-          sagas: {
-            Sagas: { Store: { Backend: 'kv' }, Projection: { Backend: 'kv' } },
-          },
-        },
-      },
-    });
+      });
 
-    assertEquals(result.NetScript.Plugins['sagas-api']?.Sagas?.Store?.Backend, 'prisma');
-    assertEquals(result.NetScript.BackgroundProcessors.sagas?.Sagas?.Store?.Backend, 'kv');
-    assertEquals(result.NetScript.Plugins['sagas-api']?.Sagas?.Projection, {
-      Backend: 'none',
-    });
-    assertEquals(
-      result.NetScript.BackgroundProcessors.sagas?.Sagas?.Projection,
-      { Backend: 'kv' },
-    );
-  });
+      assertEquals(result.NetScript.Plugins['sagas-api']?.Sagas?.Store?.Backend, 'database');
+      assertEquals(result.NetScript.BackgroundProcessors.sagas?.Sagas?.Store?.Backend, 'kv');
+      assertEquals(result.NetScript.Plugins['sagas-api']?.Sagas?.Projection, {
+        Backend: 'none',
+      });
+      assertEquals(
+        result.NetScript.BackgroundProcessors.sagas?.Sagas?.Projection,
+        { Backend: 'kv' },
+      );
+
+      const rejectedStore = AppSettingsSchema.safeParse({
+        NetScript: {
+          Name: 'saga-app',
+          Plugins: {
+            'sagas-api': {
+              Sagas: { Store: { Backend: 'prisma' } },
+            },
+          },
+        },
+      });
+      assertEquals(rejectedStore.success, false);
+      if (!rejectedStore.success) {
+        assertStringIncludes(String(rejectedStore.error), 'nextAction');
+      }
+
+      const rejectedProjection = AppSettingsSchema.safeParse({
+        NetScript: {
+          Name: 'saga-app',
+          BackgroundProcessors: {
+            sagas: {
+              Sagas: { Projection: { Backend: 'prisma' } },
+            },
+          },
+        },
+      });
+      assertEquals(rejectedProjection.success, false);
+      if (!rejectedProjection.success) {
+        assertStringIncludes(String(rejectedProjection.error), 'nextAction');
+      }
+    },
+  );
 
   await t.step('AppSettingsSchema: preserves host-side Aspire parameters', () => {
     const result = AppSettingsSchema.parse({
@@ -384,10 +418,10 @@ Deno.test('config', async (t) => {
   await t.step('parseAppSettings: parses tools', async () => {
     const { config } = await parseAppSettings(REAL_CONFIG_PATH);
 
-    const prismaStudio = config.Tools['prisma-studio'];
-    assertExists(prismaStudio);
-    assertEquals(prismaStudio.Enabled, true);
-    assertEquals(prismaStudio.TaskName, 'db:studio');
+    const dbStudio = config.Tools['db-studio'];
+    assertExists(dbStudio);
+    assertEquals(dbStudio.Enabled, true);
+    assertEquals(dbStudio.TaskName, 'db:studio');
   });
 
   await t.step('parseAppSettings: disabled entries preserved', async () => {
@@ -555,4 +589,118 @@ Deno.test('app browser topology accepts scaffold and authored, defaults, and rej
   for (const BrowserTopology of ['custom', '', false, null, 1]) {
     assertEquals(AppEntrySchema.safeParse({ Auth: { BrowserTopology } }).success, false);
   }
+});
+
+Deno.test('DatabaseEntrySchema validates Postgres Drizzle policies and Turso modes', () => {
+  const pg = DatabaseEntrySchema.parse({
+    Engine: 'Postgres',
+    Mode: 'Container',
+    DatabaseName: 'app-db',
+    Persistent: true,
+    DataPath: '.data/main',
+    AutoMigrate: 'on-start',
+    AutoSeed: 'on-empty',
+    ApprovedExtensions: [{ name: 'pgcrypto' }, { name: 'vector', version: '0.8.0' }],
+    CdcProjections: 2,
+    RoleScoped: true,
+    Studio: 'pgweb',
+  });
+  assertEquals(pg.AutoMigrate, 'on-start');
+  assertEquals(pg.AutoSeed, 'on-empty');
+  assertEquals(pg.CdcProjections, 2);
+  assertEquals(pg.RoleScoped, true);
+  assertEquals(pg.Studio, 'pgweb');
+
+  const tursoSync = DatabaseEntrySchema.parse({
+    Engine: 'Turso',
+    Mode: 'Sync',
+    DataPath: '.data/turso.db',
+    SyncUrlEnv: 'TURSO_DATABASE_URL',
+    AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+    Sync: { On: 'interval', IntervalSeconds: 60 },
+  });
+  assertEquals(tursoSync.Engine, 'Turso');
+  assertEquals(tursoSync.Sync?.IntervalSeconds, 60);
+
+  // Turso local and external
+  assertEquals(DatabaseEntrySchema.safeParse({ Engine: 'Turso' }).success, true);
+  assertEquals(DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Local' }).success, true);
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'External',
+      AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+    }).success,
+    true,
+  );
+
+  // Cross-field rejections
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Container' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Postgres', Mode: 'Local' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Postgres', Mode: 'Sync' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mysql', RoleScoped: true }).success,
+    true,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mssql', RoleScoped: true }).success,
+    true,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Sqlite', RoleScoped: true }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', RoleScoped: true }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Sqlite', CdcProjections: 1 }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mysql', Studio: 'pgweb' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Sync' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Sync',
+      SyncUrlEnv: 'TURSO_URL',
+      AuthTokenEnv: 'TURSO_TOKEN',
+      Sync: { On: 'interval' },
+    }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Sync',
+      SyncUrlEnv: 'TURSO_URL',
+      AuthTokenEnv: 'TURSO_TOKEN',
+      Sync: { On: 'start', IntervalSeconds: 30 },
+    }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Local',
+      SyncUrlEnv: 'TURSO_URL',
+    }).success,
+    false,
+  );
 });

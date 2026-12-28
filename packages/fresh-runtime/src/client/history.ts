@@ -1,10 +1,12 @@
 // Navigation policy adapted from @frsh/fresh dist/client/partials.js. See THIRD_PARTY_NOTICES.md.
-import { enabled, local, partialPath } from './partials-prefetch.ts';
+import { enabled, local, type PartialLoad, partialPath } from './partials-prefetch.ts';
 
 interface Read {
   url: string;
   region: boolean;
   claim?: boolean;
+  /** The answer that the page asked for ahead of the click. */
+  taken?: Promise<PartialLoad | undefined>;
 }
 export type ReadResult = 'applied' | 'missing' | 'stale' | { redirect: URL };
 interface Saved extends Read {
@@ -22,6 +24,7 @@ export function installHistory(
   nav: Navigation,
   signal: AbortSignal,
   run: (read: Read) => Promise<ReadResult>,
+  take: (url: string) => Promise<PartialLoad | undefined> | undefined,
 ): void {
   const entries = new Map<string, Saved>();
   function save(saved: Saved) {
@@ -78,6 +81,8 @@ export function installHistory(
     const region = !!override || !!saved?.region;
     const keep = region || source?.closest('[f-no-scroll]');
     const restore = saved?.position ?? (keep ? undefined : { left: 0, top: 0 });
+    // The page may give its answers up as soon as the address changes. The click comes first.
+    const taken = !traverse && source instanceof HTMLAnchorElement ? take(url) : undefined;
     event.intercept({
       scroll: 'manual',
       focusReset: 'manual',
@@ -96,6 +101,7 @@ export function installHistory(
           region,
           claim: !traverse && source instanceof HTMLAnchorElement &&
             source.getAttribute('f-intent') === 'prefetch',
+          taken,
         });
         if (signal.aborted || nav.currentEntry !== entry) return;
         if (result === 'missing' && (traverse || !region)) {

@@ -1,11 +1,12 @@
 import { assertEquals, assertLess } from '@std/assert';
 import { defineWebhook } from '../builders/mod.ts';
-import type {
-  TriggerDefinition,
-  TriggerEvent,
-  TriggerEventId,
-  TriggerEventStatus,
-  WebhookTriggerPayload,
+import {
+  TriggerDeduplicatedError,
+  type TriggerDefinition,
+  type TriggerEvent,
+  type TriggerEventId,
+  type TriggerEventStatus,
+  type WebhookTriggerPayload,
 } from '../domain/mod.ts';
 import type {
   TriggerEventListOptions,
@@ -120,6 +121,52 @@ Deno.test('createTriggerIngress logs status update failures from async processin
     'trigger.ingress.status_update_failed',
     'trigger.ingress.process_failed',
   ]);
+});
+
+Deno.test('createTriggerIngress settles completed duplicates and keeps active-lease duplicates pending', async () => {
+  const definition = defineWebhook(
+    () => Promise.resolve([]),
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+  const eventStore = new MemoryTriggerEventStore();
+  let mode: 'active' | 'completed' = 'active';
+  const processor: TriggerProcessorPort = {
+    process: () =>
+      Promise.reject(
+        new TriggerDeduplicatedError('stripe_evt_1', {
+          alreadyCompleted: mode === 'completed',
+        }),
+      ),
+    stop: () => Promise.resolve(),
+  };
+  let seq = 0;
+  const ingress = createTriggerIngress({
+    definitions: [definition],
+    eventStore,
+    processor,
+    verifier: new PassingVerifier('stripe_evt_1'),
+    createEventId: () => `evt_${++seq}` as TriggerEventId,
+    now: fixedNow,
+  });
+
+  await ingress.accept({
+    triggerId: definition.id,
+    request: new Request('https://app.test/webhooks/stripe', { method: 'POST' }),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assertEquals(eventStore.events[0]?.status, 'pending');
+
+  mode = 'completed';
+  await ingress.accept({
+    triggerId: definition.id,
+    request: new Request('https://app.test/webhooks/stripe', { method: 'POST' }),
+  });
+  await eventStore.waitForStatus('completed');
+  assertEquals(eventStore.events[1]?.status, 'completed');
+  assertEquals(eventStore.events[1]?.metadata, {
+    deduplicated: true,
+    idempotencyKey: 'stripe_evt_1',
+  });
 });
 
 class PassingVerifier implements WebhookVerifierPort {

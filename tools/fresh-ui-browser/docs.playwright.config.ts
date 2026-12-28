@@ -9,7 +9,7 @@ const output = process.env.DOCS_BROWSER_OUTPUT_DIR || 'test-results/docs';
 export default defineConfig({
   testDir: './docs-tests',
   outputDir: output,
-  workers: 1,
+  workers: process.env.CI ? 2 : 1,
   retries: 0,
   fullyParallel: false,
   timeout: 90_000,
@@ -27,7 +27,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: (['light', 'dark'] as const).flatMap((colorScheme) =>
-    [390, 1280].map((width) => ({
+    [390, process.env.DOCUMENTATION_BASE_URL ? 1440 : 1280].map((width) => ({
       name: `${colorScheme}-${width}`,
       use: { colorScheme, viewport: { width, height: 900 } },
     }))
@@ -41,13 +41,13 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
     {
-      // `documentation.spec.ts` and `code-blocks.spec.ts` read the site of `apps/docs` on the next
+      // `documentation.spec.ts` and `code-blocks.spec.ts` read the Fresh `next` site on the next
       // port.
       command: 'deno task --cwd ../../apps/docs build && ' +
         `deno run --allow-read --allow-net ../docs-site/serve.ts --port ${port + 1} ` +
-        '--root ../../apps/docs/dist --base /netscript/next/preview/',
-      url: `http://127.0.0.1:${port + 1}/netscript/next/preview/`,
-      env: { DOCS_PREVIEW: '1', DOCS_CHANNEL: 'next' },
+        '--root ../../apps/docs/dist --base /netscript/next/',
+      url: `http://127.0.0.1:${port + 1}/netscript/next/`,
+      env: { DOCS_CHANNEL: 'next' },
       reuseExistingServer: false,
       timeout: 300_000,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },

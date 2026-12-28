@@ -1,0 +1,153 @@
+/** The ways to sign in. The email address stays when somebody changes the method. */
+import { useState } from 'preact/hooks';
+import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
+import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+
+const METHODS = [
+  { value: 'password', label: 'Password' },
+  { value: 'code', label: 'Email code' },
+  { value: 'magic', label: 'Email link' },
+] as const;
+
+export type SignInMethod = typeof METHODS[number]['value'] | 'signup';
+
+interface SignInMethodsProps {
+  readonly brand: string;
+  readonly method: SignInMethod;
+  readonly email?: string;
+  readonly name?: string;
+  readonly error?: string;
+  /** The accounts of the sample data, which only the development server offers. */
+  readonly samples?: {
+    readonly password: string;
+    readonly accounts: readonly { readonly role: string; readonly email: string }[];
+  };
+}
+
+export default function SignInMethods(props: SignInMethodsProps) {
+  const [method, setMethod] = useState(props.method);
+  const [email, setEmail] = useState(props.email ?? '');
+  const [password, setPassword] = useState('');
+  const failed = props.error && method === props.method ? props.error : undefined;
+
+  /** One form for each method. A hidden form stays in the page, so every way works without script. */
+  const form = (value: SignInMethod, submit: string, help: string | undefined, secret?: string) => (
+    <form method='post' class='finance-form' hidden={method !== value} f-client-nav={false}>
+      <input type='hidden' name='intent' value={value} />
+      {failed && value === method && (
+        <Alert
+          variant='destructive'
+          title={value === 'signup' ? 'The account was not created' : 'Sign-in failed'}
+        >
+          {failed}
+        </Alert>
+      )}
+      {value === 'signup' && (
+        <FormField name='signup-name' label='Name'>
+          <Input
+            id='signup-name'
+            name='name'
+            autoComplete='name'
+            required
+            maxLength={120}
+            defaultValue={props.name}
+          />
+        </FormField>
+      )}
+      <FormField name={`${value}-email`} label='Email' helpText={help}>
+        <Input
+          id={`${value}-email`}
+          name='email'
+          type='email'
+          autoComplete='email'
+          required
+          value={email}
+          onInput={(event) => setEmail(event.currentTarget.value)}
+          aria-describedby={help ? `${value}-email-description` : undefined}
+        />
+      </FormField>
+      {secret && (
+        <FormField
+          name={`${value}-password`}
+          label='Password'
+          helpText={value === 'signup' ? 'At least 8 characters.' : undefined}
+        >
+          <Input
+            id={`${value}-password`}
+            name='password'
+            type='password'
+            autoComplete={secret}
+            required
+            minLength={8}
+            value={password}
+            onInput={(event) => setPassword(event.currentTarget.value)}
+          />
+        </FormField>
+      )}
+      <Button type='submit'>{submit}</Button>
+    </form>
+  );
+
+  return (
+    <>
+      <h1>{method === 'signup' ? 'Create your account' : `Sign in to ${props.brand}`}</h1>
+      <p class='finance-entry__text'>
+        {method === 'signup'
+          ? 'An owner assigns your role after you sign up.'
+          : 'Acme’s invoices, expenses and payments.'}
+      </p>
+      <div class='finance-methods'>
+        {method !== 'signup' && (
+          <ToggleGroup
+            label='How you sign in'
+            variant='segmented'
+            items={METHODS}
+            value={[method]}
+            onValueChange={([next]) => next && setMethod(next as SignInMethod)}
+          />
+        )}
+        {form('password', 'Sign in with password', undefined, 'current-password')}
+        {form('code', 'Send email code', 'We send you a 6-digit code. It expires in 10 minutes.')}
+        {form(
+          'magic',
+          'Send magic link',
+          'We send you a link. It works once and expires in 10 minutes.',
+        )}
+        {form('signup', 'Create account', undefined, 'new-password')}
+        <p class='finance-methods__other'>
+          {method === 'signup' ? 'Already have an account?' : 'New here?'}
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            onClick={() => setMethod(method === 'signup' ? 'password' : 'signup')}
+          >
+            {method === 'signup' ? 'Sign in' : 'Create an account'}
+          </Button>
+        </p>
+        {props.samples && method === 'password' && (
+          <div class='finance-samples'>
+            <p>Sample accounts</p>
+            <div>
+              {props.samples.accounts.map((account) => (
+                <Button
+                  key={account.email}
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  aria-pressed={email === account.email}
+                  onClick={() => {
+                    setEmail(account.email);
+                    setPassword(props.samples?.password ?? '');
+                  }}
+                >
+                  {account.role}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

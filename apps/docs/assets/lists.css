@@ -1,0 +1,118 @@
+/* The pages of a section and the sections of a page, beside the article and in a sheet. */
+.docs-tree {
+  font-size: 15px;
+  line-height: 22px;
+}
+.docs-tree a {
+  padding-block: 6px;
+  color: var(--muted);
+}
+.docs-tree a,
+.docs-tree summary {
+  display: block;
+  min-height: 34px;
+}
+.docs-tree summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+.docs-tree summary svg {
+  margin-right: 2px;
+  color: var(--faint);
+}
+.docs-tree [open] > summary > svg:last-child {
+  rotate: 90deg;
+}
+.docs-tree > li > details > summary {
+  min-height: 36px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.docs-tree details > ul {
+  margin: 2px 0 14px 1px;
+}
+.docs-tree.docs-strand {
+  margin-left: 1px;
+}
+.docs-strand summary {
+  padding-left: 17px;
+}
+.docs-tree [aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.docs-sections a {
+  padding-block: 5px;
+  color: var(--muted);
+}
+.docs-sections a:not([data-level='2']) {
+  padding-left: 31px;
+  color: var(--subtle);
+}
+.docs-sections a[aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A list that goes on ends under a soft edge. */
+@property --soft-t {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --soft-b {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes soft {
+  0% {
+    --soft-t: 0px;
+    --soft-b: 64px;
+  }
+  12%,
+  88% {
+    --soft-t: 48px;
+    --soft-b: 64px;
+  }
+  100% {
+    --soft-t: 48px;
+    --soft-b: 0px;
+  }
+}
+.docs-nav,
+.docs-sections,
+.docs-menu__tree {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-left: -8px;
+  padding-left: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  mask: linear-gradient(#0000, #000 var(--soft-t) calc(100% - var(--soft-b)), #0000);
+  animation: soft linear both;
+  animation-timeline: scroll(self);
+}
+:is(.docs-nav, .docs-sections, .docs-menu__tree):hover {
+  scrollbar-color: var(--edge) transparent;
+}
+
+@media (hover: hover) {
+  :is(.docs-tree, .docs-sections) :is(a, summary):hover {
+    color: var(--ink);
+  }
+}
+@media (pointer: coarse) {
+  .docs-tree a,
+  .docs-tree summary,
+  .docs-sections a {
+    min-height: 44px;
+    padding-block: 11px;
+  }
+  .docs-sections a {
+    padding-block: 12px;
+  }
+}

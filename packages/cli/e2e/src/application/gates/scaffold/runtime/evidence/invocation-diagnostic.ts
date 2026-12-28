@@ -9,6 +9,7 @@ const NAMES = new Set([
   'web',
   'api',
   'workers',
+  'main',
   'postgres',
   'redis',
   'garnet',

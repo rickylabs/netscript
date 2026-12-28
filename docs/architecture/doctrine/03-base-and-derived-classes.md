@@ -99,7 +99,7 @@ export class PostgresDatabaseScaffoldFlow extends DatabaseScaffoldFlowBase<
 
   constructor(
     private readonly planner: PostgresDatabasePlanner,
-    private readonly prisma: PrismaWorkflowAdapter,
+    private readonly drizzle: DrizzleWorkflowAdapter,
     private readonly schema: DatabaseSchemaProbe,
     private readonly assertions: DatabaseAssertions,
     private readonly summarizer: DatabaseSummaryReporter,
@@ -120,16 +120,16 @@ export class PostgresDatabaseScaffoldFlow extends DatabaseScaffoldFlowBase<
     return this.provision(ctx, plan);
   }
   provision(ctx: DatabaseProvisionContext, plan: PostgresPlan) {
-    return this.prisma.provision(ctx, plan);
+    return this.drizzle.provision(ctx, plan);
   }
   migrate(ctx: DatabaseMigrationContext, plan: PostgresPlan) {
-    return this.prisma.migrate(ctx, plan);
+    return this.drizzle.migrate(ctx, plan);
   }
   generate(ctx: DatabaseGenerationContext, plan: PostgresPlan) {
-    return this.prisma.generate(ctx, plan);
+    return this.drizzle.generate(ctx, plan);
   }
   seed(ctx: DatabaseSeedContext, plan: PostgresPlan) {
-    return this.prisma.seed(ctx, plan);
+    return this.drizzle.seed(ctx, plan);
   }
   inspectSchema(ctx: DatabaseSchemaContext, plan: PostgresPlan) {
     return this.schema.inspect(ctx, plan);
@@ -146,7 +146,7 @@ export class PostgresDatabaseScaffoldFlow extends DatabaseScaffoldFlowBase<
 }
 ```
 
-Every method body is one line. The injected modules — planner, prisma, schema, assertions,
+Every method body is one line. The injected modules — planner, drizzle, schema, assertions,
 summarizer — own the _complexity_.
 
 ### Why this shape works

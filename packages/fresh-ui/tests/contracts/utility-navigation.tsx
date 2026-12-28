@@ -2,9 +2,18 @@ import { LocationMarker } from '../../registry/components/ui/location-marker.tsx
 import { NavigationMenu } from '../../registry/components/ui/navigation-menu.tsx';
 import { Menubar } from '../../registry/components/ui/menubar.tsx';
 import { Stepper } from '../../registry/components/ui/stepper.tsx';
+import LinkPreview from '../../registry/islands/LinkPreview.tsx';
 import type { ContractKeyboardFixture, ContractRenderFixture } from './style-provider.ts';
 
 export const navigationFixtures: readonly ContractRenderFixture[] = [
+  {
+    component: 'link-preview',
+    scenario: 'the server renders nothing',
+    props: ['read'],
+    render: () => <LinkPreview read={() => undefined} />,
+    contextOnly: true,
+    expectedHtml: '',
+  },
   ...(['sm', 'md'] as const).map((size) => ({
     component: 'location-marker',
     scenario: size,
@@ -149,6 +158,13 @@ export const navigationKeyboard: readonly ContractKeyboardFixture[] = [
     scenario: 'decorative-tab-skip',
     keys: ['Tab'],
     expectation: 'A decorative mark is skipped between actual buttons.',
+  },
+  {
+    component: 'link-preview',
+    scenario: 'links-with-previews',
+    keys: ['Tab', 'Shift+Tab', 'Enter', 'Escape'],
+    expectation:
+      'The focus goes from link to link, and Escape closes a preview and leaves it there.',
   },
   {
     component: 'stepper',

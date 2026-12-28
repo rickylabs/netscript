@@ -105,9 +105,21 @@ export const REDIS_MGET_BATCH_SIZE: number = (() => {
 export const REDIS_ATOMIC_MAX_ATTEMPTS = 5;
 
 /**
+ * Base backoff (ms) between retries when `atomic()` hits an `ioredis` Smart
+ * Client Handoff write pause (`attempt * BASE_DELAY_MS`).
+ */
+export const REDIS_ATOMIC_HANDOFF_BASE_DELAY_MS = 50;
+
+/**
  * Maximum time (ms) to wait for the initial Redis connection.
  */
 export const REDIS_CONNECT_TIMEOUT_MS = 10_000;
+
+/**
+ * Default per-command timeout (ms) on the ordinary KV connection so commands
+ * cannot stay pending forever across accept-then-close proxy outages.
+ */
+export const REDIS_COMMAND_TIMEOUT_MS = 10_000;
 
 /**
  * TCP keep-alive interval (ms) for the Redis connection.
@@ -164,6 +176,41 @@ export interface RedisKvOptions {
 
   /**
    * Additional ioredis client options merged into the default configuration.
+   *
+   * Adapter-pinned invariants (`enableOfflineQueue`, `enableReadyCheck`,
+   * `autoResendUnfulfilledCommands`, `replyMapping`, and `retryStrategy`) are
+   * controlled by {@linkcode RedisKvAdapter} and rejected at compile time.
    */
-  options?: Record<string, unknown>;
+  options?: {
+    protocol?: 2 | 3;
+    username?: string;
+    password?: string;
+    db?: number;
+    tls?: Record<string, unknown>;
+    connectTimeout?: number;
+    commandTimeout?: number;
+    socketTimeout?: number;
+    keepAlive?: number;
+    lazyConnect?: boolean;
+    maxRetriesPerRequest?: number | null;
+    connectionName?: string;
+    clientInfoTag?: string;
+    disableClientInfo?: boolean;
+    maintNotifications?: 'auto' | 'enabled' | 'disabled';
+    maintEndpointType?:
+      | 'internal-ip'
+      | 'internal-fqdn'
+      | 'external-ip'
+      | 'external-fqdn'
+      | 'auto'
+      | 'none';
+    maintRelaxedCommandTimeout?: number;
+    maintRelaxedSocketTimeout?: number;
+    enableOfflineQueue?: never;
+    enableReadyCheck?: never;
+    autoResendUnfulfilledCommands?: never;
+    replyMapping?: never;
+    retryStrategy?: never;
+    [key: string]: unknown;
+  };
 }

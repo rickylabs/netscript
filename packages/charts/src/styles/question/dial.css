@@ -97,7 +97,7 @@
 
     &:last-child {
       color: inherit;
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
   }
 }

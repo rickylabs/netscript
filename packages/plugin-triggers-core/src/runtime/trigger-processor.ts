@@ -12,6 +12,7 @@ import {
   type TriggerContext,
   type TriggerDefinition,
   type TriggerEvent,
+  type TriggerIdempotencyTerminalStatus,
   TriggerKindNotImplementedError,
   type TriggerKnownKind,
   type TriggerRetryPolicy,
@@ -27,6 +28,7 @@ import type {
   TriggerProcessResult,
 } from '../ports/mod.ts';
 import { type LoggerPort, NoopLogger } from './logger.ts';
+import { startTriggerLeaseRenewal } from './trigger-lease-renewal.ts';
 
 type RunnableTriggerDefinition = TriggerDefinition<string, TriggerEvent, TriggerContext>;
 
@@ -46,6 +48,10 @@ export type TriggerProcessorOptions = Readonly<{
   now?: () => Date;
   random?: () => number;
   eventSubscription?: TriggerEventSubscriptionPort;
+  /** Default concurrency limit applied when a definition omits `concurrency.limit`. */
+  defaultConcurrencyLimit?: number;
+  /** Heartbeat interval for renewing active idempotency leases while running. */
+  leaseRenewalIntervalMs?: number;
 }>;
 
 type CircuitBreakerState = Readonly<{
@@ -53,10 +59,11 @@ type CircuitBreakerState = Readonly<{
   openedAt?: number;
 }>;
 
-type ConcurrencySlot = Readonly<{
+type ConcurrencySlot = {
   active: number;
   limit: number;
-}>;
+  waiters: Array<() => void>;
+};
 
 const RESERVED_KINDS = new Set<TriggerKnownKind>(['queue', 'stream', 'manual']);
 // File observations may repeat unchanged metadata after a handler finishes.
@@ -71,6 +78,8 @@ export class TriggerProcessor implements TriggerProcessorPort {
   readonly #now: () => Date;
   readonly #random: () => number;
   readonly #eventSubscription?: TriggerEventSubscriptionPort;
+  readonly #defaultConcurrencyLimit: number;
+  readonly #leaseRenewalIntervalMs?: number;
   readonly #inFlight = new Set<Promise<unknown>>();
   readonly #concurrency = new Map<string, ConcurrencySlot>();
   readonly #circuits = new Map<string, CircuitBreakerState>();
@@ -78,6 +87,14 @@ export class TriggerProcessor implements TriggerProcessorPort {
 
   /** Create a trigger processor from runtime ports and optional hooks. */
   constructor(options: TriggerProcessorOptions) {
+    if (
+      options.defaultConcurrencyLimit !== undefined &&
+      (!Number.isInteger(options.defaultConcurrencyLimit) || options.defaultConcurrencyLimit < 1)
+    ) {
+      throw TriggersError.validationFailed(
+        'Trigger defaultConcurrencyLimit must be a positive integer.',
+      );
+    }
     this.#idempotency = options.idempotency;
     this.#dlq = options.dlq;
     this.#dispatchAction = options.dispatchAction ?? (() => Promise.resolve());
@@ -85,6 +102,9 @@ export class TriggerProcessor implements TriggerProcessorPort {
     this.#now = options.now ?? (() => new Date());
     this.#random = options.random ?? Math.random;
     this.#eventSubscription = options.eventSubscription;
+    this.#defaultConcurrencyLimit = options.defaultConcurrencyLimit ??
+      DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
+    this.#leaseRenewalIntervalMs = options.leaseRenewalIntervalMs;
   }
 
   /** Process a unified trigger event through the runtime dispatch pipeline. */
@@ -113,7 +133,19 @@ export class TriggerProcessor implements TriggerProcessorPort {
       await drain;
       return;
     }
-    await Promise.race([drain, delay(options.drainTimeoutMs)]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        drain,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, options.drainTimeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   async #processTracked(
@@ -125,11 +157,6 @@ export class TriggerProcessor implements TriggerProcessorPort {
       // Pass the same resolved caller policy to the claim, handler and downstream actions.
       event = { ...event, idempotencyKey: definitionKey };
     }
-    await this.#eventSubscription?.publish({
-      type: 'trigger:started',
-      timestamp: this.#now().toISOString(),
-      event,
-    });
     const claim = await this.#idempotency.resolveKey({
       event,
       requestHeaders: event.requestHeaders,
@@ -140,26 +167,49 @@ export class TriggerProcessor implements TriggerProcessorPort {
         eventId: event.id,
         idempotencyKey: claim.key,
       });
-      throw TriggersError.deduplicated(claim.key);
-    }
-    if (claim.source === 'payload-hash') {
-      this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
-        triggerId: event.triggerId,
-        eventId: event.id,
+      throw TriggersError.deduplicated(claim.key, {
+        alreadyCompleted: claim.alreadyCompleted,
+        terminalStatus: claim.terminalStatus,
       });
     }
-
+    const stopLeaseRenewal = startTriggerLeaseRenewal({
+      idempotency: this.#idempotency,
+      key: claim.key,
+      intervalMs: this.#leaseRenewalIntervalMs,
+      logger: this.#logger,
+    });
     try {
+      await this.#eventSubscription?.publish({
+        type: 'trigger:started',
+        timestamp: this.#now().toISOString(),
+        event,
+      });
+      if (claim.source === 'payload-hash') {
+        this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
+          triggerId: event.triggerId,
+          eventId: event.id,
+        });
+      }
       const result = await this.#withConcurrency(
         event,
         definition,
         () => this.#processWithRetry(event, definition),
       );
-      await this.#idempotency.markCompleted(claim.key, resolveDedupTtl(definition));
+      await stopLeaseRenewal();
+      const terminalStatus: TriggerIdempotencyTerminalStatus =
+        result.status === 'dlq' || result.status === 'deferred' ? result.status : 'completed';
+      await this.#idempotency.markCompleted(
+        claim.key,
+        resolveDedupTtl(definition),
+        terminalStatus,
+      );
       return result;
     } catch (error) {
+      await stopLeaseRenewal();
       await this.#idempotency.release(claim.key);
       throw error;
+    } finally {
+      await stopLeaseRenewal();
     }
   }
 
@@ -217,27 +267,42 @@ export class TriggerProcessor implements TriggerProcessorPort {
     run: () => Promise<TResult>,
   ): Promise<TResult> {
     const spec = definition.concurrency;
-    const limit = spec?.limit ?? DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
+    const limit = spec?.limit ?? this.#defaultConcurrencyLimit;
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw TriggersError.validationFailed(
+        `Trigger concurrency limit must be a positive integer for ${definition.id}.`,
+      );
+    }
     const key = `${definition.id}:${
       spec?.key?.(event) ?? event.metadata?.concurrencyKey ?? 'global'
     }`;
-    const slot = this.#concurrency.get(key) ?? Object.freeze({ active: 0, limit });
-    if (slot.active >= slot.limit) {
-      throw TriggersError.retryable(`Trigger concurrency limit reached for key ${key}.`);
+    let slot = this.#concurrency.get(key);
+    if (!slot) {
+      slot = { active: 0, limit, waiters: [] };
+      this.#concurrency.set(key, slot);
+    } else {
+      slot.limit = limit;
     }
 
-    this.#concurrency.set(key, Object.freeze({ active: slot.active + 1, limit: slot.limit }));
+    if (slot.active >= slot.limit) {
+      await new Promise<void>((resolve) => {
+        slot.waiters.push(resolve);
+      });
+    } else {
+      slot.active += 1;
+    }
+
     try {
       return await run();
     } finally {
-      const current = this.#concurrency.get(key);
-      if (!current || current.active <= 1) {
-        this.#concurrency.delete(key);
+      const next = slot.waiters.shift();
+      if (next !== undefined) {
+        next();
       } else {
-        this.#concurrency.set(
-          key,
-          Object.freeze({ active: current.active - 1, limit: current.limit }),
-        );
+        slot.active -= 1;
+        if (slot.active <= 0 && slot.waiters.length === 0) {
+          this.#concurrency.delete(key);
+        }
       }
     }
   }

@@ -8,20 +8,30 @@ order: 110
 
 # Upgrade to Aspire 17
 
-NetScript `0.0.12` runs on **Aspire `17.0.2`**. Since `0.0.10` it uses a native Deno TypeScript
-AppHost (`aspire/deno.json`) and first-party Deno hosting (`builder.addDenoApp` via
-`Aspire.Hosting.JavaScript`). Existing workspaces scaffolded with a legacy Node.js
+NetScript runs on **Aspire `17.0.2`** with a native Deno TypeScript AppHost (`aspire/deno.json`)
+and first-party Deno hosting (`builder.addDenoApp` via `Aspire.Hosting.JavaScript`). Existing workspaces scaffolded with a legacy Node.js
 `aspire/package.json` AppHost fail closed before any CLI mutation until migrated.
 
-## 1. Install Aspire CLI `17.0.2` and NetScript `0.0.12`
+## 1. Install Aspire CLI `17.0.2` and the NetScript CLI {#install-the-clis}
 
-Install or update the pinned Aspire CLI and NetScript CLI, and confirm the toolchain is healthy:
+Install the pinned Aspire CLI with the script for your system. The same command updates an older
+installation:
 
 ```bash
-dotnet tool update -g Aspire.Cli --version 17.0.2
-# or, for a fresh install:
-dotnet tool install -g Aspire.Cli --version 17.0.2
+# Linux and macOS
+curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.2
+```
 
+```powershell
+# Windows
+iex "& { $(irm https://aspire.dev/install.ps1) } -Version 17.0.2"
+```
+
+If you manage your tools with npm, run `npm install -g @microsoft/aspire-cli@17.0.2` instead.
+
+Then install the NetScript CLI and check the toolchain:
+
+```bash
 deno install --global --allow-all --force --name netscript jsr:@netscript/cli{{ releaseSpecifier }}
 
 aspire --version

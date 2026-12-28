@@ -1,9 +1,11 @@
 import { join } from '@std/path';
-import { enhanceCode, loadManifest } from '../content/manifest-loader.ts';
+import { enhanceCode } from '../content/code/article-code.ts';
+import { loadManifest } from '../content/manifest-loader.ts';
 import { buildExplorer } from '../content/explorer-graph.ts';
 import type { Site } from '../site.ts';
 import { REPO_ROOT, siteOptions } from './options.ts';
 import { GENERATED_DIR, readRecords } from './app.ts';
+import { buildLanding } from './landing.ts';
 import { writeStyles } from './styles.ts';
 
 export async function assembleSite(): Promise<
@@ -14,7 +16,15 @@ export async function assembleSite(): Promise<
   } & AsyncDisposable
 > {
   const options = await siteOptions();
-  const { baseUrl, preview, tokens: { version } } = options;
+  const {
+    baseUrl,
+    preview,
+    channel,
+    channelLabel,
+    versionsBase,
+    channels,
+    tokens: { version },
+  } = options;
   const dir = await Deno.makeTempDir({ prefix: 'docs-compiler-' });
   const file = join(dir, 'manifest.json');
   const cleanup = () => Deno.remove(dir, { recursive: true });
@@ -27,7 +37,7 @@ export async function assembleSite(): Promise<
           env: {
             DOCS_SITE_MANIFEST_OUT: file,
             DOCS_SITE_BASE_URL: baseUrl,
-            DOCS_CHANNEL: options.channel,
+            DOCS_CHANNEL: channel,
           },
           stdout: 'inherit',
           stderr: 'inherit',
@@ -38,7 +48,12 @@ export async function assembleSite(): Promise<
       }
       return await loadManifest(file, baseUrl, version);
     };
-    const [{ manifest, root }, reference] = await Promise.all([compile(), readRecords()]);
+    const records = readRecords();
+    const [{ manifest, root }, reference, landing] = await Promise.all([
+      compile(),
+      records,
+      records.then(buildLanding),
+    ]);
     const articles = manifest.pages.filter((p) => p.pageKind !== 'redirect');
     for (const article of articles) {
       article.articleHtml = enhanceCode(article.articleHtml, reference);
@@ -49,9 +64,14 @@ export async function assembleSite(): Promise<
       baseUrl,
       version,
       preview,
+      channel,
+      channelLabel,
+      versionsBase,
+      channels,
       navigation: manifest.navigation,
       pages: articles,
       graph,
+      landing,
       styles,
     };
     const data = join(GENERATED_DIR, 'site.json');

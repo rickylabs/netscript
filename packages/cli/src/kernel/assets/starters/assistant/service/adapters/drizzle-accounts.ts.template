@@ -1,0 +1,25 @@
+/** Finds the person behind a session. */
+import { eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { Principal } from '@netscript/service/auth';
+import { accountPrincipal } from '../application/accounts.ts';
+
+export function createDrizzleAccounts(database: AppDb) {
+  return {
+    async identify(userId: string, session: string): Promise<Principal | undefined> {
+      const [user] = await database.spaces.app.execute((d) =>
+        d.select({
+          id: appSchema.authUsers.id,
+          name: appSchema.authUsers.name,
+          email: appSchema.authUsers.email,
+        })
+          .from(appSchema.authUsers)
+          .where(eq(appSchema.authUsers.id, userId))
+          .limit(1)
+      );
+      return user
+        ? accountPrincipal({ ...user, name: user.name || user.email }, session)
+        : undefined;
+    },
+  };
+}

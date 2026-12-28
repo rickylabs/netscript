@@ -41,13 +41,18 @@ the procedure for following them.
 | Avoid                                                | Write                                                    |
 | ---------------------------------------------------- | -------------------------------------------------------- |
 | `powerful`, `robust`, `seamless`, `enterprise-grade` | The behavior or the number behind the word               |
-| `leverage`, `empower`, `unlock`, `supercharge`       | Use, run, add, read, start                               |
+| `leverage`, `empower`, `elevate`, `foster`           | Use, run, add, read, start                               |
 | `simply`, `easily`, `obviously`, `of course`         | Nothing. Delete the word                                 |
 | `In this guide, we will`, `Let's`                    | The first fact                                           |
 | `not just a queue`, `It is not X. It is Y.`          | The half that is true                                    |
 | `3x faster`                                          | Both measurements, the conditions and a link to the data |
 | `0.0.11`, `Deno 2.9.8`                               | Nothing, or a token such as `{{version}}`                |
-| A heading with a question mark or `Four ways to`     | The subject of the section                               |
+| `Two layers`, `One contract, four moves`             | The subject of the section                               |
+| `Or keep the old pages`, `Without the glue code`     | A heading that is clear in the table of contents         |
+| `You write the job. We run it.`                      | One sentence with the component as its subject           |
+| `store it, run it and retry it`, `That's it.`        | A list of steps, or nothing                              |
+| `This page explains`, `This guide covers`            | The first fact                                           |
+| `not yet supported`, `coming soon`, `#2191`          | Nothing. File an issue                                   |
 | A dash or a middot between two thoughts              | A period, a comma, a colon or a table                    |
 
 ## Workflow
@@ -56,14 +61,20 @@ the procedure for following them.
    failure behavior.
 2. List the facts in your notes, each with its file. For a feature page, collect an answer for each
    of the eight topics in chapter 12.
-3. Report a question that the source does not answer. Leave that claim out of the page.
+3. File a documented GitHub issue (or record an internal run note) for any bug, missing capability,
+   or question the source does not answer. Leave that claim out of the page; never add caveats, bug
+   disclaimers, provisional issue numbers, or "room for improvement" notes to public-facing text
+   (`R-COPY-PRODUCTION`).
 4. Write. One idea in a sentence, the named component as the subject, the condition and the number
    in the same sentence.
 5. Run `deno task docs:copy <file>`. It lists every finding in the file and ignores the baseline.
-6. Read the result aloud. Rewrite a sentence that you would not say to an engineer on call. Delete a
-   sentence that would also fit another framework.
+6. Run the second pass with [`slop-sense`](../slop-sense/SKILL.md). It finds the generic patterns that
+   a script cannot decide. Then read the result aloud. Rewrite a sentence that you would not say to
+   an engineer on call. Delete a sentence that would also fit another framework.
 7. Compare each claim, default and number with your list of facts.
-8. Run `deno task docs:copy` and `deno task docs:links`. When you removed old findings, run
+8. Keep the address of each heading that you rename: `## New name {#old-id}` under `docs/site/`, and
+   `<a id="old-id"></a>` above the heading in a README.
+9. Run `deno task docs:copy` and `deno task docs:links`. When you removed old findings, run
    `deno task docs:copy --write-baseline`.
 
 ### Example: a paragraph in the queue README
@@ -111,6 +122,11 @@ cannot see that PostgreSQL needs an option.
   missing limit, so compare the text with the source.
 - **Replacing a forbidden word with a synonym.** The sentence still has no fact. Name the behavior
   or delete the sentence.
+- **Documenting bugs or caveats in public pages.** Public surfaces must read as production-ready
+  software (`R-COPY-PRODUCTION`). Track defects, unfinished capabilities, and room for improvement
+  in GitHub issues or internal notes, never in user-facing copy.
+- **Losing a fact to pass.** A shorter opening or a new heading can drop a default, a limit or a
+  condition. Move it into the next paragraph.
 - **Adding an exception to pass.** An exception is for a quotation or a fixed name.
 - **Raising a number in the baseline.** A higher number is a defect in the change. Fix the text.
 
@@ -121,6 +137,7 @@ cannot see that PostgreSQL needs an option.
 | `docs/architecture/doctrine/12-public-writing.md` | Before writing, and for each disputed rule |
 | `docs/architecture/doctrine/02-public-surface.md` | The text is a README or JSDoc              |
 | `.llm/tools/docs/copy-policy.ts`                  | A finding looks wrong                      |
+| `.agents/skills/slop-sense/catalogue.md`          | The second pass on finished text           |
 | `.llm/harness/archetypes/SCOPE-docs.md`           | The change is a documentation changeset    |
 
 ## Checklist
@@ -129,4 +146,7 @@ cannot see that PostgreSQL needs an option.
 - [ ] `deno task docs:copy <file>` reports nothing that this change added.
 - [ ] The headings alone describe the page.
 - [ ] No sentence would fit another framework unchanged.
-- [ ] Open questions are reported, not answered by a guess.
+- [ ] No bugs, caveats, internal issue numbers, or "room for improvement" notes appear in
+  public-facing text (`R-COPY-PRODUCTION`).
+- [ ] Open questions, bugs, and gaps are filed as GitHub issues or internal notes, never guessed or
+  published as caveats.

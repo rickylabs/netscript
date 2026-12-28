@@ -1,7 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { delay } from '@std/async';
 import { DenoKvAdapter } from '@netscript/kv';
-import { Redis } from 'npm:ioredis@^5.11.1';
+import { Redis } from 'npm:ioredis@^6.2.0';
 import { RedisAdapter } from '@netscript/queue/adapters/redis';
 import { type WorkerListenerSnapshot, WorkerListenerSupervisor } from './listener-supervisor.ts';
 

@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
 import { defineSaga } from '@netscript/plugin-sagas-core';
 import { SagaEngine } from '@netscript/plugin-sagas-core/runtime';
 import { isSagaTransitionStore } from '@netscript/plugin-sagas-core/ports';
@@ -7,22 +8,26 @@ import type {
   SagaTransitionCommitRequest,
   SagaTransitionCommitResult,
 } from '@netscript/plugin-sagas-core/ports';
-import { createPrismaSagaTransitionStore } from '@netscript/plugin-sagas-core/stores';
 import { MemorySagaStore } from '@netscript/plugin-sagas-core/testing';
 import { workerJobEffect } from '@netscript/plugin-sagas-core/integration/workers';
 import { defineJob } from '@netscript/plugin-workers-core';
 import { z } from 'zod';
 import { transitionRequest } from '../../../../packages/plugin-sagas-core/tests/transition-conformance.ts';
+import {
+  createDrizzlePostgresSagaProjection,
+  createDrizzlePostgresSagaTransitionStore,
+} from '../../database/postgres/mod.ts';
+import {
+  createDrizzleSqliteSagaProjection,
+  nsSagasSpace as sqliteSpace,
+} from '../../database/sqlite/mod.ts';
+import { createDrizzleSagaServiceDatabaseClient } from '../../services/src/drizzle-database-client.ts';
 import { createDurableSagaRuntime } from './create-durable-saga-runtime.ts';
 import {
   createProjectingSagaStore as publicCreateProjectingSagaStore,
   type SagaTransitionStore,
 } from './mod.ts';
-import {
-  createProjectingSagaStore,
-  PrismaSagaInstanceProjection,
-  ProjectingSagaStore,
-} from './saga-instance-projection.ts';
+import { createProjectingSagaStore, ProjectingSagaStore } from './saga-instance-projection.ts';
 import type { SagaInstanceProjection } from './saga-instance-projection.ts';
 
 function legacyStore(delegate: MemorySagaStore): SagaStorePort {
@@ -37,20 +42,20 @@ function legacyStore(delegate: MemorySagaStore): SagaStorePort {
   };
 }
 
-Deno.test('atomic Prisma registration preserves capability through projection with zero IO', async () => {
+Deno.test('atomic Drizzle registration preserves capability through projection with zero IO', async () => {
   let ioCalls = 0;
   const unexpectedIo = (): never => {
     ioCalls++;
     throw new Error('Probe must perform no database IO');
   };
-  const store = createPrismaSagaTransitionStore({
-    $queryRawUnsafe: unexpectedIo,
-    $executeRawUnsafe: unexpectedIo,
-    $transaction: unexpectedIo,
-  }, { transactionTimeoutMs: 5000 });
+  const space = { execute: unexpectedIo };
+  const store = createDrizzlePostgresSagaTransitionStore({
+    spaces: { ns_sagas: space },
+    withSpaces: unexpectedIo,
+  });
   const definition = defineSaga('agent-action-projection-probe').durableWorkerCommands()
     .state({ status: 'admitted' }).on('admit', () => []).build();
-  const projection = new PrismaSagaInstanceProjection({ sagaInstance: { upsert: unexpectedIo } });
+  const projection = createDrizzlePostgresSagaProjection(space);
   for (const configuredProjection of [undefined, projection]) {
     const durable = await createDurableSagaRuntime({ store, projection: configuredProjection });
     try {
@@ -65,7 +70,7 @@ Deno.test('atomic Prisma registration preserves capability through projection wi
   const error = assertThrows(() => oldEngine.register([definition]), TypeError);
   assertEquals(
     error.message,
-    'Saga store prisma-saga-transition-store:projecting lacks atomic transition/outbox and replay capability.',
+    'Saga store drizzle-postgres-saga-transition-store:projecting lacks atomic transition/outbox and replay capability.',
   );
   assertEquals(ioCalls, 0);
 });
@@ -163,21 +168,18 @@ Deno.test('projection errors propagate after atomic commit and explicit recovery
   assertEquals(await store.commitTransition(request), { committed: false });
   const envelope = await delegate.load(request.correlation.instanceId);
   assert(envelope);
-  let row: Readonly<Record<string, unknown>> | undefined;
-  const recovered = new PrismaSagaInstanceProjection({
-    sagaInstance: {
-      upsert: (args) => {
-        row = args;
-        return Promise.resolve();
-      },
-    },
-  });
+  await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
+  const recovered = createDrizzleSqliteSagaProjection(testDb.db.spaces.ns_sagas);
   await recovered.upsert({
     ...request.correlation,
     envelope,
     transition: delegate.transitions(request.correlation.instanceId)[0],
   });
-  assertEquals(row?.create, {
+  const client = createDrizzleSagaServiceDatabaseClient(testDb.db.spaces.ns_sagas);
+  const row = await client.sagaInstance.findFirst({
+    where: { sagaName: 'document', correlationId: 'one' },
+  });
+  assertEquals(row, {
     id: request.correlation.instanceId,
     sagaName: 'document',
     correlationId: 'one',
@@ -195,7 +197,6 @@ Deno.test('projection errors propagate after atomic commit and explicit recovery
       status: 'running',
       createdAt: new Date(0).toISOString(),
       updatedAt: new Date(0).toISOString(),
-      completedAt: undefined,
       version: 1,
       messageCount: 1,
       lastMessageType: 'start',

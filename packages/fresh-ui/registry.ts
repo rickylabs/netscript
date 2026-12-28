@@ -99,7 +99,7 @@ export type FreshUiRegistryManifest = {
  * - `dashboard-blocks`: theme-seed, breadcrumb, sidebar-shell, sidebar-toggle, page-header, filter-form, stats-grid, detail-layout, data-table, responsive-table, pagination, empty-state, section-divider
  * - `desktop`: theme-seed, desktop-tray-menu, desktop-dialog, desktop-notification, desktop-window-chrome, desktop-update-prompt, desktop-only
  * - `actions`: theme-seed, button, icon-button, button-group, toggle, toggle-group
- * - `navigation`: theme-seed, location-marker, navigation-menu, menubar, stepper
+ * - `navigation`: theme-seed, location-marker, navigation-menu, link-preview, menubar, stepper
  * - `overlays`: theme-seed, alert-dialog, hover-card, context-menu
  * - `data-display`: theme-seed, item, kbd, collapsible, carousel
  */

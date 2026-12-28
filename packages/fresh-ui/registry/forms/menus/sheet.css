@@ -3,8 +3,16 @@
     min-block-size: var(--ns-control-height-lg);
     border-radius: 0;
     border-block-end: var(--ns-border-width) solid var(--ns-border);
+    box-shadow: none;
   }
-  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
-    background: var(--ns-muted);
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-muted));
+    color: var(--ns-menu-ink, var(--ns-fg));
+  }
+  @media (hover: hover) {
+    :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):hover:not(:disabled, [aria-disabled='true']) {
+      background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-muted));
+      color: var(--ns-menu-ink, var(--ns-fg));
+    }
   }
 }

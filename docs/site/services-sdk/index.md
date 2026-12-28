@@ -7,11 +7,9 @@ templateEngine: [vento, md]
 
 # Services & SDK
 
-This section covers NetScript services and the typed SDK that calls them. You declare an API once
-as a versioned contract; the server handler, the typed client, the OpenAPI document and the query
-layer all derive from that one object. A service implements the contract and the SDK consumes it.
-Both import the same contract object, so a renamed field or a changed response shape is a compile
-error on both ends before it ships.
+NetScript services and their typed SDK import the same versioned contract object. The server
+handler, typed client, OpenAPI document and query layer derive from that contract, so a renamed
+field or changed response shape fails type checking on both ends before deployment.
 
 ## Guides
 
@@ -29,7 +27,7 @@ error on both ends before it ships.
   call internal procedures, protect routes with fixed or rolling GCRA quotas, call services in
   process, configure the procedure pipeline, and handle SDK errors.
 
-The type-flow theory behind this section is in [Contracts](/explanation/contracts/).
+See [Contracts](/explanation/contracts/) for the type flow.
 
 ## Learn, do, look up
 

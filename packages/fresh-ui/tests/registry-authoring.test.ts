@@ -42,7 +42,7 @@ function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): v
               if (
                 (name === 'desktop-only' || name === 'render-ui') &&
                 dependency === 'npm:preact@^10.29.8'
-              ) return 'npm:preact@^11.2.0';
+              ) return 'npm:preact@^11.3.0';
               return dependency.startsWith('jsr:@netscript/')
                 ? dependency.replace('@0.0.0-fixture', `@${FRESH_UI_PACKAGE_VERSION}`)
                 : dependency;
@@ -111,7 +111,7 @@ Deno.test('JSON authoring preserves the legacy inventory except for the chart re
       'render-ui',
       'tool-approval-card',
     ]
-      .map((name) => [name, 'npm:preact@^11.2.0']),
+      .map((name) => [name, 'npm:preact@^11.3.0']),
   );
   assertThrows(() =>
     assertLegacyCompatibility({
@@ -119,7 +119,7 @@ Deno.test('JSON authoring preserves the legacy inventory except for the chart re
       'desktop-only': {
         ...actual['desktop-only'],
         dependencies: actual['desktop-only'].dependencies?.map((dep) =>
-          dep === 'npm:preact@^11.2.0' ? 'npm:preact@^10.29.8' : dep
+          dep === 'npm:preact@^11.3.0' ? 'npm:preact@^10.29.8' : dep
         ),
       },
     })

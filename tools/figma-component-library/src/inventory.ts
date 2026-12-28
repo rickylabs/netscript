@@ -71,7 +71,10 @@ export function resolveInventory(
     if (alias && (alias === item || contracts.has(item))) {
       throw new Error(`Stale contract alias: ${item}/${alias}`);
     }
-    const sources = sourceItem.files?.filter((f) => /\.(?:tsx|ts)$/.test(f.path)) ?? [];
+    // The modules that a component brings along have a type of their own.
+    const sources = sourceItem.files?.filter((f) =>
+      f.type !== 'registry:lib' && /\.(?:tsx|ts)$/.test(f.path)
+    ) ?? [];
     if (sources.length > 1) throw new Error(`Ambiguous component source: ${item}`);
     const source = sources[0]?.path;
     if (

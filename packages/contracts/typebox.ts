@@ -3,7 +3,7 @@
  *
  * Zod 4 (`@netscript/contracts`) remains NetScript's default validator across all routes and
  * services. Import this subpath when building contracts with large (100 KB+) batch payloads
- * that benefit from JIT-compiled JSON Schema validation (`typebox@1.4.7` `Compile()`).
+ * that benefit from JIT-compiled JSON Schema validation (`typebox@1.4.10` `Compile()`).
  *
  * @example Define an oRPC contract route using compiled TypeBox schemas
  * ```typescript

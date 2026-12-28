@@ -28,11 +28,7 @@ function outsideStreamsMigration(text: string, location: string): string {
 export function checkResolvedPluginCaveats(text: string, location: string): void {
   for (const paragraph of text.split(/\n\s*\n/)) {
     const prose = plainProse(paragraph);
-    if (
-      /\bWORKER_CONCURRENCY\b/.test(prose) &&
-      (/workaround|work around|mismatch|ignored|not the same variable|does not (?:feed|consume)|but the runtime|runtime (?:entrypoints? )?(?:reads?|honou?rs)|(?:set|export|override) (?:\w+ ){0,3}WORKERS_CONCURRENCY/i
-        .test(prose) || !/deprecated (?:alias|name).*0\.0\.8/i.test(prose))
-    ) {
+    if (/\bWORKER_CONCURRENCY\b/.test(prose)) {
       throw new Error(`${location}: retired WORKER_CONCURRENCY workaround caveat (#1369)`);
     }
   }

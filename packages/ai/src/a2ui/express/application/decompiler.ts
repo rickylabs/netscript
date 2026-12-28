@@ -1,437 +1,338 @@
 /**
- * A2UI Express v1.0 decompiler and deterministic prompt snippet generator.
- *
- * Translates A2UI `"1.0"` `AgentToRendererMessage[]` into round-trippable Express syntax
- * (preserving falsy values `0`, `false`, `""`, `[]`, escaping strings/event names/map keys,
- * and honoring `updateDataModel.path`) and generates deterministic system prompt snippets for
- * both Express and Direct JSON inference formats.
+ * Writes A2UI v1.0 messages as Express that compiles back to the same surfaces.
  *
  * @module
  */
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
-import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import {
   type A2uiCatalogDefinition,
   type A2uiComponentNode,
   type A2uiComponentSchema,
   isValidUax31Identifier,
 } from '../../domain/types.ts';
+import {
+  assertWithinLimits,
+  toWritableMessages,
+} from '../../inference/application/decompile-checks.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
+import {
+  isExpressName,
+  unrepresentable,
+  writeExpressPath,
+  writeExpressString,
+} from '../domain/notation.ts';
+import {
+  buildExpressCatalogIndex,
+  type ExpressCatalogIndex,
+  resolveCatalogComponent,
+} from './compiler-catalog.ts';
+import { compileExpress, type CompileExpressOptions } from './compiler.ts';
+import { type DecompileBlock, groupMessages, type SurfaceBlock } from '../domain/message-blocks.ts';
+import {
+  hasOnly,
+  resolveOwner,
+  writeArguments,
+  writeCall,
+  writeCheckRule,
+  type WriteContext,
+  writeData,
+  writeProperty,
+} from './decompiler-values.ts';
 
-const RESERVED_KEYS = new Set(['true', 'false', 'null', '_']);
-const EXPRESS_PATH_RE = /^\/?[A-Za-z0-9_/]*$/;
-const EXPRESS_SINGLE_SEGMENT_RE = /^[A-Za-z0-9_]+$/;
+/** Calls that have a meaning of their own as a statement. */
+const STATEMENT_NAMES: ReadonlySet<string> = new Set(['surface', 'deleteSurface']);
 
-function quoteString(value: string): string {
-  return JSON.stringify(value);
+const ENVELOPE_NAMES: ReadonlySet<string> = new Set([
+  'accessibility',
+  'catalogId',
+  'checks',
+  'metadata',
+]);
+
+/** Values of a component that are no properties. */
+interface NodeEnvelope {
+  readonly checks?: unknown;
+  readonly metadata?: unknown;
+  readonly accessibility?: unknown;
 }
 
-function formatMapKey(key: string): string {
-  if (isValidUax31Identifier(key) && !RESERVED_KEYS.has(key)) return key;
-  return quoteString(key);
-}
-
-function formatArgName(key: string, context: string): string {
-  if (!isValidUax31Identifier(key) || RESERVED_KEYS.has(key)) {
-    throw new ExpressValidationError(
-      `Argument name "${key}" in ${context} cannot be represented as an Express identifier.`,
-      { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-    );
-  }
-  return key;
-}
-
-function formatPath(path: string): string {
-  if (path === '') return '$';
-  if (path === '/') return '$/';
-  if (!EXPRESS_PATH_RE.test(path)) {
-    throw new ExpressValidationError(
-      `Data path "${path}" contains characters not representable in Express PATH tokens.`,
-      { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-    );
-  }
-  return `$${path}`;
-}
-
-function formatWritePath(path: string): string {
-  if (path === '' || path === '/') return '$/';
-  const abs = path.startsWith('/') ? path : `/${path}`;
-  return formatPath(abs);
-}
-
-function deepValueEquals(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((item, i) => deepValueEquals(item, b[i]));
-  }
-  const ka = Object.keys(a as Record<string, unknown>);
-  const kb = Object.keys(b as Record<string, unknown>);
-  if (ka.length !== kb.length) return false;
-  return ka.every((k) =>
-    Object.hasOwn(b as Record<string, unknown>, k) &&
-    deepValueEquals((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
-  );
-}
-
-function formatValue(value: unknown, componentIds: ReadonlySet<string>): string {
-  if (value === null) return 'null';
-  if (typeof value === 'boolean' || typeof value === 'number') return String(value);
-  if (typeof value === 'string') return quoteString(value);
-  if (Array.isArray(value)) {
-    return `[${value.map((el) => formatValue(el, componentIds)).join(', ')}]`;
-  }
-  if (typeof value === 'object') {
-    const rec = value as Record<string, unknown>;
-    if (Object.hasOwn(rec, '@path') && typeof rec['@path'] === 'string') {
-      return formatPath(rec['@path']);
+/** Names every component. An ID that is a reserved word gets a name of its own. */
+function assignNames(components: readonly A2uiComponentNode[]): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { id } of components) {
+    if (!isValidUax31Identifier(id)) {
+      throw new ExpressValidationError(`Component id "${id}" is not a valid UAX 31 identifier.`);
     }
-    if (Object.hasOwn(rec, '@call') && typeof rec['@call'] === 'string') {
-      return formatFunctionCall(rec, componentIds);
-    }
-    if (
-      Object.hasOwn(rec, 'event') && typeof rec.event === 'object' && rec.event !== null &&
-      !Array.isArray(rec.event)
+    if (isExpressName(id)) names.set(id, id);
+  }
+  const taken = new Set(names.values());
+  for (const { id } of components) {
+    if (names.has(id)) continue;
+    let name = `_${id}`;
+    while (taken.has(name)) name = `_${name}`;
+    names.set(id, name);
+    taken.add(name);
+  }
+  return names;
+}
+
+/** Names that an argument of a component has for itself, so no undeclared property can use them. */
+const RESERVED_NAMES: ReadonlySet<string> = new Set([
+  'accessibility',
+  'catalogId',
+  'checks',
+  'extensions',
+]);
+
+/**
+ * Tells whether a value under a bare name belongs to the envelope.
+ *
+ * Messages from before the `@` prefix used these names. A component that declares no properties can
+ * have an ordinary property of the same name, so the value has to look like the envelope.
+ */
+function isEarlierEnvelope(name: string, value: unknown, isOpen: boolean): boolean {
+  switch (name) {
+    case 'catalogId':
+      return typeof value === 'string';
+    case 'checks':
+      return Array.isArray(value) && (value.length > 0 || !isOpen);
+    case 'accessibility':
+      return isRecord(value) && (!isOpen ||
+        (Object.keys(value).length > 0 &&
+          hasOnly(value, 'label', 'description', 'live', 'hidden')));
+    case 'metadata':
+      return isRecord(value) && isRecord(value.extensions) && hasOnly(value, 'extensions');
+    default:
+      return false;
+  }
+}
+
+/** Splits the envelope from the properties. */
+function readNodeEnvelope(node: A2uiComponentNode, schema: A2uiComponentSchema): {
+  readonly envelope: NodeEnvelope;
+  readonly properties: Readonly<Record<string, unknown>>;
+} {
+  const declared = schema.properties ?? {};
+  const isOpen = Object.keys(declared).length === 0;
+  const envelope: Record<string, unknown> = {};
+  const properties: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'id' || key === 'component' || value === undefined) continue;
+    const name = key.replace(/^@/, '');
+    if (Object.hasOwn(declared, key) && declared[key]!.kind !== 'checks') {
+      properties[key] = value;
+    } else if (
+      key === name
+        ? !Object.hasOwn(node, `@${name}`) && isEarlierEnvelope(name, value, isOpen)
+        : ENVELOPE_NAMES.has(name)
     ) {
-      const ev = rec.event as Record<string, unknown>;
-      if (typeof ev.name !== 'string') {
-        throw new ExpressValidationError('Event action is missing a string "name".');
+      envelope[name] = value;
+    } else if (key === name && isOpen) {
+      if (RESERVED_NAMES.has(name)) {
+        throw unrepresentable(`The property "${name}" of component "${node.component}"`);
       }
-      if (ev.context !== undefined && ev.context !== null) {
-        if (typeof ev.context !== 'object' || Array.isArray(ev.context)) {
-          throw new ExpressValidationError(`Event "${ev.name}" has non-object "context".`);
-        }
-        return `Event(${quoteString(ev.name)}, ${formatValue(ev.context, componentIds)})`;
-      }
-      return `Event(${quoteString(ev.name)})`;
-    }
-    if (
-      Object.hasOwn(rec, 'componentId') && Object.hasOwn(rec, 'path') &&
-      typeof rec.componentId === 'string' && typeof rec.path === 'string' &&
-      Object.keys(rec).length === 2
-    ) {
-      const compRef = componentIds.has(rec.componentId)
-        ? rec.componentId
-        : quoteString(rec.componentId);
-      return `Template(${compRef}, ${formatPath(rec.path)})`;
-    }
-    const entries = Object.entries(rec).map(([k, v]) =>
-      `${formatMapKey(k)}: ${formatValue(v, componentIds)}`
-    );
-    return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`;
-  }
-  throw new ExpressValidationError(
-    `Unsupported value type "${typeof value}" in Express decompiler.`,
-  );
-}
-
-function formatFunctionCall(
-  call: {
-    readonly '@call'?: unknown;
-    readonly args?: unknown;
-    readonly catalogId?: unknown;
-    readonly '@catalogId'?: unknown;
-  },
-  componentIds: ReadonlySet<string>,
-): string {
-  const fnName = typeof call['@call'] === 'string' ? call['@call'] : '';
-  if (call.args !== undefined && call.args !== null) {
-    if (typeof call.args !== 'object' || Array.isArray(call.args)) {
-      throw new ExpressValidationError(`Function call "${fnName}" has non-object "args".`);
-    }
-  }
-  const argEntries: string[] = [];
-  if (typeof call.args === 'object' && call.args !== null) {
-    for (const [k, v] of Object.entries(call.args as Record<string, unknown>)) {
-      argEntries.push(
-        `${formatArgName(k, `function "${fnName}"`)}=${formatValue(v, componentIds)}`,
+      properties[key] = value;
+    } else {
+      throw new ExpressValidationError(
+        `Property "${key}" is not a valid property of component "${node.component}".`,
+        { code: 'A2UI_EXPRESS_UNKNOWN_PROPERTY' },
       );
     }
   }
-  const explicitCatalogId = typeof call.catalogId === 'string'
-    ? call.catalogId
-    : typeof call['@catalogId'] === 'string'
-    ? call['@catalogId']
-    : undefined;
-  if (explicitCatalogId !== undefined) {
-    argEntries.push(`catalogId=${quoteString(explicitCatalogId)}`);
-  }
-  return `${fnName}(${argEntries.join(', ')})`;
+  return { envelope, properties };
 }
 
-function formatCheck(
-  check: unknown,
-  componentIds: ReadonlySet<string>,
-  parentValue: unknown,
-): string {
-  if (typeof check !== 'object' || check === null || Array.isArray(check)) {
-    throw new ExpressValidationError('Invalid check rule entry.');
-  }
-  const rec = check as Record<string, unknown>;
-  const cond = rec.condition as Record<string, unknown> | undefined;
-  if (!cond || typeof cond['@call'] !== 'string') {
-    throw new ExpressValidationError('Check rule missing condition.@call.');
-  }
+/** Returns the catalog that a component names, also under the bare key of earlier messages. */
+function namedCatalog(node: A2uiComponentNode, { index, impliedCatalogId }: WriteContext) {
+  if (node['@catalogId'] !== undefined) return node['@catalogId'];
+  if (typeof node.catalogId !== 'string') return undefined;
+  const active = impliedCatalogId ?? index.defaultCatalogId;
+  const home = resolveCatalogComponent(index, active, node.component)?.schema.properties ?? {};
+  return Object.hasOwn(home, 'catalogId') ? undefined : node.catalogId;
+}
+
+function writeEnvelope(
+  { metadata, accessibility }: NodeEnvelope,
+  declared: Readonly<Record<string, unknown>>,
+  owner: string,
+  context: WriteContext,
+): readonly string[] {
   const args: string[] = [];
-  if (cond.args !== undefined && cond.args !== null) {
-    if (typeof cond.args !== 'object' || Array.isArray(cond.args)) {
-      throw new ExpressValidationError(`Check "${cond['@call']}" has non-object args.`);
+  const push = (name: string, text: string): void => {
+    if (Object.hasOwn(declared, name)) {
+      throw unrepresentable(`"@${name}" next to the property "${name}" of ${owner}`);
     }
-    for (const [k, v] of Object.entries(cond.args as Record<string, unknown>)) {
-      if (k === 'value' && parentValue !== undefined && deepValueEquals(v, parentValue)) continue;
-      args.push(`${formatArgName(k, `check "?${cond['@call']}"`)}=${formatValue(v, componentIds)}`);
-    }
+    args.push(`${name}=${text}`);
+  };
+  if (metadata !== undefined) {
+    const extensions = isRecord(metadata) && hasOnly(metadata, 'extensions')
+      ? metadata.extensions
+      : undefined;
+    if (!isRecord(extensions)) throw unrepresentable(`The metadata of ${owner}`);
+    push('extensions', writeData(extensions));
   }
-  if (typeof rec.message === 'string' && rec.message.length > 0) {
-    args.push(`message=${quoteString(rec.message)}`);
+  if (accessibility !== undefined) {
+    push('accessibility', writeProperty(accessibility, undefined, context));
   }
-  return args.length > 0 ? `?${cond['@call']}(${args.join(', ')})` : `?${cond['@call']}`;
+  return args;
 }
 
-function formatComponentValue(
-  propName: string,
-  val: unknown,
-  propSchema: Readonly<Record<string, unknown>> | undefined,
-  componentIds: ReadonlySet<string>,
-  parentValue: unknown,
+function writeComponent(node: A2uiComponentNode, context: WriteContext): string {
+  const { id, component } = node;
+  const owner = `component "${component}"`;
+  if (!isExpressName(component)) throw unrepresentable(`The name of ${owner}`);
+  const { schema, catalogId, isNamed } = resolveOwner(
+    component,
+    namedCatalog(node, context),
+    context,
+    resolveCatalogComponent,
+    'component',
+  );
+  const declared = schema.properties ?? {};
+  const { envelope, properties } = readNodeEnvelope(node, schema);
+  const order = Object.keys(declared).filter((name) => declared[name]!.kind !== 'checks');
+  const { checks: rules = [] } = envelope;
+  if (!Array.isArray(rules)) throw unrepresentable(`The checks of ${owner}`);
+  const checks = rules.map((rule) => writeCheckRule(rule, node.value, context));
+  const name = context.names.get(id)!;
+  const args = [
+    ...writeArguments(
+      properties,
+      order,
+      owner,
+      (key, value) => writeProperty(value, declared[key], context),
+    ),
+    ...(checks.length > 1 ? [`[${checks.join(', ')}]`] : checks),
+    ...(isNamed ? [`catalogId=${writeExpressString(catalogId)}`] : []),
+    ...(name !== id ? [`id=${writeExpressString(id)}`] : []),
+    ...writeEnvelope(envelope, declared, owner, context),
+  ];
+  return `${name} = ${component}(${args.join(', ')})`;
+}
+
+function writeSurface(block: SurfaceBlock, index: ExpressCatalogIndex): readonly string[] {
+  const { surfaceId, isCreate, sendDataModel, extensions, components, data } = block;
+  const { defaultCatalogId, byId } = index;
+  if (block.catalogId !== undefined && !byId.has(block.catalogId)) {
+    throw new ExpressCatalogError(`Unknown catalogId "${block.catalogId}".`);
+  }
+  const catalogId = block.catalogId ?? (isCreate || byId.size === 1 ? defaultCatalogId : undefined);
+  const hasRoot = components.some(({ id }) => id === 'root');
+  // The line must say what the compiler cannot see: another catalog, or a surface without a root.
+  const namesCatalog = catalogId !== undefined &&
+    (catalogId !== defaultCatalogId ||
+      (isCreate ? !hasRoot && sendDataModel === undefined : byId.size > 1));
+  const header = [
+    writeExpressString(surfaceId),
+    ...(namesCatalog ? [`catalogId=${writeExpressString(catalogId)}`] : []),
+    ...(sendDataModel !== undefined ? [`sendDataModel=${sendDataModel}`] : []),
+    ...(extensions !== undefined ? [`extensions=${writeData(extensions)}`] : []),
+    ...(!isCreate && (hasRoot || namesCatalog) ? ['update=true'] : []),
+  ];
+  const context: WriteContext = {
+    index,
+    activeCatalogId: catalogId ?? defaultCatalogId,
+    ...(catalogId !== undefined ? { impliedCatalogId: catalogId } : {}),
+    names: assignNames(components),
+    allowsOutsideNames: !isCreate || !hasRoot,
+  };
+  return [
+    `surface(${header.join(', ')})`,
+    ...components.map((node) => writeComponent(node, context)),
+    ...data.map(({ path, value }) => {
+      const target = writeExpressPath(path);
+      if (target === undefined) throw unrepresentable(`The data path "${path}"`);
+      return `${target} = ${writeData(value)}`;
+    }),
+  ];
+}
+
+function writeRendererCall(
+  { surfaceId, functionCallId, callFunction }: CallRendererFunctionMessage['callRendererFunction'],
+  index: ExpressCatalogIndex,
+  activeCatalogId: string,
+  defaultCallId: string,
 ): string {
-  if (propName === 'checks' && Array.isArray(val)) {
-    return `[${val.map((c) => formatCheck(c, componentIds, parentValue)).join(', ')}]`;
+  if (surfaceId !== undefined) throw unrepresentable('A call that names a surface');
+  // A call inside another belongs to the catalog of the outer one.
+  const context: WriteContext = {
+    index,
+    activeCatalogId,
+    impliedCatalogId: callFunction.catalogId ?? activeCatalogId,
+    names: new Map(),
+    allowsOutsideNames: false,
+  };
+  const name = callFunction['@call'];
+  if (name.startsWith('@') || STATEMENT_NAMES.has(name)) {
+    throw unrepresentable(`A statement that calls "${name}"`);
   }
-  if (propSchema?.kind === 'child' && typeof val === 'string' && componentIds.has(val)) {
-    return val;
-  }
-  if (propSchema?.kind === 'childList' && Array.isArray(val)) {
-    return `[${
-      val.map((id) =>
-        typeof id === 'string' && componentIds.has(id) ? id : formatValue(id, componentIds)
-      ).join(', ')
-    }]`;
-  }
-  if (propSchema?.kind === 'tabs' && Array.isArray(val)) {
-    return `[${
-      val.map((tab) => {
-        if (typeof tab !== 'object' || tab === null || Array.isArray(tab)) {
-          return formatValue(tab, componentIds);
-        }
-        const entries = Object.entries(tab as Record<string, unknown>).map(([k, v]) => {
-          const rendered = k === 'child' && typeof v === 'string' && componentIds.has(v)
-            ? v
-            : formatValue(v, componentIds);
-          return `${formatMapKey(k)}: ${rendered}`;
-        });
-        return `{ ${entries.join(', ')} }`;
-      }).join(', ')
-    }]`;
-  }
-  return formatValue(val, componentIds);
+  return writeCall(
+    callFunction,
+    context,
+    functionCallId === defaultCallId
+      ? []
+      : [`functionCallId=${writeExpressString(functionCallId)}`],
+  );
 }
 
-function emitInitialDataModelLines(
-  dataModel: Readonly<Record<string, unknown>>,
-  out: string[],
-): void {
-  const entries = Object.entries(dataModel);
-  if (entries.length === 0) {
-    out.push('$/ = {}');
-    return;
-  }
-  const allSimpleKeys = entries.every(([k]) => EXPRESS_SINGLE_SEGMENT_RE.test(k));
-  if (!allSimpleKeys) {
-    out.push(`$/ = ${formatValue(dataModel, new Set())}`);
-    return;
-  }
-  for (const [k, v] of entries) {
-    out.push(`$/${k} = ${formatValue(v, new Set())}`);
-  }
-}
-
-function findComponentSchema(
-  catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
-  catalogId: string,
-  componentName: string,
-): A2uiComponentSchema {
-  const cat = catalogs.get(catalogId);
-  if (!cat) {
-    throw new ExpressCatalogError(`Catalog "${catalogId}" is not provided to decompileToExpress.`);
-  }
-  if (!cat.components || !Object.hasOwn(cat.components, componentName)) {
-    throw new ExpressValidationError(
-      `Component "${componentName}" is not declared in catalog "${catalogId}".`,
-      { code: 'A2UI_EXPRESS_UNKNOWN_COMPONENT' },
-    );
-  }
-  return cat.components[componentName]!;
-}
-
-function decompileComponent(
-  node: A2uiComponentNode,
-  surfaceCatalogId: string,
-  catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
-  componentIds: ReadonlySet<string>,
-): string {
-  if (!isValidUax31Identifier(node.id)) {
-    throw new ExpressValidationError(`Component id "${node.id}" is not a valid UAX 31 identifier.`);
-  }
-  const owningCatalogId = node['@catalogId'] ?? surfaceCatalogId;
-  const schema = findComponentSchema(catalogs, owningCatalogId, node.component);
-  const propSchemas = schema.properties ?? {};
-  const args: string[] = [];
-
-  for (const [k, v] of Object.entries(node)) {
-    if (k === 'id' || k === 'component' || v === undefined) continue;
-    if (k === '@catalogId') {
-      if (v !== surfaceCatalogId) args.push(`catalogId=${quoteString(String(v))}`);
-      continue;
-    }
-    const pSchema = Object.hasOwn(propSchemas, k) ? propSchemas[k] : undefined;
-    const argKey = formatArgName(k, `component "${node.component}"`);
-    args.push(`${argKey}=${formatComponentValue(k, v, pSchema, componentIds, node.value)}`);
-  }
-
-  return `${node.id} = ${node.component}(${args.join(', ')})`;
-}
+/** Limits of the compiler. */
+const LIMIT_CODES: ReadonlySet<string> = new Set([
+  'A2UI_TOO_DEEP',
+  'A2UI_EXPRESS_DEPTH_EXCEEDED',
+  'A2UI_EXPRESS_EXPANSION_EXCEEDED',
+]);
 
 /**
- * Decompile A2UI v1.0 {@link AgentToRendererMessage}s back into round-trippable Express syntax.
+ * Decompile A2UI v1.0 {@link AgentToRendererMessage}s into Express source.
  *
- * Throws {@link ExpressCatalogError} or {@link ExpressValidationError} on unknown catalogs,
- * unknown components, or malformed event/call structures rather than silently dropping nodes.
+ * The source compiles back to messages with the same effect. Messages about one surface that follow
+ * each other become one scope. Unknown catalogs, components and functions, and messages that Express
+ * has no notation for, throw an {@link ExpressCatalogError} or an {@link ExpressValidationError}. So
+ * do messages that go past a limit of the compiler.
+ *
+ * @param messages Messages to write.
+ * @param catalogs Catalogs that the messages use.
+ * @param options The options of the compiler that will read the source.
  */
 export function decompileToExpress(
   messages: readonly AgentToRendererMessage[],
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
+  options: CompileExpressOptions = {},
 ): string {
-  const catalogMap = new Map<string, A2uiCatalogDefinition>();
-  for (const c of catalogs) catalogMap.set(c.catalogId, c);
-  const defaultCatalogId = catalogs[0]?.catalogId;
-  if (!defaultCatalogId) {
-    throw new ExpressCatalogError('At least one catalog is required for decompileToExpress.');
-  }
-
-  const lines: string[] = [];
-  const surfaceCatalogs = new Map<string, string>();
-  const emittedComponentIds = new Set<string>();
-  const deletedSurfaces = new Set<string>();
-  let activeSurfaceId: string | undefined;
-  let sawCreateSurface = false;
-
-  const allBlockComponentIds = new Set<string>();
-  for (const msg of messages) {
-    if ('createSurface' in msg) {
-      for (const comp of msg.createSurface.components ?? []) allBlockComponentIds.add(comp.id);
-    } else if ('updateComponents' in msg) {
-      for (const comp of msg.updateComponents.components) allBlockComponentIds.add(comp.id);
+  const writable = toWritableMessages(messages, unrepresentable);
+  const index = buildExpressCatalogIndex(catalogs, options.defaultCatalogId);
+  const blocks = groupMessages(writable);
+  const catalogOf = (block: DecompileBlock | undefined): string =>
+    (block?.kind === 'surface' ? block.catalogId : undefined) ?? index.defaultCatalogId;
+  // A call before the first surface() line belongs to the scope of that line.
+  let activeCatalogId = catalogOf(blocks.find((block) => block.kind === 'surface'));
+  let calls = 0;
+  const source = blocks.flatMap((block): readonly string[] => {
+    switch (block.kind) {
+      case 'surface':
+        activeCatalogId = catalogOf(block);
+        return writeSurface(block, index);
+      case 'delete':
+        return [`deleteSurface(${writeExpressString(block.surfaceId)})`];
+      case 'call':
+        calls++;
+        return [
+          writeRendererCall(
+            block.call,
+            index,
+            activeCatalogId,
+            `${options.functionCallIdPrefix ?? 'fc'}-${calls}`,
+          ),
+        ];
     }
-  }
-
-  const assertSingleSurface = (surfaceId: string): void => {
-    if (deletedSurfaces.has(surfaceId)) {
-      throw new ExpressValidationError(
-        `Cannot decompile operation on surface "${surfaceId}" after deleteSurface("${surfaceId}") in the same Express block.`,
-        { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-      );
-    }
-    if (activeSurfaceId !== undefined && activeSurfaceId !== surfaceId) {
-      throw new ExpressValidationError(
-        `Cannot decompile multi-surface batch ("${activeSurfaceId}" and "${surfaceId}") into a single Express block.`,
-        { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-      );
-    }
-  };
-
-  const ensureSurfaceHeader = (
-    surfaceId: string,
-    catalogId: string,
-    sendDataModel?: boolean,
-    forceExplicitCatalog = false,
-  ): void => {
-    assertSingleSurface(surfaceId);
-    if (activeSurfaceId !== undefined) return;
-    activeSurfaceId = surfaceId;
-    const headerArgs = [quoteString(surfaceId)];
-    if (catalogId !== defaultCatalogId || forceExplicitCatalog) {
-      headerArgs.push(`catalogId=${quoteString(catalogId)}`);
-    }
-    if (sendDataModel !== undefined) headerArgs.push(`sendDataModel=${String(sendDataModel)}`);
-    lines.push(`surface(${headerArgs.join(', ')})`);
-  };
-
-  const emitComponents = (
-    comps: readonly A2uiComponentNode[],
-    surfaceCatalogId: string,
-  ): void => {
-    for (const comp of comps) {
-      if (emittedComponentIds.has(comp.id)) {
-        throw new ExpressValidationError(
-          `Component identifier "${comp.id}" is declared multiple times and cannot be represented in a single Express block.`,
-          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-        );
-      }
-      emittedComponentIds.add(comp.id);
-      lines.push(decompileComponent(comp, surfaceCatalogId, catalogMap, allBlockComponentIds));
-    }
-  };
-
-  for (const msg of messages) {
-    if ('createSurface' in msg) {
-      const cs = msg.createSurface;
-      if (sawCreateSurface || activeSurfaceId !== undefined) {
-        throw new ExpressValidationError(
-          `Cannot decompile createSurface("${cs.surfaceId}") after an earlier surface message in the same Express block.`,
-          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-        );
-      }
-      const surfaceCatalogId = cs.catalogId ?? defaultCatalogId;
-      if (!catalogMap.has(surfaceCatalogId)) {
-        throw new ExpressCatalogError(`Unknown catalogId "${surfaceCatalogId}" in createSurface.`);
-      }
-      sawCreateSurface = true;
-      surfaceCatalogs.set(cs.surfaceId, surfaceCatalogId);
-      const comps = cs.components ?? [];
-      const hasRoot = comps.some((c) => c.id === 'root');
-      ensureSurfaceHeader(
-        cs.surfaceId,
-        surfaceCatalogId,
-        cs.sendDataModel,
-        !hasRoot && cs.sendDataModel === undefined,
-      );
-      emitComponents(comps, surfaceCatalogId);
-      if (cs.dataModel !== undefined) {
-        emitInitialDataModelLines(cs.dataModel, lines);
-      }
-    } else if ('updateComponents' in msg) {
-      const uc = msg.updateComponents;
-      if (!sawCreateSurface && uc.components.some((c) => c.id === 'root')) {
-        throw new ExpressValidationError(
-          'Cannot decompile standalone updateComponents containing "root" without createSurface (Express compiles "root" assignments as createSurface).',
-          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
-        );
-      }
-      const catId = surfaceCatalogs.get(uc.surfaceId) ?? defaultCatalogId;
-      ensureSurfaceHeader(uc.surfaceId, catId);
-      emitComponents(uc.components, catId);
-    } else if ('updateDataModel' in msg) {
-      const ud = msg.updateDataModel;
-      const catId = surfaceCatalogs.get(ud.surfaceId) ?? defaultCatalogId;
-      ensureSurfaceHeader(ud.surfaceId, catId);
-      const targetPath = ud.path ?? '/';
-      if (ud.value === null || ud.value === undefined) {
-        lines.push(`${formatWritePath(targetPath)} = null`);
-      } else {
-        lines.push(`${formatWritePath(targetPath)} = ${formatValue(ud.value, new Set())}`);
-      }
-    } else if ('deleteSurface' in msg) {
-      deletedSurfaces.add(msg.deleteSurface.surfaceId);
-      lines.push(`deleteSurface(${quoteString(msg.deleteSurface.surfaceId)})`);
-    } else if ('callRendererFunction' in msg) {
-      lines.push(formatFunctionCall(msg.callRendererFunction.callFunction, new Set()));
-    }
-  }
-
-  return lines.join('\n');
+  }).join('\n');
+  assertWithinLimits(
+    () => compileExpress(source, catalogs, options),
+    LIMIT_CODES,
+    unrepresentable,
+  );
+  return source;
 }
-
-export { type A2uiPromptSnippetOptions, generateA2uiPromptSnippet } from './prompt-snippet.ts';

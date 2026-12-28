@@ -9,7 +9,7 @@ export type {
   SagaInstanceRecord,
   SagaInstanceRecordSelect,
   SagasStreamMirrorOptions,
-  SagaStreamPrismaClient,
+  SagaStreamDatabaseClient,
 } from './producer.ts';
 export { SagaInstanceSchema, sagasStreamSchema } from './schema.ts';
 export type {

@@ -127,8 +127,8 @@ container pulls). Two controls bound the wait:
 2. **`aspire wait`** blocks until a specific resource reports healthy, with a bounded deadline:
 
    ```bash
-   # Wait up to 60 seconds for postgres to become healthy
-   aspire wait postgres --timeout 60
+   # Wait up to 60 seconds for the primary database target (main) to become healthy
+   aspire wait main --timeout 60
    ```
 
 ## Parallel isolation with `--isolated`

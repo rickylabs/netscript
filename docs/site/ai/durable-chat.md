@@ -9,7 +9,7 @@ order: 2
 
 `@netscript/fresh/ai` turns a Fresh route into a durable AI chat: message history and in-flight tool
 calls survive reload, reconnect and multi-tab replay, because a durable session stream backs them
-instead of component state. {{ comp.badge({ status: "alpha" }) }}
+instead of component state. {{ comp.badge({ status: "beta" }) }}
 
 The subpath ships in `@netscript/fresh{{ releaseSpecifier }}`. It composes
 `@durable-streams/tanstack-ai-transport`, `@tanstack/ai-preact`, `@tanstack/ai`, and the
@@ -43,13 +43,14 @@ across several chunks, and a single reconciled row would lose those intermediate
 ## The primitives at a glance
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/ai — the durable-chat surface",
+  caption: "@netscript/fresh/ai: the durable-chat surface",
   rows: [
     { name: "createNetScriptChatStreamProxy", type: "(options) => handler", desc: "Build the durable chat-stream proxy handler. It resolves the session target (static or per request), proxies to the durable-stream URL with server auth, passes the body through unbuffered and tears down on client abort." },
     { name: "toNetScriptChatResponse", type: "(options) => Promise<Response>", desc: "Produce a durable-session `Response` from a server chat stream. It enforces `authorize` (a denial becomes `403`) before it touches the session stream. With `producer: { id, epoch }`, appends are fenced against stale writers." },
     { name: "resolveChatSnapshot", type: "(options) => Promise<NetScriptChatSnapshot>", desc: "Resolve the seed snapshot for SSR and first paint: materialize the session and reduce it through `projectChatSnapshot`." },
     { name: "projectChatSnapshot", type: "(messages, options?) => {messages, renderParts}", desc: "The single projection reducer, deterministic and side-effect-free. Projects text, tool cards, folded A2UI v1.0 surfaces, MCP App attachments, and optional typed tool-result projectors identically for seed and live." },
     { name: "createChatA2uiChunk / createChatMcpAppChunk", type: "(payload) => CUSTOM chunk", desc: "Encode canonical `netscript.chat.a2ui` and `netscript.chat.mcp_app` durable stream `CUSTOM` chunks folded idempotently by `createChatMessageReplay`." },
+    { name: "createAgentA2uiEncoder", type: "({ messageId }) => (chunk) => CUSTOM chunk | undefined", desc: "Turn the `a2ui-message` and `a2ui-stream-status` chunks of an agent loop into numbered `netscript.chat.a2ui` chunks." },
     { name: "projectHistoryForModel", type: "(messages, options?) => Record[]", desc: "Strip `'host-only'` A2UI `dataModel` values (default for all paths), force `sendDataModel: false`, and redact error strings before passing `snapshot.nativeMessages` to Turn 2+ LLM history conversion." },
     { name: "createNetScriptChatConnection", type: "(options) => NetScriptChatConnection", desc: "Open a live session handle: a `subscribe` that tolerates a stream that does not exist yet, a `send` that persists client messages, and one idempotent teardown (`close`/`stop`/`dispose`)." }
   ]
@@ -60,9 +61,7 @@ across several chunks, and a single reconciled row would lose those intermediate
 `resolveChatSnapshot` (the SSR seed) and the live island projection run the same reducer,
 `projectChatSnapshot`. They are two entry points into one function applied to one chunk log:
 
-```text
-chunks --> [ projectChatSnapshot ] --> { messages, renderParts }
-```
+{{ comp.diagram({ src: "/assets/diagrams/chat-projection.svg", alt: "The chunks go through projectChatSnapshot, which gives the messages and the render parts." }) }}
 
 If the seed path and the live path diverge, tool cards drift: a card materialized at seed time
 renders differently, or vanishes, once the first live chunk arrives, because the two projections
@@ -288,7 +287,7 @@ across SSR seed snapshots and live subscriptions. It is separate from the rich p
 `RenderPart` of the [chat UI](/ai/chat-ui/), which widens this transport contract.
 
 {{ comp.apiTable({
-  caption: "RenderPart (transport) — @netscript/fresh/ai",
+  caption: "RenderPart (transport) in @netscript/fresh/ai",
   rows: [
     { name: "kind", type: "\"text\" | \"tool\" | \"a2ui-surface\" | \"mcp-app\"", desc: "Whether this part renders message text, a tool card, a folded A2UI v1.0 surface, or an MCP App resource." },
     { name: "id", type: "string", desc: "Stable id of this part within the transcript (`${messageId}:a2ui:${surfaceId}` for surfaces; `${messageId}:mcp-app:${toolCallId}` for MCP Apps)." },
@@ -339,6 +338,43 @@ const modelMessages = convertMessagesToModelMessages(
   modelSafeHistory as Parameters<typeof convertMessagesToModelMessages>[0],
 );
 ```
+
+### Store the surfaces of an agent
+
+`createAgentA2uiEncoder({ messageId })` turns the A2UI chunks of an [agent loop](/ai/a2ui/#a2ui-from-an-agent-netscriptaia2uiagent)
+into `netscript.chat.a2ui` chunks and numbers them. Use one encoder for each assistant message:
+
+```ts
+import { createAgentA2uiEncoder } from '@netscript/fresh/ai';
+import type { AgentChunk } from '@netscript/ai/contracts';
+
+/** The source for toNetScriptChatResponse: the text and the surfaces of one answer. */
+export async function* chatSource(
+  chunks: AsyncIterable<AgentChunk>,
+  messageId: string,
+): AsyncGenerator<unknown> {
+  const encode = createAgentA2uiEncoder({ messageId });
+  yield { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' };
+  for await (const chunk of chunks) {
+    if (chunk.type === 'text') {
+      yield { type: 'TEXT_MESSAGE_CONTENT', messageId, delta: chunk.delta };
+    } else if (chunk.type === 'a2ui-message' || chunk.type === 'a2ui-stream-status') {
+      const stored = encode(chunk);
+      if (stored) yield stored;
+    } else if (chunk.type === 'error') {
+      throw new Error('The agent failed.', { cause: chunk.cause });
+    }
+  }
+  yield { type: 'TEXT_MESSAGE_END', messageId };
+}
+```
+
+The encoder copies `hostOnlyPaths` and `modelVisiblePaths`, which `projectHistoryForModel` reads. It
+stores the code and the message of an error and leaves out the line and the column. A block that
+fails adds a part of its own with the error, and a surface that is already complete stays complete.
+
+A surface belongs to the message that created it. An update in a later message has no effect on it,
+so let each answer create its own surfaces.
 
 ## The two-origin MCP Apps sandbox & authorized handlers
 

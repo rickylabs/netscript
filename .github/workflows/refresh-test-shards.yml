@@ -1,0 +1,137 @@
+name: Refresh CI test shard timings
+
+# Weekly (and manually dispatchable) timing pass that measures all discovered
+# root test modules across 6 duration-balanced buckets (with Garnet active on
+# bucket 1) and uploads a refreshed `.github/scripts/ci-test-shards.json`
+# artifact for review and commit so shard timing drift stays low.
+
+on:
+  schedule:
+    - cron: '17 6 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-test-shards-main
+  cancel-in-progress: false
+  queue: max
+
+env:
+  DENO_VERSION: '2.9.8'
+  CI_GARNET_IMAGE: ghcr.io/microsoft/garnet:2.2.14@sha256:9ea4c7f379e0366e5647c94ddbe17710d3aba434a92d974658dd90e4a3efc4ed
+
+jobs:
+  measure-bucket:
+    name: Measure shard bucket ${{ matrix.bucket }}
+    if: github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        bucket: [1, 2, 3, 4, 5, 6]
+    env:
+      NETSCRIPT_TEST_GARNET_URL: ${{ matrix.bucket == 1 && 'redis://127.0.0.1:6379' || '' }}
+      NETSCRIPT_TEST_REDIS_URL: ${{ matrix.bucket == 1 && 'redis://127.0.0.1:6379' || '' }}
+      GARNET_CONTAINER: netscript-refresh-garnet-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - name: Install workspace dependencies
+        run: deno install
+
+      - name: Prime Fresh Vite module graph
+        run: deno run --allow-read --allow-run .github/scripts/prime-ci-npm-metadata.ts
+
+      - name: Start Garnet for bucket 1 integration test timings
+        if: matrix.bucket == 1
+        run: |
+          docker pull "$CI_GARNET_IMAGE"
+          docker run --detach --rm --name "$GARNET_CONTAINER" --publish 6379:6379 \
+            "$CI_GARNET_IMAGE" --bind 0.0.0.0 --port 6379 --auth ACL --lua --lua-transaction-mode
+          for _ in $(seq 1 30); do
+            if deno eval 'const c = await Deno.connect({ hostname: "127.0.0.1", port: 6379 }); c.close();' 2>/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Garnet failed to become ready" >&2
+          exit 1
+
+      - name: Measure bucket modules (fail-closed JUnit XML)
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+        run: |
+          deno run --allow-read --allow-write --allow-run \
+            .github/scripts/refresh-test-shards.ts measure \
+            --bucket "${{ matrix.bucket }}" \
+            --buckets 6 \
+            --out-dir .llm/tmp/shard-timings
+
+      - name: Stop Garnet
+        if: always() && matrix.bucket == 1
+        run: |
+          if docker inspect "$GARNET_CONTAINER" >/dev/null 2>&1; then
+            docker stop "$GARNET_CONTAINER"
+          fi
+
+      - name: Upload bucket timing XMLs
+        uses: actions/upload-artifact@v5
+        with:
+          name: shard-timings-bucket-${{ matrix.bucket }}
+          path: .llm/tmp/shard-timings
+          if-no-files-found: error
+          retention-days: 1
+
+  merge-shards:
+    name: Merge refreshed shard manifest
+    needs: [measure-bucket]
+    if: github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+
+      - name: Download all bucket timing artifacts
+        uses: actions/download-artifact@v5
+        with:
+          pattern: shard-timings-bucket-*
+          merge-multiple: true
+          path: .llm/tmp/shard-timings
+
+      - name: Rebuild ci-test-shards.json strictly from fresh timings
+        run: |
+          summary="$(deno run --allow-read --allow-write .github/scripts/refresh-test-shards.ts merge \
+            --buckets 6 \
+            --in-dir .llm/tmp/shard-timings \
+            --description "Weekly CI timing refresh (run ${GITHUB_RUN_ID}, ${GITHUB_SHA:0:9})")"
+          echo "$summary"
+          {
+            echo "## Refreshed CI test shard timings"
+            echo
+            echo '```json'
+            echo "$summary"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload refreshed ci-test-shards.json
+        uses: actions/upload-artifact@v5
+        with:
+          name: ci-test-shards-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .github/scripts/ci-test-shards.json
+          if-no-files-found: error
+          retention-days: 30

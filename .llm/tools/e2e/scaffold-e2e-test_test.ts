@@ -107,15 +107,18 @@ Deno.test('generated host-port validation is critical and inspects the final pre
       (step) => step.id === 'db-codegen-offline',
     );
     const dbInitIndex = report.steps.findIndex((step) => step.id === 'db-init');
+    const dbGenerateIndex = report.steps.findIndex((step) => step.id === 'db-generate');
     const dbStatusIndex = report.steps.findIndex((step) => step.id === 'db-status-after-init');
     const restartIndex = report.steps.findIndex(
       (step) => step.id === 'aspire-restart-after-db',
     );
-    assertEquals(offlineCodegenIndex < typeCheckIndex, true);
+    assertEquals(offlineCodegenIndex, -1);
     assertEquals(registryIndex < validatorIndex, true);
     assertEquals(typeCheckIndex + 1, validatorIndex);
     assertEquals(validatorIndex + 1, aspireIndex);
     assertEquals(aspireIndex < dbInitIndex, true);
+    assertEquals(dbInitIndex < dbGenerateIndex, true);
+    assertEquals(dbGenerateIndex < dbStatusIndex, true);
     assertEquals(dbStatusIndex < restartIndex, true);
     const validator = report.steps[validatorIndex];
     assertEquals(validator.critical, true);
@@ -123,9 +126,8 @@ Deno.test('generated host-port validation is critical and inspects the final pre
     assertStringIncludes(JSON.stringify(validator.details), '--generated-project');
     const init = report.steps.find((step) => step.id === 'init-project');
     assertEquals(JSON.stringify(init?.details).includes('service-port'), false);
-    const offlineCodegen = report.steps[offlineCodegenIndex];
-    assertStringIncludes(JSON.stringify(offlineCodegen.details), 'deno","task","db:generate');
-    assertEquals(JSON.stringify(offlineCodegen.details).includes('jsr:@netscript/cli'), false);
+    const dbGenerate = report.steps[dbGenerateIndex];
+    assertStringIncludes(JSON.stringify(dbGenerate.details), '"db","generate"');
   } finally {
     await Deno.remove(root, { recursive: true });
   }

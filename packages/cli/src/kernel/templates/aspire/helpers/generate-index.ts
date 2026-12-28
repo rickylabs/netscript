@@ -15,7 +15,7 @@
  * 6. Service reference wiring (service→service + service→plugin refs)
  * 7. Background processors (workers, sagas, triggers)
  * 8. Applications (web apps, Tauri desktop, task apps)
- * 9. Development tools (Prisma Studio, etc.)
+ * 9. Development tools (PgWeb, etc.)
  *
  * Empty sections produce no-op functions in their respective modules —
  * the index file always includes all registration phases.

@@ -194,6 +194,56 @@
     align-items: flex-start;
     flex-direction: column;
   }
+
+  /* Rows as a short list with values at both sides. */
+  .ns-responsive-table[data-compact] .ns-responsive-table__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: dense;
+    row-gap: var(--ns-space-1);
+  }
+
+  .ns-responsive-table[data-compact] .ns-responsive-table__cell {
+    display: block;
+    grid-column: 1;
+
+    --ns-table-cell-block: 0;
+    --ns-table-cell-end: 0;
+  }
+
+  .ns-responsive-table[data-compact] .ns-responsive-table__cell[data-compact='end'] {
+    grid-column: 2;
+
+    --ns-table-cell-end: max(var(--ns-space-2), var(--ns-table-edge, var(--ns-space-4)) - var(--ns-table-inset, 0px));
+    --ns-table-cell-start: 0;
+    text-align: end;
+  }
+
+  /* One value on the left spans two on the right. */
+  .ns-responsive-table__row:has(> [data-compact='end'] ~ [data-compact='end']):not(:has(> [data-compact='start'] ~ [data-compact='start'])) > .ns-responsive-table__cell[data-compact='start'] {
+    grid-row: 1 / span 2;
+  }
+
+  .ns-responsive-table[data-compact] .ns-responsive-table__cell[data-compact='hidden'] {
+    display: none;
+  }
+
+  /* The label stays for screen readers. */
+  .ns-responsive-table[data-compact] .ns-responsive-table__cell::before {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ns-responsive-table[data-compact] .ns-responsive-table__cell-value {
+    text-align: inherit;
+  }
+
+  .ns-responsive-table[data-compact] .ns-responsive-table__empty {
+    grid-column: 1 / -1;
+  }
 }
 
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) {

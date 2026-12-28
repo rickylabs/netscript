@@ -66,11 +66,15 @@ export interface ChartMessages {
   readonly step: string;
   /** The last step of a spread, when it has no end. Placeholder: `{value}`. */
   readonly lastStep: string;
-  /** Below a spread of dots. Placeholders: `{label}` and `{count}`. */
+  /** A sentence below a spread of dots. Placeholders: `{label}` and `{count}`. */
   readonly dotUnit: string;
-  /** Below a curve that ends before the last step. Placeholders: `{value}` and `{count}`. */
+  /** A sentence below a curve whose middle half is stronger. Placeholders: `{from}` and `{to}`. */
+  readonly stronger: string;
+  /** A sentence below a spread with stronger columns. Placeholders: `{share}` and `{range}`. */
+  readonly strongerColumns: string;
+  /** A sentence below a curve without the last step. Placeholders: `{value}` and `{count}`. */
   readonly notDrawn: string;
-  /** Below a spread whose last column has no end. Placeholder: `{value}`. */
+  /** A sentence below a spread whose last column has no end. Placeholder: `{value}`. */
   readonly lastColumn: string;
   /** Label at the place of a goal. */
   readonly goal: string;
@@ -108,6 +112,12 @@ export interface ChartMessages {
    * One group of `Swarm`, read aloud. Placeholders: `{count}`, `{low}`, `{high}` and `{median}`.
    */
   readonly group: string;
+  /** The label of the present day in `Spans`. */
+  readonly today: string;
+  /** The days of one row of `Spans`, read aloud. Placeholders: `{from}` and `{to}`. */
+  readonly span: string;
+  /** Read aloud after the days of a row of `Spans` that ended before the present day. */
+  readonly late: string;
 }
 
 /** The texts that only a spread has. */
@@ -121,6 +131,8 @@ export type SpreadMessages = Pick<
   | 'step'
   | 'lastStep'
   | 'dotUnit'
+  | 'stronger'
+  | 'strongerColumns'
   | 'notDrawn'
   | 'lastColumn'
 >;
@@ -165,6 +177,9 @@ export type AxisMessages = Omit<
   | 'measure'
   | 'link'
   | 'group'
+  | 'today'
+  | 'span'
+  | 'late'
 >;
 
 /** The English texts of the states. A chart without an axis loads no other text of one with axes. */
@@ -205,9 +220,11 @@ export const SPREAD_ENGLISH: SpreadMessages = {
   range: 'Range',
   step: '{from} to {to}',
   lastStep: '{value} or more',
-  dotUnit: '{label}: one dot stands for {count}',
-  notDrawn: 'Values of {value} or more that are not drawn: {count}',
-  lastColumn: 'The last column counts all values of {value} or more',
+  dotUnit: '{label} per mark: {count}.',
+  stronger: 'The stronger part is the middle half: {from} to {to}.',
+  strongerColumns: 'The stronger part has {share} of all values: {range}.',
+  notDrawn: 'Values of {value} or more that are not drawn: {count}.',
+  lastColumn: 'The last column counts all values of {value} or more.',
 };
 
 /** The English texts of a goal. */
@@ -271,6 +288,13 @@ export const FLOW_ENGLISH: Pick<ChartMessages, 'link' | 'missing'> = {
 export const SWARM_ENGLISH: Pick<ChartMessages, 'median' | 'group'> = {
   median: 'Median',
   group: '{count} values from {low} to {high}, median {median}',
+};
+
+/** The English texts of `Spans`. */
+export const SPANS_ENGLISH: Pick<ChartMessages, 'today' | 'span' | 'late'> = {
+  today: 'Today',
+  span: '{from} to {to}',
+  late: 'late',
 };
 
 /** The English texts of `Hours`. */

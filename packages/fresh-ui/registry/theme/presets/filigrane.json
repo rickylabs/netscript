@@ -4,5 +4,18 @@
   "language": "filigrane",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "outline",
+    "axis": "inside",
+    "grid": "dashed",
+    "readout": "note",
+    "curve": "smooth",
+    "forms": {
+      "time": "area",
+      "share": "ring",
+      "ranking": "line",
+      "spread": "mirror"
+    }
+  }
 }

@@ -44,6 +44,7 @@ Deno.test('database transport errors have an exhaustive mapping and no driver de
     'db.connection.unavailable': [503, 'SERVICE_UNAVAILABLE'],
     'db.connection.timeout': [504, 'GATEWAY_TIMEOUT'],
     'db.rls.denied': [403, 'FORBIDDEN'],
+    'db.rls.snapshot_filtered': [403, 'FORBIDDEN'],
     'db.capability.unsupported': [500, 'INTERNAL_SERVER_ERROR'],
     'db.policy.denied': [403, 'FORBIDDEN'],
     'db.migration.stale_plan': [500, 'INTERNAL_SERVER_ERROR'],

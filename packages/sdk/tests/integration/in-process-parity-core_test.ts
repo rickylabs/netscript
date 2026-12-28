@@ -4,14 +4,14 @@ import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
-import { context as otelContext, propagation, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context as otelContext, propagation, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.7.1';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import {
   configure as configureLogger,
   getLogger,
@@ -95,8 +95,8 @@ Deno.test('Gate 1 core: single ServiceApp HTTP-vs-in-process parity (path, A/B, 
   otelContext.setGlobalContextManager(ctxMgr);
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
   const spanExporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(spanExporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter: spanExporter })],
   });
   trace.setGlobalTracerProvider(provider);
 

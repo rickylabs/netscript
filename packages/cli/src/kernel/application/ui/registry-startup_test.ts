@@ -11,8 +11,7 @@ type Module = {
   dependencies?: { isDynamic?: boolean; code?: { specifier: string } }[];
 };
 
-Deno.test('CLI registry command graph keeps registry payload out of static startup', async () => {
-  const entry = new URL('../../../../bin/netscript.ts', import.meta.url).href;
+async function loadModuleGraph(entry: string): Promise<{ modules: Module[] }> {
   const result = await new Deno.Command(Deno.execPath(), {
     args: ['info', '--json', entry],
     stdin: 'null',
@@ -20,7 +19,10 @@ Deno.test('CLI registry command graph keeps registry payload out of static start
     stderr: 'piped',
   }).output();
   assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
-  const graph: { modules: Module[] } = JSON.parse(new TextDecoder().decode(result.stdout));
+  return JSON.parse(new TextDecoder().decode(result.stdout)) as { modules: Module[] };
+}
+
+function assertStaticGraphExcludesCarriers(entry: string, graph: { modules: Module[] }): void {
   const modules = new Map(graph.modules.map((module) => [module.specifier, module]));
   const seen = new Set<string>();
   function visit(specifier: string) {
@@ -33,9 +35,22 @@ Deno.test('CLI registry command graph keeps registry payload out of static start
   }
   visit(entry);
   assert(seen.size > 1, 'Traverse resolved static imports, not only the entrypoint');
+}
+
+Deno.test('CLI registry command graph keeps registry payload out of static startup', async () => {
+  // Verify the thin CLI binary entrypoint keeps registry carriers out of its static graph.
+  const binEntry = new URL('../../../../bin/netscript.ts', import.meta.url).href;
+  const binGraph = await loadModuleGraph(binEntry);
+  assertStaticGraphExcludesCarriers(binEntry, binGraph);
+
+  // Verify the full CLI composition root keeps registry carriers off static startup while
+  // keeping them reachable through the dynamic `ui` command path.
+  const cliEntry = new URL('../../../public/composition/run-public-cli.ts', import.meta.url).href;
+  const cliGraph = await loadModuleGraph(cliEntry);
+  assertStaticGraphExcludesCarriers(cliEntry, cliGraph);
   for (const carrier of REGISTRY_CARRIERS) {
     assert(
-      graph.modules.some((module) => module.specifier.endsWith(carrier)),
+      cliGraph.modules.some((module) => module.specifier.endsWith(carrier)),
       `${carrier} remains reachable through the dynamic command path`,
     );
   }

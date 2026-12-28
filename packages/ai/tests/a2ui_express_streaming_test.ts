@@ -220,3 +220,31 @@ Deno.test('openA2uiStream applies blocks atomically and handles raw strings endi
     assertEquals(protoParts[0]!.error.code, 'A2UI_EXPRESS_FORBIDDEN_KEY');
   }
 });
+
+/** Lists every way to join up to `length` of the pieces. */
+function joinsOf(pieces: readonly string[], length: number): readonly string[] {
+  if (length === 0) return [''];
+  const shorter = joinsOf(pieces, length - 1);
+  return [...new Set([...shorter, ...shorter.flatMap((text) => pieces.map((p) => text + p))])];
+}
+
+Deno.test('the prose around a block does not depend on the size of the chunks', () => {
+  const block = '<a2ui>root = Text("a")</a2ui>';
+  const read = (chunks: Iterable<string>) => {
+    const stream = openA2uiStream();
+    const parts = [...chunks].flatMap((chunk) => [...stream.feed(chunk)]).concat(stream.close());
+    const textOf = (isBefore: boolean) => {
+      const at = parts.findIndex(({ type }) => type === 'a2ui');
+      const side = isBefore ? parts.slice(0, at) : parts.slice(at);
+      return side.map((part) => part.type === 'text' ? part.text : '').join('');
+    };
+    return [textOf(true), textOf(false)];
+  };
+  const pieces = ['`', '``', '```', '\n', 'a'];
+  for (const prose of joinsOf(pieces, 5)) {
+    for (const response of [prose + block, `\`\`\`\n${block}${prose}`]) {
+      assertEquals(read(response), read([response]), JSON.stringify(response));
+    }
+  }
+  assertEquals(read(['``````\n```' + block + '\n```']), ['``````\n', '']);
+});

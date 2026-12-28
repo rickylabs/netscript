@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import { type ComponentChildren, h } from 'preact';
-import { render as renderToString } from 'npm:preact-render-to-string@^6.8.3';
+import { render as renderToString } from 'npm:preact-render-to-string@^6.8.4';
 import { createA2uiSurfaceStore } from '@netscript/ai/a2ui';
 import {
   adaptRenderUiPayloadToA2ui,

@@ -5,7 +5,7 @@
 import type { ServiceEntry } from '@netscript/aspire/types';
 import type { ScaffoldResult } from './core-types.ts';
 import type { PackageSourceMode } from './scaffold/scaffold-options.ts';
-import type { DbEngine } from './db-engine.ts';
+import type { DatabaseDriver, DbEngine } from './db-engine.ts';
 
 export type { ScaffoldResult } from './core-types.ts';
 export type { PackageSourceMode } from './scaffold/scaffold-options.ts';
@@ -43,12 +43,14 @@ export interface ServiceScaffoldOptions {
   readonly localBase?: string;
   /** Whether the scaffold copied NetScript packages into the workspace. */
   readonly packagesAsWorkspaceMembers?: boolean;
-  /** Prisma domain model name associated with the service. */
+  /** Domain model name associated with the service. */
   readonly modelName?: string;
   /** Whether the service should use the database-backed CRUD templates. */
   readonly hasDatabase?: boolean;
   /** Database engine used for provider-specific text matching. */
   readonly dbEngine?: DbEngine;
+  /** Database driver family (`drizzle`). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Optional peer services to expose through Aspire service discovery. */
   readonly serviceReferences?: readonly string[];
   /** Whether existing files should be overwritten. */

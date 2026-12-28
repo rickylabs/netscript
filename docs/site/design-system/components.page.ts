@@ -1,6 +1,6 @@
 import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog.ts';
 import { previewAssets } from '../../../tools/docs-site/fresh-ui/assets.ts';
-import { builderPage } from '../../../tools/docs-site/fresh-ui/builder-page.ts';
+import { createPage } from '../../../tools/docs-site/fresh-ui/create/page.ts';
 import { referencePages } from '../../../tools/docs-site/fresh-ui/render.ts';
 import { releaseVersion } from '../_data.ts';
 import { transform } from 'lume/deps/lightningcss.ts';
@@ -12,7 +12,7 @@ export default async function* () {
   const catalog: ComponentCatalog = JSON.parse(
     await Deno.readTextFile(new URL('catalog.json', output)),
   );
-  yield builderPage(catalog, { release: releaseVersion });
+  yield await createPage({ release: releaseVersion });
   yield* referencePages(catalog);
   yield* previewAssets(
     catalog,

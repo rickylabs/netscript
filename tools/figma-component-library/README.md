@@ -1,10 +1,11 @@
 # Figma component library
 
-Start here to extend the component-library pipeline. It reads Fresh UI's code-owned registry,
-component contracts and token identities, then generates a portable library document, imports
-structural component specimens into a separate Figma page, and produces HTML Code Connect templates.
+The component-library pipeline reads Fresh UI's code-owned registry, component contracts, and token
+identities to generate a portable library document, import structural component specimens into a
+Figma page, and emit HTML Code Connect templates.
+
 Figma continues to own variable values. The importer requires existing local variables and never
-creates or edits them. Visual restyling and style-specific composition remain separate work.
+creates or edits them. Visual restyling and style-specific composition stay outside this tool.
 
 ## Source ownership
 
@@ -36,8 +37,9 @@ match at least one token in the eligible collections.
 
 ## Generate and verify
 
-Run commands from the repository root with Deno 2.9.8. Output directories must be new, with an
-existing parent. Existing destinations are refused even when their contents look generated.
+Run commands from the repository root with the pinned workspace Deno toolchain. Output directories
+must be new, with an existing parent. Existing destinations are refused even when their contents
+look generated.
 `generate` and `connect` also need `--allow-sys=uid` so publication can verify who owns the parent.
 
 ```sh
@@ -222,10 +224,7 @@ staging-directory publication, native rollback and repeated imports. Publication
 mid-write failure, abort (including at the final check before the rename), an existing or
 concurrently created target, untrusted parents, symlinked or swapped parents and staging
 directories, and file-by-file cleanup without recursion. UI tests prove that a loading or malformed
-library file disables import and sends no import message. The actual bundled native entry also runs
-in a VM without browser globals. This proves isolated compatibility, not live host execution.
-
-Live Figma editor/MCP execution, official CLI publication and editor round-trip acceptance remain
-**UNPROVEN** until real evidence exists. [#2418](https://github.com/rickylabs/netscript/issues/2418)
-and [#2412](https://github.com/rickylabs/netscript/issues/2412) retain those S3-dependent/editor
-gates; S6 [#2419](https://github.com/rickylabs/netscript/issues/2419) owns visual restyling.
+library file disables import and sends no import message. The actual bundled native entry also runs in a VM without browser globals. Automated CI checks
+validate isolated compatibility, publication safety, and deterministic contract projection; live
+Figma Desktop editor execution, editor round-trip acceptance, and official `@figma/code-connect`
+CLI publication are outside automated CI coverage.

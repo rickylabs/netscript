@@ -4,6 +4,7 @@ import { between, rangeOf, totalOf } from '../../src/model/figure-rows.ts';
 import { levelPlaces, namePlaces, spreadOut } from '../../src/model/label-places.ts';
 import { flowPlaces } from '../../src/model/links.ts';
 import { readMatrix, tintOf } from '../../src/model/matrix.ts';
+import { spanPlaces } from '../../src/model/spans.ts';
 
 Deno.test('the first day of the week agrees with the language data of the runtime', () => {
   for (const region of ['US', 'GB', 'CH', 'EG', 'MV', 'JP', 'BR', 'PT', 'AE', 'AU', 'IN', 'IL']) {
@@ -30,6 +31,59 @@ Deno.test('a calendar fills its gaps and has an end', () => {
   // The day of a clock change has 23 hours in Zurich, and no day is missing or twice.
   const march = Array.from({ length: 4 }, (_, i) => new Date(Date.UTC(2026, 2, 27 + i, 23)));
   assertEquals(calendarOf(march, 'Europe/Zurich').days.map(({ row }) => row), [0, 1, 2, 3]);
+});
+
+Deno.test('rows between two days stand on one scale, and its labels count from today', () => {
+  const day = (month: number, date: number) => new Date(Date.UTC(2026, month, date));
+  const places = (options: { now?: Date; from?: Date; room?: () => number } = {}) =>
+    spanPlaces([day(5, 1), day(5, 11)], [day(5, 11), day(6, 1)], {
+      timeZone: 'UTC',
+      room: () => 0.2,
+      ...options,
+    });
+  const { spans, ticks, today, days } = places({ now: day(5, 16) });
+  assertEquals(days, 30);
+  assertEquals(spans.map((span) => span && [span.from, span.to, span.late]), [
+    [0, 1 / 3, true],
+    [1 / 3, 1, false],
+  ]);
+  assertEquals(today, { day: +day(5, 16), at: 0.5 });
+  assertEquals(ticks.map(({ day }) => new Date(day).getUTCDate()), [2, 9, 16, 23, 30]);
+  // A wider label needs a longer step.
+  assertEquals(places({ now: day(5, 16), room: () => 0.3 }).ticks.length, 3);
+  // An earlier start than the one of the scale stands at the edge.
+  const cut = places({ now: day(5, 16), from: day(5, 6) });
+  assertEquals([cut.days, cut.spans[0]?.from, cut.spans[0]?.to], [25, 0, 0.2]);
+  // Without today, nothing is late, and the labels count from the first day.
+  const done = places();
+  assertEquals([done.today, done.ticks[0].at, done.spans[0]?.late], [undefined, 0, false]);
+  assertEquals(places({ now: new Date(NaN) }), done);
+});
+
+Deno.test('rows without two days in order have no place on the scale', () => {
+  const day = (date: number) => new Date(Date.UTC(2026, 5, date));
+  const options = { timeZone: 'UTC', room: () => 0.2 };
+  const { spans, invalid, reversed } = spanPlaces(
+    [day(1), day(9), 'June', day(4)],
+    [day(3), day(2), day(5), null],
+    options,
+  );
+  assertEquals(spans.map((span) => !!span), [true, false, false, false]);
+  assertEquals([invalid, reversed], [2, 1]);
+  const none = spanPlaces([null], [null], { ...options, now: day(2) });
+  assertEquals([none.spans, none.ticks], [[undefined], []]);
+  // One day alone has a length, and a very long time has few labels.
+  assertEquals(spanPlaces([day(1)], [day(1)], options).days, 1);
+  const long = spanPlaces([new Date(-8.64e15)], [new Date(8.64e15)], options);
+  assert(long.ticks.length > 1 && long.ticks.length < 7);
+});
+
+Deno.test('a day of a row starts in the time zone of the chart', () => {
+  const moment = new Date('2026-04-30T22:30:00Z');
+  const start = (timeZone: string) =>
+    spanPlaces([moment], [moment], { timeZone, room: () => 0.2 }).spans[0]?.start;
+  assertEquals(start('Europe/Zurich'), Date.UTC(2026, 4, 1));
+  assertEquals(start('UTC'), Date.UTC(2026, 3, 30));
 });
 
 Deno.test('a place between two numbers is finite for every finite number', () => {

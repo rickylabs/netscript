@@ -11,7 +11,8 @@ import {
   evaluateTokenContrast,
 } from '../../src/tokens/domain/check-token-contrast.ts';
 import { TOKEN_PRESETS } from '../../src/tokens/domain/token-presets.ts';
-import design from '../../../../docs/site/_plan/samples/design-system/tokens.json' with {
+// Package-local reference snapshot (see ../fixtures/design-system/PROVENANCE.txt).
+import design from '../fixtures/design-system/tokens.json' with {
   type: 'json',
 };
 

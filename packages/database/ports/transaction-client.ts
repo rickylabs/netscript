@@ -1,4 +1,4 @@
-import type { TransactionOptions } from './database-client.ts';
+import type { TransactionOptions } from './transaction-options.ts';
 
 /**
  * Interactive provider boundary preserving the callback client's distinct type.

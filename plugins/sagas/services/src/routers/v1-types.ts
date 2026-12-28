@@ -224,21 +224,21 @@ export type SagaHistoryResponseEntry = Readonly<{
   transitionAt: string;
 }>;
 
-/** JSON path shape accepted by Prisma JSON filters across supported providers. */
-export type SagaPrismaJsonPath = string | string[];
+/** JSON path shape accepted by JSON state filters across supported providers. */
+export type SagaJsonPath = string | string[];
 
 /** JSON equality value accepted by the V1 status filter. */
-export type SagaPrismaJsonEquals = string;
+export type SagaJsonEquals = string;
 
 /** JSON state filter used by saga instance queries. */
 export type SagaInstanceStateFilter = {
   /** Provider-specific JSON path. */
-  path: SagaPrismaJsonPath;
+  path: SagaJsonPath;
   /** Scalar value to compare at the JSON path. */
-  equals: SagaPrismaJsonEquals;
+  equals: SagaJsonEquals;
 };
 
-/** Hand-typed Prisma where input for saga instance queries. */
+/** Hand-typed where input for saga instance queries. */
 export type SagaInstanceWhereInput = {
   /** Saga definition name. */
   sagaName?: string;
@@ -252,14 +252,23 @@ export type SagaInstanceWhereInput = {
   state?: SagaInstanceStateFilter;
 };
 
-/** Hand-typed Prisma order for saga instance queries. */
-export type SagaInstanceOrderByInput = {
+/** Single sort clause for saga instance queries. */
+export type SagaInstanceOrderByClause = {
   /** Creation timestamp sort order. */
   createdAt?: 'asc' | 'desc';
+  /** Update timestamp sort order. */
+  updatedAt?: 'asc' | 'desc';
+  /** Correlation identifier sort order (deterministic tie-breaker). */
+  correlationId?: 'asc' | 'desc';
 };
 
-/** Raw Prisma record returned by saga instance queries. */
-export interface PrismaRecord {
+/** Single or multi-key sort order for saga instance queries. */
+export type SagaInstanceOrderByInput =
+  | SagaInstanceOrderByClause
+  | readonly SagaInstanceOrderByClause[];
+
+/** Raw database record returned by saga instance queries. */
+export interface SagaInstanceDbRecord {
   /** Durable record identifier. */
   id: string;
   /** Saga definition name. */
@@ -280,7 +289,7 @@ export interface PrismaRecord {
   updatedAt: Date;
 }
 
-/** Saga execution history record returned by Prisma. */
+/** Saga execution history record returned by the database. */
 export interface SagaHistoryEntry {
   /** History row identifier. */
   id: string;
@@ -314,21 +323,22 @@ export interface SagaHistoryEntry {
   metadata?: Record<string, unknown> | null;
 }
 
-/** Hand-typed Prisma subset required by the V1 sagas router. */
+/** Hand-typed database client subset required by the V1 sagas router. */
 export interface SagaServiceDatabaseClient {
   /** Saga instance table access. */
   sagaInstance: {
     /** Read one row through the existing saga-name/correlation index, without sorting. */
     findFirst(args: {
       where: { sagaName: string; correlationId: string };
-    }): Promise<PrismaRecord | null>;
+    }): Promise<SagaInstanceDbRecord | null>;
     /** List saga instance records. */
     findMany(args: {
       where?: SagaInstanceWhereInput;
       orderBy: SagaInstanceOrderByInput;
       take?: number;
       skip?: number;
-    }): Promise<PrismaRecord[]>;
+      select?: Readonly<Record<string, boolean>>;
+    }): Promise<SagaInstanceDbRecord[]>;
     /** Count saga instance records. */
     count(args: {
       where?: SagaInstanceWhereInput;

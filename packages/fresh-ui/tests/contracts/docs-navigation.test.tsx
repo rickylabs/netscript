@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.7.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { h } from 'preact';
 import { Toc, type TocItemProps } from '../../registry/components/ui/toc.tsx';
 import { AnchorNav, type AnchorNavProps } from '../../registry/components/ui/anchor-nav.tsx';

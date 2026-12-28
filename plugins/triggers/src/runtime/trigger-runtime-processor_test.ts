@@ -1,7 +1,10 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import { MemoryKvAdapter } from '@netscript/kv';
 import { FakeTime } from 'jsr:@std/testing@^1/time';
-import { KvTriggerEventStore } from '@netscript/plugin-triggers-core/stores';
+import {
+  KvTriggerEventStore,
+  KvTriggerIdempotencyStore,
+} from '@netscript/plugin-triggers-core/stores';
 import { defineWebhook, enqueueJob } from '@netscript/plugin-triggers-core/builders';
 import { defineJob } from '@netscript/plugin-workers-core';
 import type { JobMessage } from '@netscript/plugin-workers-core/runtime';
@@ -15,6 +18,7 @@ import { TriggersError } from '@netscript/plugin-triggers-core/domain';
 import type {
   TriggerDlqEntry,
   TriggerDlqPort,
+  TriggerEventStorePort,
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
   TriggerIdempotencyPort,
@@ -184,6 +188,256 @@ Deno.test('runtime processor rejects a trigger disabled in the authoritative sta
     'Trigger stripe-payments is disabled.',
   );
   await processor.stop();
+});
+
+Deno.test('runtime processor reads TRIGGER_CONCURRENCY and recovers crashed pending events once leases expire', async () => {
+  await using kv = new MemoryKvAdapter();
+  const previousEnv = Deno.env.get('TRIGGER_CONCURRENCY');
+  Deno.env.set('TRIGGER_CONCURRENCY', '3');
+  try {
+    const eventStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+    const crashedIdempotency = new KvTriggerIdempotencyStore({ kv, activeTtlMs: 80 });
+    const pendingEvents = Array.from({ length: 6 }, (_, index): TriggerEvent<'webhook'> => ({
+      ...webhookEvent(),
+      id: `evt_crash_${index}` as TriggerEventId,
+      idempotencyKey: `crash-key-${index}`,
+      status: 'pending',
+    }));
+    // Simulate a crashed process that saved 6 pending events and died holding active leases.
+    for (const event of pendingEvents) {
+      await eventStore.save(event);
+      const claimed = await crashedIdempotency.resolveKey({ event });
+      assertEquals(claimed.claimed, true);
+    }
+
+    let active = 0;
+    let maxActive = 0;
+    let handled = 0;
+    const definition = defineWebhook(
+      async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        active -= 1;
+        handled += 1;
+        return [];
+      },
+      { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+    );
+    const recoveredProcessor = await createRuntimeTriggerProcessor({
+      kv,
+      kvRetentionDays: 7,
+      eventStore,
+      definitions: [definition],
+      activeClaimTtlMs: 80,
+      recoverySweepIntervalMs: 40,
+    });
+    try {
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline) {
+        const current = await eventStore.list({ status: 'completed' });
+        if (current.length === pendingEvents.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assertEquals(handled, pendingEvents.length);
+      assertEquals(maxActive <= 3, true);
+      assertEquals((await eventStore.list({ status: 'completed' })).length, pendingEvents.length);
+      assertEquals((await eventStore.list({ status: 'pending' })).length, 0);
+    } finally {
+      await recoveredProcessor.stop();
+    }
+  } finally {
+    if (previousEnv === undefined) Deno.env.delete('TRIGGER_CONCURRENCY');
+    else Deno.env.set('TRIGGER_CONCURRENCY', previousEnv);
+  }
+});
+
+Deno.test('recovery restores dead-lettered events as dlq rather than completed and skips already-settled events', async () => {
+  await using kv = new MemoryKvAdapter();
+  const eventStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+  const idempotency = new KvTriggerIdempotencyStore({ kv });
+  const dlq = new MemoryDlq();
+  const published: string[] = [];
+  const eventSubscription = {
+    publish: (msg: { type: string }) => {
+      published.push(msg.type);
+      return Promise.resolve();
+    },
+    subscribe: () => (async function* () {})(),
+  };
+
+  // Event 1: handler dead-lettered and marked idempotency as 'dlq', then process crashed
+  // before eventStore.updateStatus(id, 'dlq') committed.
+  const crashedDlqEvent: TriggerEvent<'webhook'> = {
+    ...webhookEvent(),
+    id: 'evt_dlq_crash' as TriggerEventId,
+    idempotencyKey: 'dlq-crash-key',
+    status: 'pending',
+  };
+  await eventStore.save(crashedDlqEvent);
+  const claim = await idempotency.resolveKey({ event: crashedDlqEvent });
+  assertEquals(claim.claimed, true);
+  await idempotency.markCompleted(claim.key, 60_000, 'dlq');
+
+  // Event 2: already settled to 'dlq' in eventStore.
+  const nowIso = new Date().toISOString();
+  const settledDlqEvent: TriggerEvent<'webhook'> = {
+    ...webhookEvent(),
+    id: 'evt_dlq_settled' as TriggerEventId,
+    idempotencyKey: 'dlq-settled-key',
+    status: 'dlq',
+    detectedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  await eventStore.save(settledDlqEvent);
+
+  let handlerRuns = 0;
+  const definition = defineWebhook(
+    () => {
+      handlerRuns += 1;
+      return Promise.resolve([]);
+    },
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  const processor = await createRuntimeTriggerProcessor({
+    kv,
+    kvRetentionDays: 7,
+    eventStore,
+    idempotency,
+    dlq,
+    eventSubscription,
+    definitions: [definition],
+    recoverySweepIntervalMs: 30,
+  });
+  try {
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const current = await eventStore.load(crashedDlqEvent.id);
+      if (current?.status !== 'pending') break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assertEquals((await eventStore.load(crashedDlqEvent.id))?.status, 'dlq');
+    assertEquals((await eventStore.load(settledDlqEvent.id))?.status, 'dlq');
+    assertEquals(handlerRuns, 0);
+    assertEquals(published, ['trigger:dlq']);
+  } finally {
+    await processor.stop();
+  }
+});
+
+Deno.test('stop({ drainTimeoutMs }) enforces one deadline even while a recovery sweep handler is running', async () => {
+  await using kv = new MemoryKvAdapter();
+  const eventStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+  const pendingEvent: TriggerEvent<'webhook'> = {
+    ...webhookEvent(),
+    id: 'evt_slow_recovery' as TriggerEventId,
+    idempotencyKey: 'slow-recovery-key',
+    status: 'pending',
+  };
+  await eventStore.save(pendingEvent);
+
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const definition = defineWebhook(
+    async () => {
+      started.resolve();
+      await release.promise;
+      return [];
+    },
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  const processor = await createRuntimeTriggerProcessor({
+    kv,
+    kvRetentionDays: 7,
+    eventStore,
+    definitions: [definition],
+    recoverySweepIntervalMs: 30,
+  });
+  try {
+    await started.promise;
+    const before = performance.now();
+    await processor.stop({ drainTimeoutMs: 100 });
+    const elapsedMs = performance.now() - before;
+    assertEquals(
+      elapsedMs < 500,
+      true,
+      `Expected stop({ drainTimeoutMs: 100 }) to bound sweep drain, took ${elapsedMs.toFixed(0)}ms`,
+    );
+  } finally {
+    release.resolve();
+    // Allow detached handler promise microtasks to settle before kv closes.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+});
+
+Deno.test('a transient eventStore.list() failure during recovery sweep does not disable the processor', async () => {
+  await using kv = new MemoryKvAdapter();
+  const baseStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+  let listCalls = 0;
+  const flakyEventStore: TriggerEventStorePort = {
+    save: (event) => baseStore.save(event),
+    load: (id) => baseStore.load(id),
+    updateStatus: (id, status, metadata) => baseStore.updateStatus(id, status, metadata),
+    list: (options) => {
+      listCalls += 1;
+      if (listCalls <= 2) {
+        return Promise.reject(new Error('transient-list-outage'));
+      }
+      return baseStore.list(options);
+    },
+  };
+
+  const pendingEvent: TriggerEvent<'webhook'> = {
+    ...webhookEvent(),
+    id: 'evt_after_list_failure' as TriggerEventId,
+    idempotencyKey: 'after-list-failure',
+    status: 'pending',
+  };
+  await baseStore.save(pendingEvent);
+
+  const handledIds: string[] = [];
+  const definition = defineWebhook(
+    (event) => {
+      handledIds.push(event.id);
+      return Promise.resolve([]);
+    },
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  const processor = await createRuntimeTriggerProcessor({
+    kv,
+    kvRetentionDays: 7,
+    eventStore: flakyEventStore,
+    definitions: [definition],
+    recoverySweepIntervalMs: 30,
+  });
+  try {
+    // Allow the initial failing sweep pass to execute.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Direct processing must remain healthy after a sweep list() error.
+    const liveEvent: TriggerEvent<'webhook'> = {
+      ...webhookEvent(),
+      id: 'evt_live_healthy' as TriggerEventId,
+      idempotencyKey: 'live-healthy',
+    };
+    const liveResult = await processor.process(liveEvent, definition);
+    assertEquals(liveResult.status, 'completed');
+
+    // Subsequent sweep pass must recover the pending event once list() recovers.
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const current = await baseStore.load(pendingEvent.id);
+      if (current?.status === 'completed') break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assertEquals((await baseStore.load(pendingEvent.id))?.status, 'completed');
+    assertEquals(handledIds.includes(pendingEvent.id), true);
+  } finally {
+    await processor.stop();
+  }
 });
 
 class MemoryIdempotency implements TriggerIdempotencyPort {

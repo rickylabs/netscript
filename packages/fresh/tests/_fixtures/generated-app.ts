@@ -164,13 +164,15 @@ import { define } from '@app/utils.ts';
 import { ChartScope } from '@netscript/charts';
 import { Partial } from '@netscript/fresh-runtime/runtime';
 import { chartOptions, days } from '@app/lib/charts.ts';
-import { charts } from '@app/lib/theme/settings.ts';
+import { appTheme, themeCharts } from '@app/lib/theme.ts';
 import Sent from '@app/islands/Sent.tsx';
 export const config = { skipInheritedLayouts: true, skipAppWrapper: true };
 // The server renders this part without the app shell, so it needs the settings of the shell.
 export default define.page(function Details() {
   return <Partial name="details"><p>Deferred content arrived</p>
-    <ChartScope settings={charts} {...chartOptions}><Sent title="Deferred" days={days} /></ChartScope></Partial>;
+    <ChartScope settings={themeCharts(appTheme().preset)} {...chartOptions}>
+      <Sent title="Deferred" days={days} />
+    </ChartScope></Partial>;
 });
 `,
   );
@@ -221,7 +223,7 @@ export default function Sent({ title, days }: { title: string; days: { day: Date
   const shell = join(app, 'routes/_app.tsx');
   const source = await Deno.readTextFile(shell);
   // Keep the provider and settings that init wrote. Only the translations belong to this fixture.
-  const provider = '<ChartProvider settings={charts}';
+  const provider = '<ChartProvider settings={themeCharts(preset)}';
   assertEquals(source.match(/<ChartProvider\b/g)?.length, 1);
   assertStringIncludes(source, provider);
   await Deno.writeTextFile(

@@ -8,13 +8,13 @@ const sdkConfig = new URL('../deno.json', import.meta.url);
 
 Deno.test('composed headers retain transport-authored CLIENT spans across retry and reconnect', async () => {
   const source = `
-    import { context, trace } from 'npm:@opentelemetry/api@^1.9.1';
+    import { context, trace } from 'npm:@opentelemetry/api@^1.10.0';
     import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
     import {
-      BasicTracerProvider,
+      TracerProvider,
       InMemorySpanExporter,
       SimpleSpanProcessor,
-    } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+    } from 'npm:@opentelemetry/sdk-trace@^3.2.0';
     import { os } from '@orpc/server';
     import { defineSdkClientContribution } from ${JSON.stringify(contributionModule.href)};
     import { createHttpClientLink } from ${JSON.stringify(linkModule.href)};
@@ -26,8 +26,8 @@ Deno.test('composed headers retain transport-authored CLIENT spans across retry 
     const contextManager = new AsyncLocalStorageContextManager().enable();
     context.setGlobalContextManager(contextManager);
     const exporter = new InMemorySpanExporter();
-    const provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    const provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
     });
     trace.setGlobalTracerProvider(provider);
 

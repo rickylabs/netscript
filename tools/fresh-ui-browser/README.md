@@ -1,11 +1,13 @@
 # Fresh UI browser evidence
 
 This harness runs the real scaffold gallery through Chromium at 390 and 1280 CSS pixels in light
-and dark mode, with Studio Utility as the scaffold default and explicit NS One token/component previews (20 cases). Each route must return HTTP 200, show its heading, stamp language/scheme/density/flavor, hydrate the scheme island, and let
-keyboard users reach and activate its theme toggle using Tab, Enter and Space. It captures a
-full-page PNG and attaches the complete axe report. Serious/critical findings must match the exact
-reviewed S0 baseline; this is not a claim that today’s gallery is axe-clean. CI uploads screenshots, traces on failure,
-HTML/JSON reports, and a durable command receipt.
+and dark mode, covering Studio Utility defaults and NS One token and component previews (20 cases).
+
+Each route must return HTTP 200, show its heading, stamp language/scheme/density/flavor, hydrate
+the scheme island, and let keyboard users reach and activate its theme toggle using Tab, Enter, and
+Space. It captures a full-page PNG and attaches the complete axe report. Serious and critical
+findings must match the reviewed S0 baseline. CI uploads screenshots, traces on failure, HTML/JSON
+reports, and a durable command receipt.
 
 The existing `packages/fresh` browser lane continues to test runtime behavior through
 `@playwright/cli`. This separate Playwright Test runner owns the design matrix and axe integration.
@@ -160,6 +162,16 @@ it. Unmounting mid-exit must release the exit timer and the `animationend` liste
 animation on the wrapper, a same-named animation on a pseudo-element and a bubbling child
 animation must not end the toast before its own exit animation does.
 
+`gap-tests/link-preview.spec.ts` loads `/?fixture=link-preview`. The pages behind its links are in
+`gap-linked-pages.ts`, which counts who asked for each of them, so a test can prove that a click
+makes no request of its own. Each test has its own key in the address and its own count.
+
+`gap-tests/floating.spec.ts` loads `/?fixture=floating&preset=<theme>`, which mounts a hover card, a
+menubar, a context menu and a popover in the CSS of one theme. `gap-preset-build.ts` writes that CSS
+for all themes before the server starts. The spec compares the surface of the four parts, checks
+where each menu opens and how a long one scrolls, and reads focus, disabled rows, forced colors and
+motion.
+
 `gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
 the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
 does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to
@@ -274,10 +286,10 @@ cases deterministically, and the gallery spec repeats reorder, growth and collis
 axe output in Chromium.
 
 The existing serious `color-contrast` findings affect token specimens, badges, destructive
-controls, form errors and navigation labels. They belong to the **tokens v2** slice of #2412. The
-existing critical `aria-required-children` and serious `listitem` findings occur in the components
-gallery’s **DesktopTrayMenu**; they belong to the epic’s component accessibility slice. The exact
-case/target inventory is the baseline, not a rule-wide exemption.
+controls, form errors and navigation labels (recorded in `axe-baseline.json` pending the tokens v2
+color-contrast remediation). The existing critical `aria-required-children` and serious `listitem`
+findings occur in the components gallery's **DesktopTrayMenu**. The exact case/target inventory is
+the baseline, not a rule-wide exemption.
 
 When a later slice fixes these findings, generate a candidate from a complete normal run (which
 may fail solely because the old allowance is now stale):

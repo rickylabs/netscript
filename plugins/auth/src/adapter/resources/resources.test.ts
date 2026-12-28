@@ -70,14 +70,11 @@ Deno.test('auth SDK starter is explicit, typed, and contains no credential mater
   assertEquals(text.includes('document.cookie'), false);
 });
 
-Deno.test('auth install contributes a Prisma contract only for better-auth', () => {
-  assertEquals(authAdapterPlugin.install.prismaContract, undefined);
-  assertEquals(createAuthAdapterPlugin('kv-oauth').install.prismaContract, undefined);
-  assertEquals(createAuthAdapterPlugin('workos').install.prismaContract, undefined);
-  assertEquals(
-    createAuthAdapterPlugin('better-auth').install.prismaContract,
-    'database/auth.prisma',
-  );
+Deno.test('auth install contributes a Drizzle database space only for better-auth', () => {
+  assertEquals(authAdapterPlugin.install.databaseSpaceId, undefined);
+  assertEquals(createAuthAdapterPlugin('kv-oauth').install.databaseSpaceId, undefined);
+  assertEquals(createAuthAdapterPlugin('workos').install.databaseSpaceId, undefined);
+  assertEquals(createAuthAdapterPlugin('better-auth').install.databaseSpaceId, 'ns_auth');
   assertEquals(
     collectInstallArtifacts(authAdapterPlugin).some((artifact) =>
       artifact.path.includes('.prisma')

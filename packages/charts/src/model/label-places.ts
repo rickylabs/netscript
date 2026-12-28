@@ -5,6 +5,8 @@ export interface PlacedLabel {
   readonly at: number;
   /** Only a wide chart has room for it. */
   readonly minor: boolean;
+  /** The label that stands out. */
+  readonly strong?: boolean;
 }
 
 /** The width of a letter with 12 px, and the space between two labels. */
@@ -16,6 +18,10 @@ const WIDE = 440;
 
 /** The width that a label needs, in pixels. */
 const widthOf = (text: string) => text.length * LETTER + SPACE;
+
+/** The part of a scale with this many pixels that the longest of some labels needs. */
+export const roomOf = (texts: readonly string[], width: number): number =>
+  Math.max(...texts.map(widthOf)) / width;
 
 /**
  * Choose every nth name, so that no label touches the next one in a chart of any width.

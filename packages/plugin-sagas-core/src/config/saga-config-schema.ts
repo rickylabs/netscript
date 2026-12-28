@@ -24,8 +24,8 @@ export interface SagaRetentionConfigData {
   /** Number of days completed saga instances remain available. */
   readonly completedDays: number;
   /**
-   * Opt into a host Prisma archive with KV query projections (default false).
-   * Prisma projections persist all instances independently; `none` disables archival.
+   * Opt into a host SQL archive (`ns_sagas`) with KV query projections (default false).
+   * Database projections persist all instances independently; `none` disables archival.
    */
   readonly archiveToDb: boolean;
 }

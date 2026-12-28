@@ -8,10 +8,10 @@ order: 108
 
 # Handle SDK errors with oRPC v2
 
-NetScript service clients separate **contract-declared business errors** (such as `NOT_FOUND`,
-`VALIDATION_ERROR`, or `RATE_LIMITED`) from **transport and protocol failures** (such as network
-errors, HTTP `426` version mismatches, or refused redirects). This guide shows how to narrow both
-cleanly and how to write client and server error handling that stays compatible with oRPC v2.
+NetScript service clients separate **contract-declared business errors** such as `NOT_FOUND`,
+`VALIDATION_ERROR` and `RATE_LIMITED` from **transport and protocol failures** such as network
+errors, HTTP `426` mismatches and refused redirects. Use `safe()` to narrow declared errors and
+`getErrorHttpStatus()` to inspect transport failures with oRPC v2.
 
 ## 1. Narrow declared errors, then inspect HTTP status
 
@@ -93,9 +93,9 @@ It returns `undefined` if the failure has no HTTP response, as with a network ti
 
 ## 2. Handle an RPC protocol mismatch
 
-The 0.1.0 SDK sends `X-NetScript-RPC-Protocol: orpc-v2`. Upgrade the client and service
-together. If you run both versions during a rollout, route each client to a compatible service.
-The application API version in a URL such as `/api/rpc/v1/orders` stays independent of this header.
+The oRPC v2 SDK sends `X-NetScript-RPC-Protocol: orpc-v2`. Upgrade the client and service together.
+If you run both versions during a rollout, route each client to a compatible service. The application
+API version in a URL such as `/api/rpc/v1/orders` stays independent of this header.
 
 | Request to a matched RPC procedure | Response |
 | --- | --- |

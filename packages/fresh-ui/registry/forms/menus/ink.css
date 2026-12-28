@@ -2,11 +2,19 @@
   :scope :is(.ns-menu-items__item, [role='option'][data-part='item']) {
     border-radius: var(--ns-radius-control);
   }
-  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
-    background: var(--ns-fg);
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    --ns-menu-key: currentColor;
+    background: var(--ns-menu-mark, var(--ns-fg));
     color: var(--ns-bg);
   }
-  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']):focus-visible {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']):focus-visible {
     outline-color: var(--ns-bg);
+  }
+  @media (hover: hover) {
+    :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):hover:not(:disabled, [aria-disabled='true']) {
+      --ns-menu-key: currentColor;
+      background: var(--ns-fg);
+      color: var(--ns-bg);
+    }
   }
 }

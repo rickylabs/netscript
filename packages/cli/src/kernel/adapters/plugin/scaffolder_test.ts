@@ -139,3 +139,29 @@ Deno.test('PluginScaffolder skips sample files and manifest contributions when d
   assertEquals(denoJson.imports['@netscript/plugin-sagas-core'], undefined);
   assert(!denoJson.tasks.check.includes('jobs/**/*.ts'));
 });
+
+Deno.test('PluginScaffolder emits dialect-aware database/schema.ts and database/space.ts', async () => {
+  const { fs, scaffolder } = await createPluginScaffolder();
+
+  const result = await scaffolder.scaffold({
+    projectName: 'sample-app',
+    targetPath: '/project',
+    kind: 'background',
+    pluginName: 'sqlite-audit',
+    importMode: 'jsr',
+    requiresDb: true,
+    dbEngine: 'sqlite',
+    includeSamples: false,
+    force: false,
+  });
+
+  const files = createdFiles(result);
+  assert(files.includes('/project/plugins/sqlite-audit/database/schema.ts'));
+  assert(files.includes('/project/plugins/sqlite-audit/database/space.ts'));
+
+  const schemaSrc = await fs.readFile('/project/plugins/sqlite-audit/database/schema.ts');
+  const spaceSrc = await fs.readFile('/project/plugins/sqlite-audit/database/space.ts');
+  assertStringIncludes(schemaSrc, "from 'drizzle-orm/sqlite-core'");
+  assertStringIncludes(spaceSrc, 'dialect: "sqlite"');
+  assertStringIncludes(spaceSrc, "import * as schema from './schema.ts';");
+});

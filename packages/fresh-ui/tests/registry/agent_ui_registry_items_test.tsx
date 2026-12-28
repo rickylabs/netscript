@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertExists, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { h } from 'preact';
 import { A2UI_BASIC_CATALOG_ID } from '@netscript/ai/a2ui';
 import { freshUiRegistryManifest } from '../../registry.manifest.ts';

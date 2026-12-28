@@ -1,0 +1,12 @@
+surface("report")
+root = Column([
+  Goal("Seats used", value=18, goal=25),
+  Ranking("New members", data=$/teams, name="team", value="people"),
+  Button(Text("Remind the 2 waiting"), Event("remind", { ids: $/waiting })),
+])
+$/teams = [
+  { team: "Design", people: 8 },
+  { team: "Engineering", people: 6 },
+  { team: "Sales", people: 4 },
+]
+$/waiting = ["c5a6ab52", "9f1e07d4"]

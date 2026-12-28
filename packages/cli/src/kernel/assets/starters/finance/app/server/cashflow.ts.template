@@ -1,0 +1,150 @@
+/** The rows of the charts on the overview. */
+import type { FlowLink } from '@netscript/charts/flow';
+import type { Bin } from '@netscript/charts/spread';
+import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+
+const DAY = 86_400_000;
+
+/** The money that moved during a few days. */
+export interface CashflowWave {
+  readonly from: Date;
+  /** The last day. */
+  readonly to: Date;
+  readonly collected: number;
+  /** Below zero, so the chart draws it under the line. */
+  readonly paidOut: number;
+}
+
+/** Everything since the start of the period, at the end of a day. */
+export interface CashflowTotal {
+  readonly day: Date;
+  readonly invoiced: number;
+  readonly collected: number;
+}
+
+export type MoneyFlow = NonNullable<OverviewReport['moneyFlow']>;
+
+const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00Z`);
+
+/** Neighboring steps in one row. Every wave covers the same number of steps, also the last one. */
+export function cashflowWaves(series: MoneyFlow['series'], end: string): readonly CashflowWave[] {
+  const { length } = series;
+  const size = [1, 2, 3].find((steps) => length % steps === 0 && length / steps <= 15) ?? 1;
+  const waves: CashflowWave[] = [];
+  for (let start = 0; start < length; start += size) {
+    const rows = series.slice(start, start + size);
+    const next = series[start + size];
+    waves.push({
+      from: dayOf(series[start].bucket),
+      to: next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end),
+      collected: rows.reduce((sum, row) => sum + row.collectedCents, 0) / 100,
+      paidOut: rows.reduce((sum, row) => sum - row.paidOutCents, 0) / 100,
+    });
+  }
+  return waves;
+}
+
+/** The running totals. The first row is zero, so both steps start on the axis. */
+export function cashflowTotals(
+  series: OverviewReport['cashflowSeries'],
+  end: string,
+): readonly CashflowTotal[] {
+  if (!series[0]) return [];
+  const totals: CashflowTotal[] = [{ day: dayOf(series[0].bucket), invoiced: 0, collected: 0 }];
+  series.forEach((row, index) => {
+    const last = totals[totals.length - 1];
+    totals.push({
+      day: dayOf(series[index + 1]?.bucket ?? end),
+      invoiced: last.invoiced + row.invoicedCents / 100,
+      collected: last.collected + row.collectedCents / 100,
+    });
+  });
+  return totals;
+}
+
+/** The places in the middle of the money flow. */
+export const FLOW = {
+  collected: 'Collected',
+  left: 'Left over',
+  paidOut: 'Paid out',
+  earlier: 'Earlier balance',
+} as const;
+
+/** A place of the money flow with the category behind it, if there is one. */
+interface FlowPlace {
+  readonly name: string;
+  readonly category?: string | null;
+}
+
+/**
+ * The amounts without cents, for a chart. They add up to the rounded sum of the exact amounts, so
+ * the largest rests are rounded up and the other ones down.
+ */
+function wholeAmounts(rows: readonly { readonly amountCents: number }[]): number[] {
+  const whole = rows.map((row) => Math.floor(row.amountCents / 100));
+  const sum = Math.round(rows.reduce((cents, row) => cents + row.amountCents, 0) / 100);
+  const missing = sum - whole.reduce((all, value) => all + value, 0);
+  rows.map((row, index) => ({ index, rest: row.amountCents % 100 }))
+    .sort((a, b) => b.rest - a.rest)
+    .slice(0, missing)
+    .forEach(({ index }) => whole[index]++);
+  return whole;
+}
+
+/**
+ * The way of the money: from the customers to the balance and the categories.
+ *
+ * @param short Leaves out the step between the balance and the categories, for a phone.
+ */
+export function moneyLinks(
+  { byCustomer, byCategory }: MoneyFlow,
+  short = false,
+): { readonly links: readonly FlowLink[]; readonly places: readonly FlowPlace[] } {
+  const taken = new Set<string>(Object.values(FLOW));
+  /** The same name means the same place, so a category called like a customer gets a space. */
+  const placeOf = (name: string) => {
+    while (taken.has(name)) name += '\u00a0';
+    taken.add(name);
+    return name;
+  };
+  const [customerAmounts, categoryAmounts] = [wholeAmounts(byCustomer), wholeAmounts(byCategory)];
+  const customers = byCustomer.map((row, index) => ({
+    name: placeOf(row.name ?? 'Other customers'),
+    value: customerAmounts[index],
+  }));
+  const categories = byCategory.map((row, index) => ({
+    name: placeOf(row.name ?? 'Other categories'),
+    category: row.name,
+    value: categoryAmounts[index],
+  }));
+  const sumOf = (rows: readonly { readonly value: number }[]) =>
+    rows.reduce((sum, row) => sum + row.value, 0);
+  const [collected, paidOut] = [sumOf(customers), sumOf(categories)];
+  const covered = collected >= paidOut;
+  // When more goes out than comes in, the balance of earlier days pays the rest.
+  const middle = covered ? FLOW.collected : FLOW.paidOut;
+  const last = covered && !short ? FLOW.paidOut : middle;
+  const links = [
+    ...customers.map(({ name, value }) => ({ from: name, to: middle, value })),
+    { from: FLOW.earlier, to: middle, value: paidOut - collected },
+    { from: middle, to: FLOW.left, value: collected - paidOut },
+    { from: middle, to: last, value: last === middle ? 0 : paidOut },
+    ...categories.map(({ name, value }) => ({ from: last, to: name, value })),
+  ].filter(({ value }) => value > 0);
+  return { links, places: categories };
+}
+
+/** The paid invoices in steps of five days. The last step holds everything from 60 days on. */
+export function paymentSteps(daysToPay: MoneyFlow['daysToPay']): readonly Bin[] {
+  const [width, most] = [5, 60];
+  const last = Math.min(most, Math.max(30, ...daysToPay.map(({ days }) => days)));
+  return Array.from({ length: Math.floor(last / width) + 1 }, (_, index) => {
+    const from = index * width;
+    const to = from === most ? Infinity : from + width;
+    const count = daysToPay.reduce(
+      (sum, { days, invoices }) => days >= from && days < to ? sum + invoices : sum,
+      0,
+    );
+    return { from, to, count };
+  });
+}

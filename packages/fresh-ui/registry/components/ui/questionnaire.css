@@ -10,6 +10,7 @@
   border-radius: var(--ns-radius-input);
   background: var(--ns-card);
   color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-xs);
 }
 .ns-questionnaire > [data-part='item'] {
   display: flex;

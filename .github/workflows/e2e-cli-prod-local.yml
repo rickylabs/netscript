@@ -8,18 +8,12 @@ name: e2e-cli-prod-local
 # CLI-self-asset class tracked in #124. That remains covered exclusively by the
 # published-CLI smoke in e2e-cli-prod.yml.
 #
-# Trigger: runs after the `publish` workflow completes successfully, NOT on every
-# push to main. On a release cut the merge push lands the bumped `@netscript/*`
-# version before `publish` uploads it to JSR, so a push-triggered run resolved a
-# not-yet-published version and failed (e.g. scaffold.plugin-list). Gating on
-# `workflow_run` after `publish` plus a fixed JSR-propagation delay removes that
-# race. Non-release main pushes do not change the published `@netscript/*` graph,
-# so there is nothing new for this JSR-resolving smoke to validate on them.
+# Trigger: manual `workflow_dispatch` only. Post-publish production validation
+# is owned by `e2e-cli-prod.yml` (which tests the actual published JSR CLI
+# binary). Keep this workflow on manual dispatch for targeted local-CLI + JSR-dep
+# debugging without running a redundant 17-minute suite after every publish.
 
 on:
-  workflow_run:
-    workflows: ["publish"]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +27,6 @@ concurrency:
 jobs:
   scaffold-runtime-prod-local:
     name: scaffold-runtime (local public CLI + JSR deps)
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -90,12 +83,6 @@ jobs:
           key: deno-cache-${{ runner.os }}-${{ runner.arch }}-e2e-cli-${{ hashFiles('deno.lock') }}
           restore-keys: |
             deno-cache-${{ runner.os }}-${{ runner.arch }}-e2e-cli-
-
-      - name: Wait for JSR propagation
-        if: github.event_name == 'workflow_run'
-        run: |
-          echo "publish completed; sleeping 120s so the just-published @netscript/* versions become resolvable on JSR before the generated workspace pins them."
-          sleep 120
 
       - name: Install workspace dependencies
         run: deno install

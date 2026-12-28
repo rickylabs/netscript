@@ -14,7 +14,7 @@ symbols:
 
 <!-- role: lede -->
 
-The .NET Aspire AppHost starts resources and supplies service addresses. OpenTelemetry connects the
+The Aspire AppHost starts resources and supplies service addresses. OpenTelemetry connects the
 requests that cross those processes.
 
 <!-- role: meta -->

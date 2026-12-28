@@ -11,11 +11,11 @@ import {
   sagaInstanceReadModel,
 } from '../../../src/runtime/saga-instance-projection.ts';
 import type {
-  PrismaRecord,
   SagaDefinitionResponse,
   SagaHistoryEntry,
   SagaHistoryResponseEntry,
   SagaInstanceApiStatus,
+  SagaInstanceDbRecord,
   SagaInstanceResponse,
   SagaInstanceWhereInput,
   SagaMetadataView,
@@ -61,8 +61,8 @@ export function parseSagaInstanceKv(value: unknown): SagaInstanceKv {
   return parseSagaInstanceReadModel(value);
 }
 
-/** Whether a database value exposes the Prisma saga instance subset. */
-export function hasPrismaSagaInstanceClient(
+/** Whether a database value exposes the saga instance read client subset. */
+export function hasSagaInstanceDbClient(
   db: SagaServiceDatabaseClient | unknown,
 ): db is SagaServiceDatabaseClient {
   return typeof db === 'object' && db !== null && 'sagaInstance' in db &&
@@ -94,9 +94,9 @@ export function toISOString(value: string | Date | undefined | null): string {
   return value.toISOString();
 }
 
-/** Map a versioned Prisma projection or an unchanged legacy payload to the API. */
-export function mapPrismaRecordToInstance(
-  record: PrismaRecord,
+/** Map a versioned database projection or an unchanged legacy payload to the API. */
+export function mapDbRecordToSagaInstance(
+  record: SagaInstanceDbRecord,
   sagaName: string = record.sagaName,
 ): SagaInstanceResponse {
   const status = record.status == null

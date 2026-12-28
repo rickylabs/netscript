@@ -42,7 +42,7 @@ export interface ParsedFileTreeNode extends FileTreeNode {
 
 /** Rendering options for {@link renderFileTree}. */
 export interface RenderFileTreeOptions {
-  /** Render a nested list, without the root frame and keyboard stop. */
+  /** Render a nested list, without the name and the source of the root. */
   readonly nested?: boolean;
   /** Authored ASCII, kept on the root list for the Markdown twin. */
   readonly source?: string;
@@ -54,8 +54,11 @@ export const TREE_FENCE = 'tree';
 /** Root attribute holding the authored ASCII tree for the Markdown twin. */
 export const TREE_SOURCE_ATTRIBUTE = 'data-tree-source';
 
-const FOLDER_ICON = '<path d="M3 6h7l2 3h9v11H3z" />';
-const FILE_ICON = '<path d="M14 2H5v20h14V7zM14 2v6h6" />';
+/** Only a folder has an icon, so the files stand out by their names. */
+const FOLDER_ICON =
+  '<svg class="ns-file-tree__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" ' +
+  'stroke="currentColor" aria-hidden="true"><path d="M3.8 7.4A2.4 2.4 0 0 1 6.2 5H8.9A2.4 2.4 0 0 1 ' +
+  '10.6 5.7L12.3 7.4H17.8A2.4 2.4 0 0 1 20.2 9.8V16.6A2.4 2.4 0 0 1 17.8 19H6.2A2.4 2.4 0 0 1 3.8 16.6Z"/></svg>';
 
 /**
  * Rails (`│`, `|` or spaces), then a branch: Unicode `├` or `└` followed by `─` or `-`, or
@@ -172,41 +175,49 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;');
 }
 
-/** Escape a comment and turn backtick spans into inline code. */
+/** Escape a comment and turn backtick spans and options into inline code. */
 function commentHtml(comment: string): string {
-  return escapeHtml(comment).replace(/`([^`]+)`/g, '<code>$1</code>');
+  return escapeHtml(comment).replace(
+    /`([^`]+)`|(--[\w*-]+)/g,
+    (_, code, option) => `<code>${code ?? option}</code>`,
+  );
 }
 
 function isFolder(node: FileTreeNode): boolean {
   return node.folder ?? ((node.children?.length ?? 0) > 0 || String(node.name).endsWith('/'));
 }
 
+/** A long path may break after a folder. */
+function nameHtml(name: string): string {
+  return escapeHtml(name).replace(/\/(?=.)/g, '/<wbr>');
+}
+
 function renderItem(node: FileTreeNode): string {
   const children = node.children ?? [];
   const ownership = node.ownership ? escapeHtml(String(node.ownership)) : '';
   return `<li class="ns-file-tree__item"${ownership ? ` data-ownership="${ownership}"` : ''}>` +
-    '<span class="ns-file-tree__row">' +
-    '<svg class="ns-file-tree__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" ' +
-    `stroke="currentColor" aria-hidden="true">${isFolder(node) ? FOLDER_ICON : FILE_ICON}</svg>` +
-    `<span class="ns-file-tree__name">${escapeHtml(String(node.name))}</span>` +
+    `<span class="ns-file-tree__row"><span class="ns-file-tree__entry">${
+      isFolder(node) ? FOLDER_ICON : ''
+    }<span class="ns-file-tree__name">${nameHtml(String(node.name))}</span></span>` +
     (node.comment
-      ? `<span class="ns-file-tree__comment"> # ${commentHtml(String(node.comment))}</span>`
+      ? ` <span class="ns-file-tree__comment">${commentHtml(String(node.comment))}</span>`
       : '') +
-    (ownership ? `<span class="ns-file-tree__ownership"> [${ownership}]</span>` : '') +
+    (ownership ? ` <span class="ns-file-tree__ownership">${ownership}</span>` : '') +
     '</span>' +
     (children.length > 0 ? renderFileTree(children, { nested: true }) : '') +
     '</li>';
 }
 
 /**
- * Render the `fileTree` component markup: a read-only nested list with folder and file
- * icons, optional `# comment` notes and `[ownership]` tags. It is not an interactive ARIA tree.
+ * Render the `fileTree` component markup: a read-only nested list, in which a line joins
+ * each entry to its folder. A note and the ownership stand beside the name. It is not an interactive
+ * ARIA tree.
  */
 export function renderFileTree(
   nodes: readonly FileTreeNode[],
   options: RenderFileTreeOptions = {},
 ): string {
-  const root = options.nested ? '' : ' tabindex="0" aria-label="Project files"' +
+  const root = options.nested ? '' : ' aria-label="Project files"' +
     (options.source === undefined
       ? ''
       : ` ${TREE_SOURCE_ATTRIBUTE}="${escapeHtml(options.source)}"`);

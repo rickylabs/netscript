@@ -60,7 +60,9 @@ export interface FunnelProps<Row> extends ChartProps {
   readonly value: RowAmount<Row>;
   /** Where the name of a step leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'funnel'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'funnel'>;
 }
 
@@ -111,7 +113,7 @@ const LONGEST = 8;
  */
 export function Funnel<Row>(props: FunnelProps<Row>): ChartContent {
   const { title, data, href } = props;
-  const form = useForm('funnel', FORMS, props.form);
+  const form = useForm('funnel', FORMS, props.form, props.suggest);
   const texts = useTexts(props);
   const { names, keys, raw, values } = readFigureRows(data, props.name, props.value);
   useProblems(

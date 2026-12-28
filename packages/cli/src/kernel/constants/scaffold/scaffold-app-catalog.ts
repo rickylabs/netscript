@@ -5,6 +5,12 @@
  * workspace dependency bumps.
  */
 export const SCAFFOLD_APP_CATALOG = {
+  DRIZZLE_ORM: '1.0.0-rc.6',
+  MYSQL2: '^3.27.0',
+  MSSQL: '^12.8.9',
+  TURSO_DATABASE: '0.8.4',
+  TURSO_SYNC: '0.8.4',
+  TURSO_SERVERLESS: '1.4.1',
   ORPC_CLIENT: '2.0.0-beta.55',
   ORPC_CONTRACT: '2.0.0-beta.55',
   ORPC_OPENAPI: '2.0.0-beta.55',
@@ -12,17 +18,17 @@ export const SCAFFOLD_APP_CATALOG = {
   ORPC_SHARED: '2.0.0-beta.55',
   ORPC_TANSTACK_QUERY: '2.0.0-beta.55',
   ORPC_ZOD: '2.0.0-beta.55',
-  PREACT: '^11.2.0',
-  PREACT_RENDER_TO_STRING: '^6.8.3',
-  PREACT_SIGNALS: '2.11.4',
+  PREACT: '^11.3.0',
+  PREACT_RENDER_TO_STRING: '^6.8.4',
+  PREACT_SIGNALS: '2.12.0',
   TANSTACK_DB: '0.15.2',
-  TANSTACK_PREACT_QUERY: '^5.108.4',
-  TANSTACK_QUERY_CORE: '^5.108.4',
+  TANSTACK_PREACT_QUERY: '^5.108.9',
+  TANSTACK_QUERY_CORE: '^5.108.9',
   TANSTACK_QUERY_DB_COLLECTION: '1.4.8',
   TANSTACK_REACT_DB: '0.5.12',
   TAILWINDCSS: '^4.3.5',
   TAILWINDCSS_VITE: '^4.3.5',
-  VITE: '8.4.1',
+  VITE: '8.4.4',
   ZOD: '^4.6.7',
 } as const;
 

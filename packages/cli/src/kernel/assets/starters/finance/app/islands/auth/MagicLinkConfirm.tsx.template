@@ -1,0 +1,50 @@
+/** Reads the token from the address and sends it only when somebody presses the button. A mail
+ * scanner that opens the link cannot use it up. */
+import { useEffect, useState } from 'preact/hooks';
+import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
+
+export default function MagicLinkConfirm({ error }: { readonly error?: string }) {
+  const [token, setToken] = useState('');
+  const [found, setFound] = useState(false);
+
+  useEffect(() => {
+    const { hash, pathname, search } = globalThis.location;
+    const linked = new URLSearchParams(hash.replace(/^#/, '')).get('token')?.trim();
+    if (!linked) return;
+    setToken(linked);
+    setFound(true);
+    // The token must not stay in the history of the browser.
+    globalThis.history.replaceState(null, '', pathname + search);
+  }, []);
+
+  return (
+    <form method='post' class='finance-form' f-client-nav={false}>
+      {error && <Alert variant='destructive' title='The link did not work'>{error}</Alert>}
+      {found
+        ? (
+          <>
+            <input type='hidden' name='token' value={token} />
+            <p class='finance-entry__text'>Your link is ready. Select the button to sign in.</p>
+          </>
+        )
+        : (
+          <FormField
+            name='magic-token'
+            label='Token from the link'
+            helpText='The link in your email fills this field.'
+          >
+            <Input
+              id='magic-token'
+              name='token'
+              required
+              autoComplete='off'
+              value={token}
+              onInput={(event) => setToken(event.currentTarget.value)}
+              aria-describedby='magic-token-description'
+            />
+          </FormField>
+        )}
+      <Button type='submit'>Complete sign-in</Button>
+    </form>
+  );
+}

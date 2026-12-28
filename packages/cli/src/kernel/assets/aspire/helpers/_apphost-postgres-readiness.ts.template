@@ -31,23 +31,25 @@ export type PostgresCredentialFailureClass =
   | 'timeout'
   | 'client';
 
-interface PostgresClient {
-  connect(): Promise<unknown>;
+interface PostgresConnection {
   query(text: string): Promise<unknown>;
   end(): Promise<unknown>;
-  on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
-type PostgresClientConstructor = new (config: Readonly<Record<string, unknown>>) => PostgresClient;
+type PostgresConnectFn = (
+  config: Readonly<Record<string, unknown>>,
+) => Promise<PostgresConnection>;
+
 type PostgresCredentialFailure = Readonly<{
   failureClass: PostgresCredentialFailureClass;
   code: string;
   name?: string;
 }>;
 
-// Bare specifier kept out of the static graph: only container Postgres AppHosts declare `pg`.
-const POSTGRES_CLIENT_MODULE = 'pg';
+// Bare specifier kept out of the static graph: only container Postgres AppHosts declare it.
+const POSTGRES_CLIENT_MODULE = 'drizzle-orm/postgres/client';
 const POSTGRES_DEFAULT_USER = 'postgres';
+const POSTGRES_DEFAULT_DATABASE = 'postgres';
 const POSTGRES_CREDENTIAL_TIMEOUT_MS = 2_000;
 const POSTGRES_CREDENTIAL_TIMEOUT = 'POSTGRES_CREDENTIAL_TIMEOUT';
 const POSTGRES_CREDENTIAL_QUERY = 'SELECT 1';
@@ -58,8 +60,17 @@ const POSTGRES_SQLSTATES: Readonly<Record<string, Omit<PostgresCredentialFailure
   '57P03': { failureClass: 'starting', name: 'cannot_connect_now' },
   '53300': { failureClass: 'server', name: 'too_many_connections' },
 };
+const DENO_SOCKET_ERROR_CODES: Readonly<Record<string, PostgresCredentialFailure>> = {
+  ConnectionRefused: { failureClass: 'listener', code: 'ECONNREFUSED' },
+  TimedOut: { failureClass: 'timeout', code: 'ETIMEDOUT' },
+  AddrNotAvailable: { failureClass: 'listener', code: 'EADDRNOTAVAIL' },
+  ConnectionReset: { failureClass: 'listener', code: 'ECONNRESET' },
+  ConnectionAborted: { failureClass: 'listener', code: 'ECONNABORTED' },
+  BrokenPipe: { failureClass: 'listener', code: 'EPIPE' },
+  UnexpectedEof: { failureClass: 'server', code: 'ECONNCLOSED' },
+};
 
-let postgresClientConstructor: Promise<PostgresClientConstructor> | undefined;
+let postgresConnectLoader: Promise<PostgresConnectFn> | undefined;
 
 /**
  * Creates a bounded credential check: one authenticated `SELECT 1` against the server's
@@ -81,9 +92,9 @@ export function createPostgresCredentialReadinessCheck(
       );
     }
     const port = normalizeListenerPort(target.port);
-    let Client: PostgresClientConstructor;
+    let connect: PostgresConnectFn;
     try {
-      Client = await loadPostgresClient();
+      connect = await loadPostgresConnect();
     } catch {
       return postgresCredentialFailure(
         { failureClass: 'client', code: 'PG_CLIENT_UNAVAILABLE' },
@@ -91,26 +102,30 @@ export function createPostgresCredentialReadinessCheck(
         startedAt,
       );
     }
-    return await probePostgresCredentials(Client, { host: target.host, port }, options, startedAt);
+    return await probePostgresCredentials(connect, { host: target.host, port }, options, startedAt);
   };
 }
 
 async function probePostgresCredentials(
-  Client: PostgresClientConstructor,
+  connect: PostgresConnectFn,
   target: Readonly<{ host: string; port: number }>,
   options: PostgresCredentialReadinessCheckOptions,
   startedAt: number,
 ): Promise<HealthCheckResult> {
-  const client = new Client({
+  let connection: PostgresConnection | undefined;
+  const connectPromise = connect({
     host: target.host,
     port: target.port,
     user: options.user ?? POSTGRES_DEFAULT_USER,
     password: options.password,
-    connectionTimeoutMillis: POSTGRES_CREDENTIAL_TIMEOUT_MS,
-    query_timeout: POSTGRES_CREDENTIAL_TIMEOUT_MS,
+    database: POSTGRES_DEFAULT_DATABASE,
+    ssl: false,
+    connectTimeout: POSTGRES_CREDENTIAL_TIMEOUT_MS,
   });
-  client.on('error', () => undefined);
-  const login = client.connect().then(() => client.query(POSTGRES_CREDENTIAL_QUERY));
+  const login = connectPromise.then(async (conn) => {
+    connection = conn;
+    await conn.query(POSTGRES_CREDENTIAL_QUERY);
+  });
   login.catch(() => undefined);
   try {
     await withTimeout(login, POSTGRES_CREDENTIAL_TIMEOUT_MS, POSTGRES_CREDENTIAL_TIMEOUT);
@@ -121,24 +136,27 @@ async function probePostgresCredentials(
   } catch (error) {
     return postgresCredentialFailure(classifyPostgresError(error), target, startedAt);
   } finally {
-    Promise.resolve().then(() => client.end()).catch(() => undefined);
+    const closing = connection
+      ? Promise.resolve().then(() => connection?.end())
+      : connectPromise.then((conn) => conn.end());
+    closing.catch(() => undefined);
   }
 }
 
-function loadPostgresClient(): Promise<PostgresClientConstructor> {
-  postgresClientConstructor ??= import(POSTGRES_CLIENT_MODULE).then((mod: unknown) => {
-    const named = isObjectRecord(mod) ? mod.Client : undefined;
+function loadPostgresConnect(): Promise<PostgresConnectFn> {
+  postgresConnectLoader ??= import(POSTGRES_CLIENT_MODULE).then((mod: unknown) => {
+    const named = isObjectRecord(mod) ? mod.connect : undefined;
     const fallback = isObjectRecord(mod) && isObjectRecord(mod.default)
-      ? mod.default.Client
+      ? mod.default.connect
       : undefined;
-    const Client = named ?? fallback;
-    if (typeof Client !== 'function') {
-      throw new Error(`${POSTGRES_CLIENT_MODULE} does not export a Client constructor`);
+    const connect = named ?? fallback;
+    if (typeof connect !== 'function') {
+      throw new Error(`${POSTGRES_CLIENT_MODULE} does not export a connect function`);
     }
-    return Client as PostgresClientConstructor;
+    return connect as PostgresConnectFn;
   });
-  return postgresClientConstructor.catch((error: unknown) => {
-    postgresClientConstructor = undefined;
+  return postgresConnectLoader.catch((error: unknown) => {
+    postgresConnectLoader = undefined;
     throw error;
   });
 }
@@ -149,14 +167,29 @@ function classifyPostgresError(error: unknown): PostgresCredentialFailure {
     return { failureClass: 'timeout', code: 'ETIMEDOUT' };
   }
   const code = Reflect.get(error, 'code');
-  if (typeof Reflect.get(error, 'severity') === 'string' && typeof code === 'string') {
+  const severity = Reflect.get(error, 'severity');
+  if (
+    typeof code === 'string' &&
+    (typeof severity === 'string' || /^[0-9A-Z]{5}$/.test(code))
+  ) {
     const known = POSTGRES_SQLSTATES[code];
     return known
       ? { ...known, code }
       : { failureClass: code.startsWith('28') ? 'auth' : 'server', code };
   }
-  if (typeof code === 'string') return { failureClass: 'listener', code };
-  return /timeout/i.test(error.message)
+  if (typeof code === 'string') {
+    if (code === 'ETIMEDOUT' || code === 'CONNECT_TIMEOUT') {
+      return { failureClass: 'timeout', code: 'ETIMEDOUT' };
+    }
+    return { failureClass: 'listener', code };
+  }
+  const denoSocket = DENO_SOCKET_ERROR_CODES[error.name];
+  if (denoSocket) return denoSocket;
+  const cause = Reflect.get(error, 'cause');
+  if (cause instanceof Error && cause !== error) {
+    return classifyPostgresError(cause);
+  }
+  return /timeout|timed out/i.test(error.message)
     ? { failureClass: 'timeout', code: 'ETIMEDOUT' }
     : { failureClass: 'server', code: 'ECONNCLOSED' };
 }

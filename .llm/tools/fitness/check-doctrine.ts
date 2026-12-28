@@ -662,7 +662,7 @@ async function main(): Promise<void> {
         const isAllowedRouterAny = file.repoPath === 'plugins/auth/services/src/router.ts' &&
           (/\bas\s+any\b/.test(codeLine) || /:\s*any\b/.test(codeLine));
         if (
-          !/^\s*(?:\*|\/\*|\/\/|import\b|export\s+\{)/.test(line) &&
+          !/^\s*(?:\*|\/\*|\/\/|import\b|export\s+(?:type\s+)?\{)/.test(line) &&
           !/^\s*(?:type\s+)?[A-Za-z0-9_]+\s+as\s+[A-Za-z0-9_]+,?\s*$/.test(line) &&
           /\bas\s+(?!const\b)(?:unknown\s+as\s+|never\b|any\b|[A-Za-z_{[(])/.test(codeLine) &&
           !isTestPath(file.repoPath) &&

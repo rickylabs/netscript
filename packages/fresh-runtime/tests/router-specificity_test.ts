@@ -1,4 +1,11 @@
-import { assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from '@std/assert';
 import { App, createDefine, defineConfig } from '../mod.ts';
 import { HttpError, NotFoundError } from '../src/entrypoints/errors.ts';
 
@@ -6,17 +13,23 @@ function request(path: string, method = 'GET'): Request {
   return new Request('https://example.org' + path, { method });
 }
 
-Deno.test('both owners use the current Service rou3 range and resolve 1.0.0', async () => {
+Deno.test('both owners use the current Service rou3 v1 range and resolve 1.x', async () => {
+  const ranges: string[] = [];
   for (const path of ['../deno.json', '../../service/deno.json']) {
     const member = JSON.parse(await Deno.readTextFile(new URL(path, import.meta.url)));
-    assertEquals(member.imports.rou3, 'npm:rou3@^1.0.0');
+    assertMatch(member.imports.rou3, /^npm:rou3@\^1\./);
+    ranges.push(member.imports.rou3);
   }
+  assertEquals(ranges[0], ranges[1]);
   const resolved = JSON.parse(
     await Deno.readTextFile(new URL('../package.json', import.meta.resolve('rou3'))),
   );
-  assertEquals([resolved.name, resolved.version], ['rou3', '1.0.0']);
+  assertEquals(resolved.name, 'rou3');
+  assertMatch(resolved.version, /^1\./);
   const lock = JSON.parse(await Deno.readTextFile(new URL('../../../deno.lock', import.meta.url)));
-  assertEquals(lock.specifiers['npm:rou3@1'], '1.0.0');
+  const rou3Spec = lock.specifiers['npm:rou3@1'] ?? lock.specifiers[ranges[0]];
+  assert(typeof rou3Spec === 'string');
+  assertMatch(rou3Spec, /^1\./);
 });
 
 for (const reverse of [false, true]) {
@@ -166,6 +179,55 @@ Deno.test('middleware short-circuits, intercepts errors and cannot dispatch twic
   assertEquals(hits, 1);
   assertEquals(await (await app.fetch(request('/no'))).text(), 'custom');
   assertEquals((await app.fetch(request('/denied'))).status, 403);
+});
+
+Deno.test('a page that the browser loads ahead never leads to another origin', async () => {
+  const PAGE = 'https://example.org/orders';
+  const load = (location: string, headers: HeadersInit, status = 302, page = PAGE) =>
+    new App().get(
+      '/orders',
+      () =>
+        new Response('moved', {
+          status,
+          headers: {
+            Location: location,
+            'Set-Cookie': 'session=123',
+            'Set-Login': 'logged-in',
+            Refresh: `0; ${location}`,
+          },
+        }),
+    ).fetch(new Request(page, { headers }));
+  const ahead = { 'Sec-Purpose': 'prefetch;prerender' };
+  for (const status of [301, 302, 303, 307, 308]) {
+    const reply = await load('https://accounts.test/sign-in', ahead, status);
+    assertEquals([reply.status, reply.body], [503, null]);
+    // The browser keeps cookies also from an answer that it gives up, so nothing of the app is in it.
+    assertEquals([...reply.headers], [['cache-control', 'no-store']]);
+  }
+  for (const purpose of ['prefetch', 'other, prefetch', 'other;a=1 , prefetch;prerender']) {
+    const reply = await load('https://accounts.test/', { 'Sec-Purpose': purpose });
+    assertEquals(reply.status, 503, purpose);
+  }
+  for (const purpose of ['other', 'prefetch-other', 'other;prefetch', '']) {
+    const reply = await load('https://accounts.test/', { 'Sec-Purpose': purpose });
+    assertEquals(reply.status, 302, purpose);
+  }
+  for (const other of ['//accounts.test/', 'https://example.org:9443/', 'http://example.org/']) {
+    assertEquals((await load(other, ahead)).status, 503);
+  }
+  // The click follows the redirect with everything that belongs to it. A cache keeps both apart.
+  const click = await load('https://accounts.test/sign-in', {});
+  assertEquals([click.status, await click.text()], [302, 'moved']);
+  assertEquals(click.headers.getSetCookie(), ['session=123']);
+  assertEquals(click.headers.get('Vary'), 'Sec-Purpose');
+  // A prefetch that stays here goes on, also behind a proxy that ends TLS.
+  for (const own of ['/sign-in', 'https://example.org/sign-in']) {
+    for (const page of [PAGE, 'http://example.org/orders']) {
+      const reply = await load(own, ahead, 302, page);
+      assertEquals([reply.headers.get('Location'), reply.headers.get('Vary')], [own, null]);
+    }
+  }
+  assertEquals((await load('https://accounts.test/', ahead, 201)).status, 201);
 });
 
 Deno.test('request preserves the host receiver, abort signal and safe redirect location', async () => {

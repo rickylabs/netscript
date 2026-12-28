@@ -31,20 +31,18 @@ Deno.test('route authorization tutorial retains completion sections and tracked 
 });
 
 Deno.test(
-  'guarded client docs compile public entrypoints and prove REST/RPC 401/403/200',
-  runDocExamples,
+  'guarded client docs compile public entrypoints, prove REST/RPC 401/403/200, and preserve parent env',
+  async () => {
+    const snapshot = () => JSON.stringify(Object.entries(Deno.env.toObject()).sort());
+    const before = snapshot();
+    try {
+      await runDocExamples();
+    } finally {
+      // Compare without printing environment values, which may contain credentials.
+      assert(snapshot() === before, 'Documentation subprocess changed the parent environment');
+    }
+  },
 );
-
-Deno.test('guarded docs subprocess leaves the parent environment unchanged', async () => {
-  const snapshot = () => JSON.stringify(Object.entries(Deno.env.toObject()).sort());
-  const before = snapshot();
-  try {
-    await runDocExamples();
-  } finally {
-    // Compare without printing environment values, which may contain credentials.
-    assert(snapshot() === before, 'Documentation subprocess changed the parent environment');
-  }
-});
 
 async function runDocExamples(): Promise<void> {
   const tutorial = await Deno.readTextFile(new URL(tutorialPath, root));

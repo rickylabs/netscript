@@ -3,8 +3,8 @@ import { FakeTime } from 'jsr:@std/testing@^1/time';
 import { MemoryKvAdapter } from '@netscript/kv';
 import type { SagaInstanceId } from '@netscript/plugin-sagas-core/domain';
 import {
+  FilteredSagaInstanceProjection,
   KvSagaInstanceProjection,
-  PrismaSagaInstanceProjection,
   type SagaInstanceProjection,
 } from './saga-instance-projection.ts';
 
@@ -13,12 +13,10 @@ Deno.test('saga query projection survives while open, expires after terminal win
   await using kv = new MemoryKvAdapter();
   const projection = new KvSagaInstanceProjection(kv, () => 1);
   let archived = 0;
-  const archive = new PrismaSagaInstanceProjection({
-    sagaInstance: {
-      upsert: () => {
-        archived++;
-        return Promise.resolve();
-      },
+  const archive = new FilteredSagaInstanceProjection({
+    upsert: () => {
+      archived++;
+      return Promise.resolve();
     },
   }, () => false);
   const now = new Date();
@@ -69,6 +67,50 @@ Deno.test('saga query projection survives while open, expires after terminal win
   time.tick(86_400_001);
   assertEquals(await kv.get(['saga_instances', 'saga', 'instance']), null);
   assertEquals(archived, 0);
+});
+
+Deno.test('FilteredSagaInstanceProjection delegates selectively per sagaId', async () => {
+  const archivedSagas: string[] = [];
+  const filtered = new FilteredSagaInstanceProjection(
+    {
+      upsert: (value) => {
+        archivedSagas.push(value.sagaId);
+        return Promise.resolve();
+      },
+    },
+    (sagaId) => sagaId === 'archived-saga',
+  );
+  const now = new Date('2030-01-01T00:00:00Z');
+  const makeProjection = (sagaId: string): SagaInstanceProjection => ({
+    sagaId,
+    instanceId: `${sagaId}:one`,
+    correlationKey: 'one',
+    envelope: {
+      state: {},
+      metadata: {
+        instanceId: `${sagaId}:one` as SagaInstanceId,
+        version: 1,
+        status: 'running',
+        durability: 't1',
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+    transition: {
+      version: 1,
+      transition: {
+        from: {},
+        to: {},
+        status: 'running',
+        message: { type: 'Tick', payload: {} },
+        occurredAt: now,
+      },
+    },
+  });
+
+  await filtered.upsert(makeProjection('kv-only-saga'));
+  await filtered.upsert(makeProjection('archived-saga'));
+  assertEquals(archivedSagas, ['archived-saga']);
 });
 
 Deno.test('saga KV projection uses its injected clock for the terminal deadline', async () => {

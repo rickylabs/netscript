@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, charts and themes on the next channel.
 ---
 
 # Upgrade
@@ -32,7 +32,7 @@ export `handlers`. Middleware keeps `handler`.
 Build the app with Vite and start the Nitro server from `.output/server/index.mjs`. Check a page
 request and an island interaction against that build. The
 [Fresh runtime reference](/reference/fresh-runtime/) describes the server entry point.
-[RFC 0017](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
+The [runtime design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
 describes the unified runtime.
 
 If you store [query snapshots](/web-layer/query-bridge/#dehydrate-or-props), regenerate them
@@ -58,10 +58,286 @@ in the app and run `netscript ui:apply --preset theme.json` there. Review the ge
 and check both color schemes. [Theme your app](/web-layer/how-to/theme-your-app/) explains how
 the preset and your settings determine the tokens.
 
-## Database migration status
+## KV and kvdex v4
 
-[RFC 0019](https://github.com/rickylabs/netscript/blob/next/rfcs/0019-drizzle-v1-database-architecture.md)
-plans the move from Prisma to Drizzle ORM v1 and Drizzle Kit v1. The database ports on this
-branch are part of that work. Keep the Prisma schema and migration history for an existing
-[Prisma workspace](/data-persistence/database/). The proposed adoption command is still under
-development.
+[`@netscript/kv/kvdex`](/reference/kv/#netscriptkvkvdex) now wraps `@olli/kvdex` 4. Pass collection
+options in one object instead of positional arguments: replace
+`collection(model<User>(), { indices })` with `collection({ model: model<User>(), indices })` (or
+`collection<T>()` for unindexed collections). Replace `new MapKv()` with `mapKv()` from
+`@olli/kvdex/kv/map` if you construct an in-memory store directly.
+
+`collection.delete(id, options?)` now accepts one ID per call instead of variadic `delete(...ids)`.
+Pass a single ID or use `deleteMany` when removing multiple documents.
+
+Rename collection index methods from v3 to v4:
+
+- Primary index: `findByPrimaryIndex` to `findBy`, `updateByPrimaryIndex` to `updateBy`,
+  `upsertByPrimaryIndex` to `upsertBy`, and `deleteByPrimaryIndex` to `deleteBy`.
+- Secondary index: `findBySecondaryIndex` to `getManyBy`, `getOneBySecondaryIndex` to `getOneBy`,
+  `countBySecondaryIndex` to `countBy`, `updateBySecondaryIndex` to `updateManyBy`,
+  `updateOneBySecondaryIndex` to `updateOneBy`, `deleteBySecondaryIndex` to `deleteManyBy`,
+  `forEachBySecondaryIndex` to `forEachBy`, and `mapBySecondaryIndex` to `mapBy`.
+- Ordered secondary index: drop `Secondary` from every `*BySecondaryOrder` method
+  (`getManyByOrder`, `getOneByOrder`, `countByOrder`, `updateManyByOrder`, `updateOneByOrder`,
+  `deleteManyByOrder`, `forEachByOrder`, and `mapByOrder`).
+
+Re-index existing v3 collections before serving traffic. kvdex 4 stores primitive index values
+directly as KV key parts instead of v3 byte encodings, and `WatchableKvBridge` tags index key
+segments to avoid separator collisions on Redis and Garnet. Existing v3 documents under `__id__`
+still read by ID, but v3 primary and secondary index entries stop matching v4 queries, uniqueness
+checks, and index deletes:
+
+1. Delete every key under `['__kvdex__', '<collection>', '__index_primary__']` and
+   `['__kvdex__', '<collection>', '__index_secondary__']` on the underlying `Deno.Kv` or
+   `WatchableKv` store. Skipping this step leaves stale v3 index keys behind so `getManyByOrder`
+   returns duplicate or deleted records.
+2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
+   stored documents.
+
+## WorkOS and `@workos-inc/node` 12
+
+[`@netscript/auth-workos`](/reference/auth-workos/) and
+[`@netscript/plugin-auth`](/reference/plugin-auth/) now use `@workos-inc/node` `^12.6.0` (requiring
+Node 22.11+ compatibility).
+
+- **`Date` timestamps on `User` and `Session`:** `@workos-inc/node` 12 deserializes API and sealed
+  session timestamps (`createdAt`, `updatedAt`, `lastSignInAt`, `expiresAt`, `endedAt`) as `Date`
+  objects instead of ISO 8601 strings. Update code reading in-process `principal.claims.workosUser`
+  or constructing typed `User` test fixtures accordingly. `WorkosRevocationClient.listSessions`
+  accepts `Date | string` for `createdAt`, and `revokeWorkosSubjectPage` preserves millisecond
+  precision on `Date` objects across the `clockSkewMs` boundary.
+- **Bearer access-token verification matches AuthKit defaults:** default WorkOS AuthKit user access
+  tokens omit `aud` and bind the application through `client_id`. `createWorkosAccessTokenAuthenticator`
+  no longer requires `aud === clientId` by default; it now enforces `client_id === options.clientId`,
+  the full `@workos-inc/node` v12 user access-token claim set (`sub`, `sid`, `iss`, `exp`, `iat`,
+  `auth_time`, no non-`'user'` `sub_profile`, no `sub_type`), and `algorithms: ['RS256']`. M2M
+  tokens, third-party Connect tokens, agent tokens, and widget session tokens are rejected. Pass
+  optional `audience` when your WorkOS JWT template emits `aud`, or pass `{ workos, clientId }` to
+  delegate signature, expiry, and issuer verification to `workos.userManagement.verifyAccessToken()`
+  while keeping NetScript's `client_id` and revocation checks.
+- **503 infrastructure separation and refresh resilience:** JWT validation failures return stable
+  reason codes (`workos_bearer_token_expired` or `workos_bearer_token_invalid`) without raw
+  upstream error text, while JWKS or WorkOS outages throw `WorkosProviderUnavailableError` so
+  service auth middleware returns HTTP 503. `WorkosRefreshMode` adds `'on-expiry'` (used by the
+  official auth plugin, which now forwards `Set-Cookie` on `/api/v1/auth/me` and sets
+  `mayEmitSetCookies: true` plus `claims.exp`). Under `refresh: 'always'`, transient refresh
+  failures (`retryable: true` or unclassified network/5xx throws) recheck the revocation fence and
+  preserve the verified principal without `Set-Cookie` instead of signing the user out.
+- **Session claims, `/me`, durable streams, and single-session signout:** in-process
+  `authenticate()` principals retain the full WorkOS `User` on `principal.claims.workosUser`.
+  `AuthSession.claims.workosUser` (returned by `/api/v1/auth/me` and `/api/v1/auth/session`)
+  projects an allowlist with ISO timestamps and no `metadata` or `externalId`, alongside validated
+  `name`, `email`, `email_verified`, and `picture` claims so `/me` populates user profile fields.
+  Durable `authSession` stream upserts strip `workosUser`, `accessTokenClaims`, and personal profile
+  fields before writing, and `redactAuthPrincipal` serializes `Date` values to ISO strings while
+  redacting user/PII claims. When a revocation store and WorkOS SDK client are configured,
+  `createWorkosBackend` now supports single-session `sessions.revokeSession` and raw AuthKit bearer
+  JWTs, treats 404 from `listSessions` (deleted user) as completion, and isolates per-session
+  failures within a revocation page.
+- **Plugin SDK defaults and environment variables:** `@netscript/plugin-auth` constructs
+  `new WorkOS(...)` with `timeout: 10_000` and `maxRetries: 0` (preventing multi-minute SDK
+  `Retry-After` stalls), splits comma-separated `WORKOS_ISSUER`, forwards `WORKOS_API_HOSTNAME`,
+  `WORKOS_API_HTTPS`, and `WORKOS_API_PORT`, and preserves non-credential WorkOS config keys in
+  `appsettings.json`.
+- **Direct `@workos-inc/node` callers:** `SSO` `Profile` nullable fields are typed as `T | null`,
+  `DirectorySync` renames `adminEmails` to `itContactEmails`, `RefreshSessionResponse` failures
+  expose `retryable` and `retryAfter`, and `CookieSession.getLogoutUrl()` works on expired access
+  tokens.
+
+## Redis and ioredis 6
+
+[`@netscript/kv/redis`](/reference/kv/#netscriptkvredis),
+[`@netscript/queue`](/reference/queue/), and `@netscript/plugin-sagas-core` now use `ioredis`
+`^6.2.0`.
+
+- **RESP3 by default (`HELLO 3`) with automatic RESP2 fallback:** `ioredis` 6 negotiates RESP3 on
+  connect and downgrades to RESP2 when a server replies with `NOPROTO` or unknown `HELLO`. Garnet
+  2.2.14 and Redis 8 negotiate RESP3 natively. If a proxy or older server rejects `HELLO 3` with a
+  non-standard error, pass `options: { protocol: 2 }` to `RedisKvAdapter` or
+  `createQueue(..., { connection: { redis: { options: { protocol: 2 } } } })`, or
+  `connection: { protocol: 2 }` on the saga Redis and Garnet transports.
+- **Reply mapping and Smart Client Handoffs:** `@netscript/kv/redis`, `@netscript/queue`, and
+  `@netscript/plugin-sagas-core` pin `replyMapping: 'legacy'` internally so command replies keep
+  RESP2 shapes over RESP3. `ioredis` 6 enables `maintNotifications: 'auto'` on primary KV and queue
+  command/promotion connections for Redis Enterprise and Redis Cloud Smart Client Handoffs; during
+  a maintenance window, `ioredis` relaxes command timeouts to `maintRelaxedCommandTimeout` (default
+  10,000 ms), so latency-bounded KV cache, fixed-window quota, and queue lease connections default
+  to `maintNotifications: 'disabled'`. When a handoff pauses writes (`enableOfflineQueue: false`)
+  or invalidates `WATCH` before `MULTI`/`EXEC` writes to the socket (`WatchError`),
+  `RedisKvAdapter.atomic()` retries cleanly with bounded backoff and `RedisAdapter` delayed
+  promotion retries quietly without logging background errors.
+- **KV transaction safety and command bounds:** `RedisKvAdapter` now pins
+  `autoResendUnfulfilledCommands: false` on its primary connection so a dropped `EXEC` reply never
+  resends an unguarded `MULTI`/`EXEC` batch without its `WATCH` after reconnect; ordinary in-flight
+  commands now reject on disconnect instead of replaying automatically. The ordinary KV connection
+  also sets a default 10,000 ms `commandTimeout` (overridable via `options.commandTimeout`), and
+  `RedisKvAdapter.close()` falls back to `disconnect()` if `QUIT` fails during a handoff pause.
+- **Queue and saga connection options:** `ioredis` 6 raises the default reconnect delay cap from
+  2 s to about 5.2 s (`5000 ms` plus up to `199 ms` jitter), which applies to queue command and
+  saga transport connections. `RedisAdapter` now merges caller `connectTimeout`, `keepAlive`, and
+  `lazyConnect` ahead of its adapter invariants. On `@netscript/plugin-sagas-core`,
+  `RedisConnectionOptions` adds ACL `username`, `protocol`, and TLS `ca`/`servername` fields, and
+  both transports bound shutdown (`blockingTimeout` plus bounded `quit()` fallback to
+  `disconnect()`).
+- **Direct `ioredis` callers:** `ioredis` 6 requires Node 20+ compatibility, tightens TypeScript
+  command literal overloads (for example `client('KILL', 'TYPE', 'PUBSUB')` requires uppercase
+  subcommand tokens), and transitions reconnecting clients directly to `end` while flushing queued
+  offline commands on `disconnect()`.
+
+## AI stack and TanStack AI 1.x
+
+[`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the
+`@tanstack/ai` 1.x family (`@tanstack/ai@1.16.0`, `@tanstack/ai-anthropic@1.4.1`,
+`@tanstack/ai-client@1.6.0`, `@tanstack/ai-mcp@1.5.0`, `@tanstack/ai-openai@1.5.0`, and
+`@tanstack/ai-preact@1.3.0`).
+
+- **Required `threadId` on `chat()`, `useChat()`, and `ChatClient`:** pass a non-empty `threadId`
+  (such as the conversation or session ID) to every direct `@tanstack/ai`
+  `chat({ adapter, messages, threadId })` call, `useChat({ threadId, ... })` hook, and
+  `new ChatClient({ threadId, ... })` constructor (omitting it now throws). Through `@netscript/ai`,
+  pass optional `threadId` on `AgentLoopInput` or `ChatClientRequest` (omitting it generates one
+  opaque UUID per agent run or single turn).
+- **Top-level reasoning, tool choice, and strict Anthropic option validation:**
+  `@tanstack/ai-anthropic` 1.x drops unknown `modelOptions` keys including `thinking` and
+  `output_config`. Use `GenerationOptions.reasoning` (structured
+  `{ level, budgetTokens?, summary? }`) or `GenerationOptions.reasoningEffort` (`'off'`,
+  `'minimal'`, `'low'`, `'medium'`, `'high'`, `'xhigh'`, or `'max'`), plus neutral
+  `GenerationOptions.toolChoice` (`'auto' | 'none' | 'required' | { type: 'tool', name }`). Passing
+  `thinking`, `output_config`, `system`, or unsupported keys inside Anthropic `modelOptions` or
+  `providerOptions` now throws `InvalidModelOptionsError` before transport IO. Models with mandatory
+  adaptive thinking (Opus 5.5, Fable 5.x, Mythos 5.x) clamp `'off'` up to `'low'`, and Sonnet 5.5
+  maps `'off'` to `between_tools`.
+- **Automatic prompt caching defaults and pricing:** `@tanstack/ai` 1.x defaults `promptCache` to
+  `'short'`, which adds Anthropic `cache_control` breakpoints automatically. Cache writes are billed
+  above plain input token rates, so pass `promptCache: 'none'` for single-shot calls that do not
+  reuse prefixes. On `OpenAiCompatibleModelProvider`, prompt cache keys (`prompt_cache_key` derived
+  from `promptCache.key` or `threadId`, plus `prompt_cache_retention`) are opt-in via
+  `promptCacheKey: true`; OpenRouter and Ollama emit no automatic cache fields.
+- **Stream chunks, replayed transcripts, truncation, and usage:** `ToolCallStartEvent` exposes
+  `toolCallName` only (`toolName` was removed). `TokenUsage` replaces `durationSeconds` and
+  `unitsBilled` with `billed: { quantity, unit }`. `StreamProcessor` copies paired
+  `tool-result.metadata` onto the matching `tool-call` part as `resultMetadata`, attaches
+  `metadata.tanstack` onto replayed messages, and removes `stepId` from thinking parts. In
+  `@netscript/ai`, Anthropic `max_tokens` truncation maps to `finishReason: 'length'` (skipping
+  truncated tool calls in `createAgentLoop`), assistant `Message.thinking` replays across tool
+  turns, failed tool messages set `Message.isError`, and `RequestContext` passes strictly to
+  `chat({ context })` (never wire `metadata`).
+- **MCP auto-negotiation:** `@tanstack/ai-mcp` 1.x probes `server/discover` before falling back to
+  `initialize`. Ensure custom stdio or HTTP JSON-RPC MCP servers reply with error `-32601` (Method
+  not found) for unsupported request methods instead of leaving the request unanswered.
+
+## A2UI formats
+
+No export of [`@netscript/ai/a2ui`](/ai/a2ui/) is removed or renamed. The compiled messages and some
+checks change, so review code that reads them:
+
+- **Compiled Express:** components now use the keys of A2UI v1.0. Read `component["@checks"]` and
+  `component["@accessibility"]` where you read `checks` and `accessibility`. The builders in
+  `basicComponents` write `@checks` too. A function call in an action, such as the one of a
+  `Button`, is now `{ functionCall: { "@call": "openUrl", args } }`. A call that computes a value
+  keeps its form.
+- **Catalogs:** `BASIC_CATALOG_COMPONENTS` lists no `checks` property. Read `checkable`, and send
+  rules as `@checks`. Direct JSON now rejects a property or an argument that the catalog does not
+  declare, and Express does the same for `weight`. Declare them in your catalog.
+- **Format names:** `A2uiInferenceFormatName` accepts every string. Add a default branch to a
+  `switch`, and a fallback where you look up a name in a `Record`.
+- **Stream errors:** `openA2uiStream` reports an ID collision as `ExpressIdCollisionError` and a
+  forbidden binding as `ExpressForbiddenDatabindingError`. Neither is an `ExpressValidationError`,
+  so test `error.category === "validation"` or `error.code` instead of the class.
+- **Limits and IDs:** a stream rejects a block over 262,144 characters. Set `maxBlockLength` on
+  `openA2uiStream` to change that limit. The data of a surface nests at most 100 levels.
+  `__proto__`, `constructor` and `prototype` are not valid IDs, and a credential is not a valid ID
+  of a surface or a call.
+- **Decompiler:** `decompileToExpress` now writes several surfaces, updates of `root` and repeated
+  updates of a component in one block, where it threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE`. It
+  now throws that error for a renderer call that names a surface and for an `agentFunctionResponse`.
+  Before, it left out the surface and the response without an error. Send such messages as JSON.
+
+Compile one of your saved blocks and compare the messages with the ones you stored. The
+[design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
+lists every change with its migration.
+
+## Database control plane and `@babel/parser` 8
+
+[`@netscript/database-drizzle`](/reference/database-drizzle/) now uses `@babel/parser` `8.1.9`,
+which ships as ESM-only and requires Node 22.18+ or 24.11+. Direct `@babel/parser` callers must
+update for Babel 8 AST and tokenizer changes: dynamic `import()` emits `ImportExpression` by
+default, `TSImportType` renames `argument` to `source`, and tokenized template literals emit
+`templateNonTail` and `templateTail` tokens instead of `template`.
+
+## Database: Prisma to Drizzle ORM v1
+
+NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all five SQL engines
+(`postgres`, `mysql`, `mssql`, `sqlite`, `turso`) under the No-Compatibility Law: no legacy Prisma
+runtime, `DatabaseAdapter`, `@netscript/prisma-adapter-mysql`, or Prisma client codegen survives
+into the Drizzle release.
+
+### 1. Adopt an existing PostgreSQL workspace with Prisma {#1-adopt-an-existing-00x-postgresql-prisma-workspace}
+
+Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
+
+```bash
+netscript db adopt --dry-run
+netscript db adopt
+```
+
+`netscript db adopt` targets PostgreSQL workspaces (`database/postgres/`). When existing `.prisma`
+models are present, it parses those models and migration history, writes the converted Drizzle
+space to `database/postgres/spaces/public/{schema.ts,dto.ts,space.ts}` (with `adoptPublic: true`),
+removes the legacy `.prisma` schema files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`,
+`RoleScoped`, removing `prisma-studio`), and reconciles existing migration history without dropping
+production tables. Existing target names and data paths are preserved (for example `postgres` and
+`.data/postgres` on adopted 0.0.x workspaces).
+
+After adoption:
+
+1. Update `@database/dto` and `@database/zod` in root `deno.json` and `contracts/deno.json` to
+   point to `./database/postgres/spaces/public/dto.ts` (`db adopt` does not rewrite legacy
+   `@database/zod` import-map entries automatically).
+2. Verify schema parity against your preserved target key (for example `postgres`):
+   `netscript db check --db postgres --live` and `netscript db doctor --db postgres`.
+
+### 2. Update schema, DTO, and type imports
+
+- **`@database/zod` to `@database/dto`:** Newly scaffolded workspaces map both aliases to
+  `database/<engine>/spaces/app/dto.ts` (adopted PostgreSQL workspaces map them to
+  `database/postgres/spaces/public/dto.ts`). Prefer `@database/dto` in new contracts and generate
+  CRUD schemas with `crudSchemas`, `wireCodec`, and `cursorPage` from
+  `@netscript/database-drizzle/dto` (returning
+  `{ idSchema, entitySchema, createSchema, updateSchema }`).
+- **`Decimal` columns return strings:** Prisma's `Decimal` object wrapper is removed. Drizzle
+  `numeric` / `decimal` columns return exact decimal strings (`string`); parse or format them at the
+  service or UI boundary with `wireCodec({ amount: { kind: 'decimal', precision: 12, scale: 2 } })`.
+- **Filter and delegate renames (`@netscript/contracts`):** Replace `buildPrismaWhere` with
+  `buildFilterWhere` and `PrismaModelDelegate` with `QueryModelDelegate`.
+- **Seven narrow ports replace `DatabaseAdapter`:** Replace monolithic `DatabaseAdapter` and
+  `PrismaClient` imports with `@netscript/database/ports` (`DbConnectionPort`, `TransactionPort`,
+  `DbHealthPort`, `MigrationPort`, `SeedPort`, `DbTelemetryPort`, `DbCdcPort`) backed by
+  `defineDatabase` / `defineAppDatabase` from `@netscript/database-drizzle-{postgres,mysql,mssql,sqlite,turso}`.
+
+### 3. Update command stores, sagas, plugins, and Aspire scripts
+
+- **PostgreSQL command client (`@netscript/database/commands/postgres`):** Replace
+  `adaptPrismaSqlClient` with `createPostgresCommandClient({ connectionString, searchPath })`
+  (backed by `postgres@4.3.0`). Pass `client.transactions` to `createPostgresCommandStore` and
+  `client.root` to `createPostgresCommandOutboxRelayStore(..., { recovery: true, root })`. When
+  passing `JSON.stringify(...)` into raw SQL `$queryRawUnsafe` / `$executeRawUnsafe` JSONB
+  parameters on `postgres@4.3.0`, cast `($1::text)::jsonb` so the driver does not double-encode the
+  string.
+- **Saga storage and retention:** Replace `NETSCRIPT_SAGA_STORE=prisma` and
+  `NETSCRIPT_SAGA_PROJECTION_BACKEND=prisma` with `database` (passing `prisma` now fails closed with
+  a remediation `nextAction`). Replace removed Prisma saga retention helpers with
+  `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores`.
+- **Custom plugins:** Replace `.withDbSchemas(...)` and `.withMigrations(...)` with
+  `DatabaseSpaceContribution` (`./database/{postgres,mysql,mssql,sqlite}`) and run
+  `netscript plugin db emit --verify` before publishing to JSR.
+- **Primary target name `main` on new scaffolds:** Newly scaffolded workspaces name the primary
+  Aspire database resource `main` (`.data/main`), so scripts targeting new workspaces use
+  `aspire wait main`. Adopted 0.0.x workspaces retain their existing target key (typically
+  `postgres`) unless you rename the key in `appsettings.json`.
+
+See [Database & Drizzle](/data-persistence/database/),
+[MSSQL and database engines](/data-persistence/mssql-and-engines/),
+[Extensions and views](/data-persistence/extensions-and-views/), and
+[Drizzle Realtime and SDK caching](/data-persistence/realtime-and-caching/) for complete Drizzle
+usage guides.

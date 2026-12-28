@@ -1,3 +1,4 @@
+import { PRESET_CHARTS } from './preset-charts.ts';
 import type { TokenPreset } from './token-contract.ts';
 
 /** Figma router collection owns the shared theme WEB names. */
@@ -46,8 +47,7 @@ const language = (
   density,
 });
 
-/** Approved language presets; base collection inputs are not free UI axes. */
-export const TOKEN_PRESETS: readonly TokenPreset[] = [
+const presets: readonly TokenPreset[] = [
   language('ns-one', 'Studio'),
   studio('Utility', 'Neutral', 'Ink', 'Compact', 'compact'),
   studio('Cloud', 'Slate', 'Blue', 'Comfortable', 'comfortable'),
@@ -79,6 +79,12 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
   language('pixel', 'Pixel', 'Sand', 'Orange'),
   { ...language('tactile', 'Tactile', 'Slate', 'Blue'), style: 'style-tactile' },
 ];
+
+/** Approved language presets; base collection inputs are not free UI axes. */
+export const TOKEN_PRESETS: readonly TokenPreset[] = presets.map((preset) => ({
+  ...preset,
+  charts: PRESET_CHARTS[preset.id],
+}));
 
 /** Reject unknown presets instead of silently changing a visual language. */
 export function tokenPreset(id: string): TokenPreset {

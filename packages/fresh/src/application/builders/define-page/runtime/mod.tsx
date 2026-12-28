@@ -1,6 +1,7 @@
 // arch:barrel-ok A4-aggregate: assembles runtime pipeline from role modules.
 import type { CachedEntry } from '@netscript/sdk';
-import type { JSX } from 'preact';
+import type { ComponentType, JSX } from 'preact';
+import type { Suspense as PreactSuspense } from 'preact/compat';
 import { DeferPage } from '../../../defer/DeferPage.tsx';
 import { isCacheEntryStale } from '../../../cache-entries/cache-entry.ts';
 import { wrapWithNavigationContext } from '../navigation/mod.ts';
@@ -9,7 +10,6 @@ export { prepareRequestState } from './handlers.ts';
 import { prepareRequestState } from './handlers.ts';
 import {
   createLayerSlot,
-  createStreamSlotId,
   mergeHeaders,
   renderHead,
   renderLayerComponent,
@@ -19,6 +19,7 @@ import {
 import type {
   AnyDefinePageTypeState,
   DefinePageLayerDataOf,
+  DefinePageLayerProps,
   DefinePageLayoutContextBase,
   DefinePageRenderContext,
   DefinePageRequestContext,
@@ -28,11 +29,7 @@ import type {
   PathParamSchema,
   UnknownRecord,
 } from '../types.ts';
-import type {
-  RuntimeLayerResolution,
-  RuntimePageConfig,
-  RuntimeStreamLayerResolution,
-} from '../internal.ts';
+import type { RuntimeLayerResolution, RuntimePageConfig } from '../internal.ts';
 
 function isCacheEntryLike(value: unknown): value is CachedEntry<UnknownRecord> {
   if (typeof value !== 'object' || value === null) {
@@ -73,6 +70,51 @@ function buildLayerMemoKey(
   });
 }
 
+let cachedSuspense: typeof PreactSuspense | undefined;
+
+async function loadSuspense(): Promise<typeof PreactSuspense> {
+  if (cachedSuspense === undefined) {
+    const compat = await import('preact/compat');
+    cachedSuspense = compat.Suspense;
+  }
+  return cachedSuspense;
+}
+
+function createStreamLayerElement(
+  SuspenseComponent: typeof PreactSuspense,
+  component: ComponentType<DefinePageLayerProps>,
+  promise: Promise<unknown>,
+  fallback: JSX.Element,
+): JSX.Element {
+  let state: 'pending' | 'resolved' | 'rejected' = 'pending';
+  let resolvedData: UnknownRecord | undefined;
+  let failure: unknown;
+  // Attach handlers immediately so a loader rejection before render or after
+  // stream cancellation never surfaces as an unhandled promise rejection.
+  const settled = promise.then(
+    (value) => {
+      resolvedData = isCacheEntryLike(value)
+        ? value.data
+        : (value as UnknownRecord | null | undefined) ?? undefined;
+      state = 'resolved';
+    },
+    (error) => {
+      failure = error;
+      state = 'rejected';
+    },
+  );
+  const StreamRegion = () => {
+    if (state === 'pending') throw settled;
+    if (state === 'rejected') throw failure;
+    return renderLayerComponent(component as ComponentType<UnknownRecord>, resolvedData);
+  };
+  return (
+    <SuspenseComponent fallback={fallback}>
+      <StreamRegion />
+    </SuspenseComponent>
+  );
+}
+
 export async function executePagePipeline<
   TTypes extends AnyDefinePageTypeState,
   THasRoute extends boolean,
@@ -81,12 +123,12 @@ export async function executePagePipeline<
   ctx:
     | DefinePageRequestContext<DefinePageStateOf<TTypes>>
     | DefinePageRenderContext<DefinePageStateOf<TTypes>>,
+  options?: { buffered?: boolean },
 ): Promise<{
   page: JSX.Element;
   layerData: Partial<DefinePageLayerDataOf<TTypes>>;
   headers?: Headers;
   status?: number;
-  streamLayers?: RuntimeStreamLayerResolution[];
 }> {
   return await withOptionalSpan(
     config as AnyRuntimePageConfig,
@@ -136,29 +178,38 @@ export async function executePagePipeline<
               const shouldReload = typeof descriptor.config.shouldReload === 'function'
                 ? descriptor.config.shouldReload(runtimeCtx)
                 : descriptor.config.shouldReload ?? true;
-              const shouldStream = config.streaming && descriptor.config.delivery === 'stream';
+              const shouldStream = Boolean(
+                config.streaming && !options?.buffered && !ctx.isPartial &&
+                  descriptor.config.delivery === 'stream',
+              );
 
               if (shouldStream) {
-                const loaderPromise = descriptor.config.loader
-                  ? Promise.resolve(descriptor.config.loader(runtimeCtx))
-                  : Promise.resolve(undefined);
-                const slotId = createStreamSlotId(descriptor.id);
+                let loaderPromise: Promise<unknown>;
+                if (descriptor.config.loader) {
+                  try {
+                    loaderPromise = Promise.resolve(descriptor.config.loader(runtimeCtx));
+                  } catch (error) {
+                    loaderPromise = Promise.reject(error);
+                  }
+                } else {
+                  loaderPromise = Promise.resolve(undefined);
+                }
 
-                const streamElement = (
-                  <div id={slotId} data-ns-stream-slot={descriptor.id}>
-                    {resolveFallback(descriptor.config.fallback, descriptor.id)}
-                  </div>
-                );
+                // Prevent an unhandled rejection if the loader fails while the
+                // first streaming request is still dynamically importing
+                // `preact/compat`.
+                loaderPromise.catch(() => {});
 
+                const SuspenseComponent = await loadSuspense();
                 return {
                   id: descriptor.id,
                   data: undefined,
-                  element: streamElement,
-                  stream: {
-                    slotId,
-                    promise: loaderPromise as Promise<UnknownRecord | undefined>,
-                    component: descriptor.component,
-                  },
+                  element: createStreamLayerElement(
+                    SuspenseComponent,
+                    descriptor.component,
+                    loaderPromise,
+                    resolveFallback(descriptor.config.fallback, descriptor.id),
+                  ),
                 };
               }
 
@@ -174,7 +225,12 @@ export async function executePagePipeline<
                 : isCachedEntry
                 ? result.data
                 : (result as UnknownRecord | null | undefined) ?? undefined;
-              const component = data ? renderLayerComponent(descriptor.component, data) : null;
+              const renderStreamLayerInline = Boolean(
+                config.streaming && descriptor.config.delivery === 'stream' && !isBlockingStale,
+              );
+              const component = data || renderStreamLayerInline
+                ? renderLayerComponent(descriptor.component, data)
+                : null;
               const shouldDefer = !shouldStream && !!descriptor.config.partial &&
                 (descriptor.config.delivery ?? 'defer') === 'defer';
 
@@ -241,13 +297,9 @@ export async function executePagePipeline<
 
       const layerData: Partial<Record<string, UnknownRecord>> = {};
       const slots: Record<string, DefinePageSlot<UnknownRecord>> = {};
-      const streamLayers: RuntimeStreamLayerResolution[] = [];
 
       for (const layer of layers) {
         layerData[layer.id] = layer.data;
-        if (layer.stream) {
-          streamLayers.push(layer.stream);
-        }
         slots[layer.id] = createLayerSlot(layer.data, layer.element);
       }
 
@@ -280,7 +332,6 @@ export async function executePagePipeline<
         layerData: layerData as Partial<DefinePageLayerDataOf<TTypes>>,
         headers: resolvedHeaders,
         status: config.status,
-        streamLayers,
       };
     },
   );

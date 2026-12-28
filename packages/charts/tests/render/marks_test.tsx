@@ -41,6 +41,22 @@ Deno.test('marks in a fragment, a list and a condition are read like others', ()
   assertStringIncludes(page, 'Month before');
 });
 
+Deno.test('a gap between two lines is in the legend when it has a name', () => {
+  const keysOf = (label?: string) => {
+    const page = html(
+      <Chart.Root {...root}>
+        <Chart.Line y='invitations' label='Sent' />
+        <Chart.Line y='monthBefore' label='Month before' />
+        <Between<Day> y='invitations' than='monthBefore' label={label} />
+      </Chart.Root>,
+    );
+    const legend = /data-part="legend".*?<\/div>/s.exec(page)?.[0] ?? '';
+    return [...legend.matchAll(/data-kind="(\w+)"/g)].map(([, kind]) => kind);
+  };
+  assertEquals(keysOf(), ['line', 'line']);
+  assertEquals(keysOf('Open'), ['line', 'line', 'between']);
+});
+
 Deno.test('the marked value has its label before anyone points at a chart', () => {
   const labelOf = (rest?: 'peak' | 'last') => {
     const page = html(

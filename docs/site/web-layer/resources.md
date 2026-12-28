@@ -7,12 +7,10 @@ order: 3
 
 # Request-scoped resources
 
-This page explains `withResource(key, factory)`: a named value that `definePage()` resolves once
-while the page pipeline prepares, before any layer runs. Every layer loader, the layout, the
-metadata resolver and every later resource read the same resolved value. A dashboard that needs the
-signed-in session for its header, its orders table and its totals fetches the session once.
-
-It assumes you know the [builder chain](/web-layer/builders/).
+`withResource(key, factory)` registers a named value that `definePage()` resolves before any layer
+runs. Every layer loader, layout, metadata resolver and later resource reads the same value within
+one page-pipeline preparation. A dashboard that needs the signed-in session for its header, orders
+table and totals fetches it once. It assumes you know the [builder chain](/web-layer/builders/).
 
 ## Compared with bare Fresh
 
@@ -109,7 +107,7 @@ custom method handler registered with `withHandler()` prepares its own request s
 `POST` handler that resolves resources and then renders the page resolves them again. "Resolved
 once" holds for one page render, not across handlers.
 
-## Shared substrate, local props
+## Shared resources and layer props {#shared-substrate-local-props}
 
 Declare the session once; each region takes what it needs from it.
 
@@ -137,9 +135,8 @@ export const ordersPage = definePage()
 builder's type state. Misspell the key and the value collapses to `never`, so the loader's first use
 of it fails `deno check`.
 
-**Resources are the shared substrate; layers are the per-region refinement.** The header does not
-need the tenant id and the table does not need the role list, so each loader narrows the same value
-into its own props. Nothing is prop-drilled, because the context carries the value.
+Each loader narrows the shared resource into its region's props. The header does not need the tenant
+id and the table does not need the role list; the context carries the value without prop drilling.
 
 ## Dependent resources
 
@@ -183,8 +180,8 @@ clamping in the loader. The orders page in the
 into a cached SDK read that two layers then share.
 
 A URL-aware resource is deduped too: a table and a hydration seed that depend on the same page and
-filter read it once per render. The store is not a cache keyed on the URL. It is rebuilt for every
-page-pipeline preparation, so changing the filter produces another request and another store.
+filter read it once per render. The store is rebuilt for every page-pipeline preparation rather than
+cached by URL, so changing the filter produces another request and another store.
 
 [Routing and route contracts](/web-layer/route/) covers where the params come from: schemas,
 defaults and `paginationSearchSchema()`.

@@ -98,7 +98,40 @@ const workersManifest = definePlugin('@netscript/plugin-workers', VERSION)
       ),
     ),
   ])
-  .withDbSchemas([{ path: './database/workers.prisma', engine: 'postgres' }])
+  .withDatabaseSpaces([{
+    id: 'ns_workers',
+    dialect: 'postgres',
+    module: '@netscript/plugin-workers/database/postgres',
+    export: 'nsWorkersSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-workers/database/postgres',
+        export: 'nsWorkersSpace',
+        requires: ['skipLocked'],
+      },
+      mysql: {
+        module: '@netscript/plugin-workers/database/mysql',
+        export: 'nsWorkersSpace',
+        requires: ['skipLocked'],
+      },
+      mssql: {
+        module: '@netscript/plugin-workers/database/mssql',
+        export: 'nsWorkersSpace',
+        requires: ['skipLocked'],
+      },
+      sqlite: {
+        module: '@netscript/plugin-workers/database/sqlite',
+        export: 'nsWorkersSpace',
+        requires: [],
+      },
+      turso: {
+        module: '@netscript/plugin-workers/database/sqlite',
+        export: 'nsWorkersTursoSpace',
+        requires: [],
+      },
+    },
+    requires: ['skipLocked'],
+  }])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
   .withRuntimeConfigTopics([{ name: 'workers', schemaPath: './runtime/workers.schema.json' }])
   .withE2e([{

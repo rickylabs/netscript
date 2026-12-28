@@ -4,16 +4,15 @@
  * @example
  * ```ts
  * import {
- *   type BetterAuthPrismaClient,
  *   createBetterAuthBackend,
  *   createNetscriptBetterAuth,
+ *   type NetscriptBetterAuthOptions,
  * } from '@netscript/auth-better-auth';
  *
- * declare const prisma: BetterAuthPrismaClient;
+ * declare const space: NetscriptBetterAuthOptions['space'];
  *
  * const auth = createNetscriptBetterAuth({
- *   prisma,
- *   provider: 'postgresql',
+ *   space,
  *   secret: Deno.env.get('BETTER_AUTH_SECRET')!,
  * });
  * const backend = createBetterAuthBackend({
@@ -27,16 +26,19 @@
 
 export {
   type BetterAuthAuthenticatorOptions,
+  type BetterAuthDrizzleConfig,
   type BetterAuthGetSessionInput,
   type BetterAuthInstance,
-  type BetterAuthPrismaClient,
-  type BetterAuthPrismaProvider,
+  betterAuthProvider,
   type BetterAuthRevokeSessionsInput,
   type BetterAuthSessionLookupResponse,
   type BetterAuthSessionPayload,
+  type BetterAuthSupportedProvider,
   createBetterAuthAuthenticator,
   createNetscriptBetterAuth,
+  type NetscriptBetterAuthDrizzleOptions,
   type NetscriptBetterAuthOptions,
+  toBetterAuthDrizzleConfig,
 } from './src/better-auth.ts';
 
 export {
@@ -69,3 +71,4 @@ export type {
   InteractiveFlowPort,
   Principal,
 } from '@netscript/plugin-auth-core';
+export type { DbDialect } from '@netscript/database/ports';

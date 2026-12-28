@@ -60,10 +60,10 @@
  * @example Use health primitives directly in a host app.
  * ```typescript
  * import type { Hono } from 'hono';
- * import { createHealthHandler, type Database, healthChecks } from '@netscript/service';
+ * import { createHealthHandler, type DbHealthPort, healthChecks } from '@netscript/service';
  *
  * declare const app: Hono;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * app.get('/health', createHealthHandler({
  *   checks: [healthChecks.database(db)],
@@ -163,8 +163,8 @@ export {
 export type {
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
+  DbExecutionContextResolver,
   FetchHandler,
   FetchHandlerResult,
   RunningService,
@@ -177,6 +177,7 @@ export type {
   ServiceHandler,
   ServiceHandlerContext,
   ServiceHandlerPlugin,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceNotFoundHandler,
   ServiceRequest,
@@ -233,6 +234,8 @@ export type {
   StreamEndpointProtocol,
 } from '@netscript/contracts/streams';
 export type { LoggerMiddlewareOptions } from '@netscript/logger/middleware';
+export type { DbHealthPort, DbOperations } from '@netscript/database/ports';
+export type { DbExecutionContext } from '@netscript/database/runtime';
 
 // Layer 3: Presets
 export {

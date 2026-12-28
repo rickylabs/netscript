@@ -112,6 +112,8 @@ export interface A2uiMacroExpansionResult {
 
 /** Stateful macro catalog transformer and server-side expansion engine. */
 export interface A2uiMacroExpander {
+  /** The catalogs that expanded messages may use. */
+  readonly baseCatalogs: readonly A2uiCatalogDefinition[];
   /** Append the inference-only macro sidecar catalog (applying `passthroughComponents` filter). */
   transformCatalogs(
     baseCatalogs?: readonly A2uiCatalogDefinition[],

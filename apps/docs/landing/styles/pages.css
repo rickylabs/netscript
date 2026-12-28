@@ -1,0 +1,724 @@
+/* Pages: the code of a page next to the app that it gives. */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.pages__code {
+  grid-column: 1 / span 5;
+  min-width: 0;
+}
+
+.pages__code .code {
+  line-height: 24px;
+  font-size: clamp(12px, .94vw, 14px);
+}
+
+.site {
+  grid-column: 6 / -1;
+  position: sticky;
+  top: 88px;
+  min-width: 0;
+}
+
+/* The app: the same two grids as in withLayout(), five zones, each with its own way to load. */
+.app {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 4px;
+  background: var(--sheet);
+  --d: 10px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+}
+
+.app__main {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.url {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding-right: 16px;
+  background: var(--page);
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -.02em;
+}
+
+.url .icon-btn {
+  width: 48px;
+  height: 48px;
+}
+
+.url .icon-btn svg {
+  width: 20px;
+  height: 20px;
+  transition: rotate .52s var(--curve);
+}
+
+.url__host {
+  color: var(--muted);
+}
+
+.url input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  outline: 0;
+  border-radius: 0;
+}
+
+.url:has(input:focus) {
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.zone {
+  position: relative;
+  background: var(--page);
+  min-width: 0;
+  padding: 16px 18px;
+  transition: opacity .18s var(--curve);
+}
+
+.zone > .no {
+  position: absolute;
+  right: 14px;
+  top: 17px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--subtle);
+  transition: color .18s var(--curve);
+}
+
+.zone[data-lit] > .no {
+  color: var(--ink);
+}
+
+.z-head > .no {
+  top: 20px;
+}
+
+@media (hover: hover) {
+  .pages:has(.pages__code:hover, .ways:hover)[data-on] .zone:not([data-lit]) {
+    opacity: .5;
+  }
+}
+
+.z-t {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  padding-right: 14px;
+}
+
+.z-t span {
+  white-space: nowrap;
+}
+
+.z-t .num {
+  color: var(--ink);
+}
+
+.z-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding-block: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.z-logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  font: 500 14px/1 var(--sans);
+}
+
+.z-head > b:not(.no) {
+  font-weight: 500;
+  font-size: 17px;
+  letter-spacing: -.006em;
+}
+
+.z-head span {
+  color: var(--muted);
+}
+
+.z-side {
+  padding-inline: 0;
+}
+
+.z-side .z-t {
+  padding-inline: 18px;
+}
+
+.z-side div {
+  position: relative;
+  margin: 8px 6px 0;
+}
+
+.z-side button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+  transition: color .24s var(--curve);
+}
+
+.z-side button[aria-pressed=true] {
+  color: var(--on-ink);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .z-side button:hover:not([aria-pressed=true]) {
+    color: var(--ink);
+  }
+}
+
+.z-chart {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.z-chart svg {
+  width: 100%;
+  height: 104px;
+  margin-top: 12px;
+  overflow: visible;
+}
+
+.z-chart svg .area {
+  fill: var(--track);
+  opacity: .55;
+}
+
+.z-chart svg .edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.z-chart svg .base {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+
+.z-chart svg .cur {
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.z-chart svg > * {
+  transition: opacity .3s var(--curve);
+}
+
+.z-table {
+  padding-bottom: 0;
+}
+
+.z-table ul {
+  margin-top: 6px;
+}
+
+.z-table li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  height: 46px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.z-table li i {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font: 500 11px/1 var(--sans);
+  letter-spacing: .01em;
+  background: var(--track);
+  color: var(--ink);
+}
+
+.z-table li b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.z-table li span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.z-table li:empty {
+  border-color: transparent;
+}
+
+.mem__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 48px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.mem__nav {
+  display: flex;
+  margin-right: -12px;
+}
+
+.mem__nav button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.mem__nav svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mem__nav button:disabled {
+  color: var(--edge);
+  cursor: default;
+}
+
+.inv__in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.inv__in input {
+  flex: 1 1 0;
+  height: 44px;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 0;
+  border-radius: 22px;
+  padding: 0 16px;
+}
+
+.inv__in input::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+
+.inv__in .btn {
+  height: 44px;
+  padding: 0 20px;
+}
+
+.inv__note {
+  flex: 0 0 100%;
+  font-size: 14px;
+  line-height: 20px;
+  min-height: 20px;
+  margin-top: 2px;
+  color: var(--err);
+}
+
+/* In a narrow column a whole address fits, and the answer stands next to the button. */
+@media (min-width: 1360px) {
+  .inv__in input {
+    flex: 0 0 100%;
+  }
+
+  .inv__note {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0 0 0 8px;
+    line-height: 18px;
+    letter-spacing: -.01em;
+  }
+
+  .zone.z-inv ul {
+    margin-top: 8px;
+  }
+}
+
+.z-inv ul {
+  margin-top: 2px;
+}
+
+.z-inv li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  height: 40px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.z-inv li b {
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.z-inv li span {
+  color: var(--muted);
+}
+
+.z-inv li[data-new] {
+  animation: appear .24s var(--curve);
+}
+
+/* A zone before the first HTML, and one that waits for its data */
+.zone[data-blank] > *:not(.no) {
+  visibility: hidden;
+}
+
+.zone[data-wait] > *:not(.no) {
+  visibility: hidden;
+}
+
+.zone[data-wait]::after {
+  content: '';
+  position: absolute;
+  inset: 20px 40px 16px 18px;
+  background: repeating-linear-gradient(var(--track) 0 14px, transparent 14px 46px);
+}
+
+.z-chart[data-wait]::after {
+  right: 18px;
+  bottom: 16px;
+  background: linear-gradient(var(--track), var(--track)) 0 100%/100% 60% no-repeat;
+}
+
+.zone[data-in] > *:not(.no) {
+  animation: appear .3s var(--curve);
+}
+
+/* The four ways, in the order in which they arrive */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 20px;
+  margin-top: 40px;
+}
+
+.ways li {
+  position: relative;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--edge);
+}
+
+.ways b {
+  display: block;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+  transition: color .3s var(--curve);
+}
+
+.ways span {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  margin-top: 2px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.ways [data-idle] b {
+  color: var(--subtle);
+}
+
+.wire {
+  margin-top: 32px;
+}
+
+.wire p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.wire ol {
+  min-height: 78px;
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: -.02em;
+}
+
+.wire li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  animation: appear .24s var(--curve);
+}
+
+.wire li:not(:last-child) {
+  color: var(--subtle);
+}
+
+.wire small {
+  font: 400 14px/20px var(--sans);
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wire code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  margin-top: clamp(88px, 9vw, 144px);
+}
+
+.more__in {
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+
+.more__in .heading {
+  font-size: clamp(23px, 1.95vw, 29px);
+  line-height: 1.25;
+  letter-spacing: -.024em;
+}
+
+.more__in .compact {
+  margin: 6px 0 26px;
+  max-width: 33em;
+  min-height: 52px;
+  font-size: 16px;
+  line-height: 25px;
+}
+
+.more__in .code {
+  line-height: 24px;
+  font-size: 13.5px;
+}
+
+@media (min-width: 900px) and (max-width: 1359px) {
+  .z-table,
+  .z-inv {
+    grid-column: 1 / -1;
+  }
+
+  .ways {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 899px) {
+  .pages {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .site {
+    position: static;
+    order: -1;
+    width: 100%;
+  }
+
+  .app {
+    --m: 10px;
+    --d: 7px;
+    margin-inline: calc(15px - clamp(16px, 5vw, 72px)) calc(6px - clamp(16px, 5vw, 72px));
+    grid-template-columns: 106px minmax(0, 1fr);
+  }
+
+  .url {
+    height: 52px;
+    font-size: 14px;
+    letter-spacing: -.05em;
+    padding-right: var(--m);
+  }
+
+  .url input {
+    font-size: 16px;
+    letter-spacing: -.06em;
+  }
+
+  .url__host {
+    font-size: 16px;
+    letter-spacing: -.06em;
+  }
+
+  .url .wide {
+    display: none;
+  }
+
+  .zone {
+    padding: 14px var(--m) 14px 16px;
+  }
+
+  .zone:not(.z-head) > .no {
+    top: 15px;
+  }
+
+  .z-head {
+    padding-block: 0;
+    padding-left: 14px;
+  }
+
+  .app__main {
+    display: contents;
+  }
+
+  .z-chart {
+    grid-column: 2;
+  }
+
+  .z-side {
+    grid-row: 3 / span 2;
+    padding-inline: 0;
+  }
+
+  .z-side .z-t {
+    padding-inline: 15px 0;
+  }
+
+  .z-side div {
+    margin-inline: 4px;
+  }
+
+  .z-side button {
+    height: 46px;
+    padding: 0 11px;
+    font-size: 14px;
+  }
+
+  .z-t {
+    padding-right: 18px;
+  }
+
+  .z-table li span {
+    font-size: 13px;
+  }
+
+  .z-table li {
+    gap: 10px;
+  }
+
+  .z-inv {
+    grid-column: 1 / -1;
+    padding-inline: 14px;
+  }
+
+  .inv__in input {
+    font-size: 16px;
+  }
+
+  .inv__in .btn,
+  .inv__in input {
+    height: 48px;
+  }
+
+  .ways {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 16px;
+    margin-top: 28px;
+  }
+
+  .wire ol {
+    min-height: 96px;
+  }
+
+  .wire li {
+    font-size: 12px;
+    letter-spacing: -.05em;
+  }
+
+  .pages__code {
+    margin-top: 48px;
+  }
+
+  .more__in .code {
+    font-size: 12.4px;
+    line-height: 22px;
+  }
+}
+
+@media (max-width: 599px) {
+  .z-days {
+    display: none;
+  }
+}
+
+@media (max-width: 379px) {
+  .z-table li {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 359px) {
+  .z-head span,
+  .z-chart > .no,
+  .z-table li i {
+    display: none;
+  }
+
+  .z-chart .z-t {
+    gap: 6px;
+    padding: 0;
+    font-size: 13px;
+  }
+
+  .z-table li {
+    grid-template-columns: 1fr auto;
+  }
+}

@@ -1,5 +1,5 @@
 import { assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import type { VNode } from 'preact';
 import { useRef } from 'preact/hooks';
 import { AnchorNav } from '../../../../registry/components/ui/anchor-nav.tsx';

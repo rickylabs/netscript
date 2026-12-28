@@ -591,6 +591,20 @@ Deno.test('every setting value changes at least one component-read token except 
   }
 });
 
+Deno.test('shadows: a question and an approval in a conversation have the shadow of a card', async () => {
+  const shadowOf = async (component: string): Promise<string | undefined> => {
+    const file = new URL(`../../registry/components/ui/${component}.css`, import.meta.url);
+    const [root] = (await Deno.readTextFile(file)).match(
+      new RegExp(`^\\.ns-${component} \\{[^}]*\\}`, 'm'),
+    ) ?? [];
+    return root?.match(/box-shadow: ([^;]+);/)?.[1];
+  };
+  const card = await shadowOf('card');
+  assertEquals(card, 'var(--ns-shadow-xs)');
+  assertEquals(await shadowOf('questionnaire'), card);
+  assertEquals(await shadowOf('tool-approval-card'), card);
+});
+
 Deno.test('round corners and shadows give a closed frame to cards that have only a line above them', async () => {
   const css = await loadAllPresetCss();
   const roles = (id: string, input: Omit<BrandThemeInput, 'existingCss' | 'preset'>) => {

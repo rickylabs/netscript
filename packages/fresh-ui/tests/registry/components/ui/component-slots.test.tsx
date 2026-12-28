@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Icon } from '../../../../primitives.tsx';
 import { AlertDialog } from '../../../../registry/components/ui/alert-dialog.tsx';
 import { Badge } from '../../../../registry/components/ui/badge.tsx';
@@ -144,6 +144,16 @@ Deno.test('a field group is a native fieldset that is named by its legend', () =
   assertStringIncludes(described, `<p id="${id}"`);
   const both = <FieldGroup legend='A' description='B' aria-describedby='more'>C</FieldGroup>;
   assertMatch(render(both), /aria-describedby="[^" ]+ more"/);
+});
+
+Deno.test('a field group says what is wrong with the whole group', () => {
+  const html = render(
+    <FieldGroup legend='Events' description='What to send' error='Select an event.'>A</FieldGroup>,
+  );
+  const [description, error] = /aria-describedby="([^" ]+) ([^" ]+)"/.exec(html)?.slice(1) ?? [];
+  assertStringIncludes(html, `<p id="${description}"`);
+  assertMatch(html, new RegExp(`<p id="${error}"[^>]*>Select an event\\.</p>`));
+  assert(!render(<FieldGroup legend='Events' error=''>A</FieldGroup>).includes('error'));
 });
 
 Deno.test('a notice draws its icon and shows actions and a named close button only when asked', () => {

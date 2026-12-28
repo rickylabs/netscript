@@ -38,7 +38,7 @@
     }
     > [data-part='wide'] {
       border-radius: var(--plot-radius);
-      background: color-mix(in oklab, var(--tone) 24%, transparent);
+      background: color-mix(in oklab, var(--tone) 14%, transparent);
     }
     > [data-part='half'] {
       border-radius: 0;
@@ -67,7 +67,7 @@
 
       &:nth-last-child(3) {
         inset-block-start: 0;
-        font-weight: 550;
+        font-weight: min(550, var(--plot-strong));
       }
       &:last-child {
         inset-block-start: 6.5rem;

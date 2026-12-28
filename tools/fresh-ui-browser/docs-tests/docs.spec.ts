@@ -5,7 +5,6 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { analyzeStylePolicy, type StyleSource } from '../../docs-site/style-policy.ts';
-import { inlineUtilityDiagram } from '../../docs-site/inline-diagram.ts';
 import { AA_TEXT_CONTRAST, contrastRatio } from '../../docs-site/contrast.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -475,20 +474,6 @@ test('search shows the unavailable state when its script cannot load and stays u
   expect(errors).toEqual([]);
 });
 
-test('the builder loads the search script only on first use', async ({ page }) => {
-  const requests = searchScriptRequests(page);
-  const response = await page.goto('create/');
-  expect(response?.status()).toBe(200);
-  await expect(page.locator('html[data-builder-ready="true"]')).toBeAttached();
-  await page.waitForLoadState('networkidle');
-  expect(requests).toEqual([]);
-  await page.keyboard.press('Control+k');
-  await expect(page.locator('#search-dialog')).toBeVisible();
-  await page.locator('#search-query').fill('fresh ui tokens');
-  await expect(page.locator('#search-dialog')).toHaveAttribute('data-state', 'ready');
-  expect(requests).toHaveLength(1);
-});
-
 test('diagram twins, accessible names, two-instance IDs and fileTree compatibility', async ({ page }) => {
   await visit(page, './');
   await page.locator('.docs-contract-details > summary').click();
@@ -497,8 +482,10 @@ test('diagram twins, accessible names, two-instance IDs and fileTree compatibili
   await expect(source).toHaveAttribute('loading', 'lazy');
   const alt = await source.getAttribute('alt');
   expect(alt).toBeTruthy();
-  await expect(page.getByRole('img', { name: alt!, exact: true }))
-    .toBeVisible();
+  const drawing = page.getByRole('img', { name: alt!, exact: true });
+  // A phone gets the same content as a list.
+  const list = page.locator('.ns-diagram__list').first();
+  await expect(drawing.or(list).filter({ visible: true })).toHaveCount(1);
   const twin = await readFile(resolve(SITE, 'index.md'), 'utf8');
   expect(twin).toContain(
     `![${alt}](https://rickylabs.github.io/netscript/assets/diagrams/contract-flow.svg)`,
@@ -510,28 +497,26 @@ test('diagram twins, accessible names, two-instance IDs and fileTree compatibili
   expect(twin).toContain(
     '[Read the quickstart →](https://rickylabs.github.io/netscript/quickstart/)',
   );
-  const svg = await readFile(
-    resolve(REPO, 'docs/site/assets/diagrams/contract-flow.svg'),
-    'utf8',
-  );
-  await page.evaluate(
-    (html) => {
-      const fixture = document.createElement('section');
-      fixture.id = 'diagram-fixture';
-      fixture.innerHTML = html;
-      document.querySelector('main')!.append(fixture);
-    },
-    inlineUtilityDiagram(svg, 'First diagram', 'first-fixture') +
-      inlineUtilityDiagram(svg, 'Second diagram', 'second-fixture'),
-  );
-  const ids = await page.locator('#diagram-fixture [id]').evaluateAll((nodes) =>
-    nodes.map((n) => n.id)
-  );
+  // Every drawing and list of a page has an id of its own, and a drawing points to its list.
+  await visit(page, 'explanation/architecture/');
+  const ids = await page.locator('.ns-diagram [id]').evaluateAll((nodes) => nodes.map((n) => n.id));
+  expect(ids.length).toBeGreaterThan(1);
   expect(new Set(ids).size).toBe(ids.length);
-  await expect(page.getByRole('img', { name: 'First diagram', exact: true }))
-    .toBeVisible();
-  await expect(page.getByRole('img', { name: 'Second diagram', exact: true }))
-    .toBeVisible();
+  for (const figure of await page.locator('.ns-diagram__body').all()) {
+    // One drawing or the list shows at any width, and nothing is cut.
+    const shown = figure.locator(':scope > :is(svg, .ns-diagram__list):visible');
+    await expect(shown).toHaveCount(1);
+    const [width, column] = await shown.evaluate((node) => [
+      node.getBoundingClientRect().width,
+      node.parentElement!.clientWidth,
+    ]);
+    expect(width).toBeLessThanOrEqual(column);
+    for (const drawing of await figure.locator(':scope > svg').all()) {
+      expect(await drawing.getAttribute('aria-describedby')).toBe(
+        await figure.locator('.ns-diagram__list').getAttribute('id'),
+      );
+    }
+  }
   await visit(page, 'orchestration-runtime/runtime-config/');
   const tree = page.locator('.ns-file-tree--root').first();
   for (const name of ['runtime', 'current', 'features']) {
@@ -624,192 +609,6 @@ test(
     }
   },
 );
-
-test('benchmark overview features the two NetScript series and fits a narrow manual column', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const root = page.locator('.ns-bench-page');
-  await expect(root.locator('h1')).toHaveText('NetScript benchmarks');
-  await expect(root.locator('.ns-bench-kpi')).toHaveCount(4);
-  await expect(root.locator('.ns-bench-kpis')).toContainText('15,218');
-  await expect(root.locator('.ns-bench-kpis')).toContainText('ns-stable: 6,554');
-  const heroLegend = root.locator('.ns-bench-legend--hero').first();
-  await expect(heroLegend).toContainText('NetScript-next');
-  await expect(heroLegend).toContainText('NetScript-stable');
-  await page.setViewportSize({ width: 320, height: 840 });
-  await expect.poll(() => root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
-test('benchmark ranking switches workload, CPU budget and language family', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const chart = page.locator('.ns-bench-page [data-ranking]');
-  const press = (name: string) => chart.getByRole('button', { name, exact: true });
-  const shown = chart.locator('.ns-bench-rank-layer:visible');
-  const layers = chart.locator('.ns-bench-rank-layer');
-  await expect(layers).toHaveCount(6);
-  for (const layer of await layers.all()) {
-    const oneCpu = (await layer.getAttribute('data-layer'))!.endsWith('-1v');
-    await expect(layer.locator('tbody tr')).toHaveCount(oneCpu ? 22 : 13);
-  }
-  const figures = (stack: string) =>
-    shown.locator('tbody tr').filter({ hasText: stack }).locator('.num');
-  await expect(shown).toHaveAttribute('data-layer', 'batteries-4v');
-  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'true');
-  await expect(press('4 vCPU')).toHaveAttribute('aria-pressed', 'true');
-  await expect(figures('NetScript-next')).toHaveText(['5,934', '38.1', '149']);
-  await expect(figures('NetScript-stable')).toHaveText(['1,960', '114.2', '1,068']);
-
-  await press('Database only').click();
-  await expect(shown).toHaveAttribute('data-layer', 'raw-4v');
-  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'false');
-  await expect(shown.locator('tbody th').first()).toHaveText('NetScript-next*');
-  await expect(figures('NetScript-next')).toHaveText(['15,218', '10.4', '119']);
-  await expect(chart.locator('.ns-bench-card__foot')).toContainText('CPU limit');
-
-  await press('1 vCPU').click();
-  await expect(shown).toHaveAttribute('data-layer', 'raw-1v');
-  await expect(figures('NetScript-next')).toHaveText(['6,050', '18.4', '29']);
-  await press('TypeScript').click();
-  await expect(shown.locator('tbody tr:visible th')).toHaveText([
-    'NetScript-next',
-    'Fastify 5 + Prisma 7',
-    'NetScript-stable',
-    'Express 5 + Prisma 7',
-    'NestJS 12',
-    'Encore.ts 1.58 + Prisma 7',
-    'Next.js 16',
-    'AdonisJS 7',
-  ]);
-  await press('All').click();
-  await expect(shown.locator('tbody tr:visible')).toHaveCount(22);
-});
-
-test('benchmark scaling, capability and generational tables match the two-series dataset', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const root = page.locator('.ns-bench-page');
-  const svg = root.locator('.ns-bench-scaling svg:visible');
-  await expect(svg).toHaveCount(1);
-  await expect(svg.locator('polyline.ns-bench-series')).toHaveCount(5);
-  await expect(svg.locator('.ns-bench-point')).toHaveCount(15);
-  await expect(svg.locator('.ns-bench-series--next')).toHaveCount(1);
-  await expect(svg.locator('.ns-bench-series--stable')).toHaveCount(1);
-  const labels = await svg.locator('.ns-bench-point').evaluateAll((points) =>
-    points.map((point) => point.getAttribute('aria-label'))
-  );
-  expect(labels).toContain('NetScript-next 1 vCPU: 2,264 req/s');
-  expect(labels).toContain('NetScript-next 4 vCPU: 5,934 req/s');
-  expect(labels).toContain('NetScript-stable 4 vCPU: 1,960 req/s');
-  const summary = root.locator('.ns-bench-scaling__summary');
-  await expect(summary).toContainText('1,960 req/s');
-  await expect(summary).toContainText('5,980 req/s');
-  const dbRows = root.locator('.ns-bench-db-table tbody tr');
-  await expect(dbRows).toHaveCount(6);
-  const first = dbRows.first();
-  await expect(first.locator('th')).toHaveText('Cold start, database only');
-  await expect(first.locator('.num')).toHaveText(['130 ms', '385 ms', '-66%']);
-  const scale = await first.evaluate((row) => {
-    const next = row.querySelector('.ns-bench-db-next') as HTMLElement;
-    const stable = row.querySelector('.ns-bench-db-stable') as HTMLElement;
-    return { next: parseFloat(next.style.left), stable: parseFloat(stable.style.left) };
-  });
-  expect(scale.next).toBeLessThan(scale.stable);
-  const table = root.locator('.ns-bench-impl-table');
-  await expect(table.locator('thead th')).toHaveCount(11);
-  const impl = table.locator('tbody tr');
-  await expect(impl).toHaveCount(11);
-  for (const row of await impl.all()) await expect(row.locator('td.center')).toHaveCount(10);
-  await expect(impl.first().locator('th')).toHaveText('NetScript');
-  await expect(impl.first().locator('.ns-glyph--framework')).toHaveCount(10);
-});
-
-test('benchmark web, runtime and memory charts report every measured stack', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const root = page.locator('.ns-bench-page');
-  const panels = root.locator('.ns-bench-web > .ns-bench-card');
-  await expect(panels).toHaveCount(2);
-  const row = (panel: number, stack: string) =>
-    panels.nth(panel).locator('tbody tr').filter({ hasText: stack }).locator('.num');
-  await expect(panels.nth(0).locator('tbody tr')).toHaveCount(5);
-  await expect(row(0, 'NetScript-next')).toHaveText(['1,069', '30.1']);
-  await expect(row(0, 'Next.js 16')).toHaveText(['104', '323.2']);
-  await expect(panels.nth(1).locator('tbody tr')).toHaveCount(5);
-  await expect(row(1, 'NetScript-next')).toHaveText(['28.1', '578']);
-  await expect(row(1, 'Next.js 16')).toHaveText(['134.4', '1,119']);
-  await expect(root.locator('.ns-bench-fact')).toHaveCount(6);
-  await expect(root.locator('.ns-bench-facts')).toContainText('99 / 100');
-
-  const runtimes = root.locator('.ns-bench-runtimes tbody tr');
-  await expect(runtimes).toHaveCount(5);
-  await expect(runtimes.first().locator('th')).toHaveText('Bun 1.5, compiled');
-  await expect(runtimes.first().locator('.num')).toHaveText([
-    '1,069',
-    '4.0 / 32.1',
-    '511',
-    '153 MB',
-  ]);
-
-  const memory = root.locator('.ns-bench-memory');
-  const plot = memory.locator('svg:visible');
-  await expect(plot).toHaveCount(1);
-  await expect(plot.locator('.ns-bench-point')).toHaveCount(13);
-  await expect(plot.locator('[aria-label="NetScript-next, 4 vCPU: 5,934 req/s with 149 MiB"]'))
-    .toHaveCount(1);
-  await memory.getByRole('button', { name: '1 vCPU', exact: true }).click();
-  await expect(plot).toHaveCount(1);
-  await expect(plot.locator('.ns-bench-point')).toHaveCount(22);
-});
-
-test('benchmark tooltips expose series and generational details on focus', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const root = page.locator('.ns-bench-page');
-  const point = root.locator(
-    '.ns-bench-point[aria-label="NetScript-next 4 vCPU: 5,934 req/s"]:visible',
-  );
-  await point.focus();
-  const tip = page.locator('.ns-bench-tooltip');
-  await expect(tip).toBeVisible();
-  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('NetScript-next · 4 vCPU');
-  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText('5,934 req/s');
-  await page.keyboard.press('Escape');
-  await expect(tip).toBeHidden();
-  const row = root.locator('.ns-bench-db-row').first();
-  await row.focus();
-  await expect(tip).toBeVisible();
-  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('Cold start, database only');
-  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText(
-    'NetScript-next: 130 ms vs NetScript-stable: 385 ms (-66%)',
-  );
-});
-
-test('benchmark two-series colours follow the manual scheme tokens', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const root = page.locator('.ns-bench-page');
-  const paint = await root.evaluate((el) => {
-    const probe = document.createElement('span');
-    el.append(probe);
-    const token = (name: string) => {
-      probe.style.color = `var(--ns-${name})`;
-      return getComputedStyle(probe).color;
-    };
-    const result = {
-      next: getComputedStyle(el.querySelector('.ns-bench-val--next')!).color,
-      stableSwatch: getComputedStyle(el.querySelector('.ns-bench-swatch--stable')!).backgroundColor,
-      expectedNext: token('code-syntax-number'),
-      expectedStable: token('code-syntax-type'),
-      strokeNext: getComputedStyle(el.querySelector('.ns-bench-series--next')!).stroke,
-      strokeStable: getComputedStyle(el.querySelector('.ns-bench-series--stable')!).stroke,
-      background: token('bg'),
-    };
-    probe.remove();
-    return result;
-  });
-  expect(paint.next).toBe(paint.expectedNext);
-  expect(paint.stableSwatch).toBe(paint.expectedStable);
-  expect(paint.strokeNext).toBe(paint.expectedNext);
-  expect(paint.strokeStable).toBe(paint.expectedStable);
-  expect(paint.background).not.toBe('');
-  expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-});
 
 async function collectFiles(
   root: string,
@@ -1347,33 +1146,29 @@ test('API reference: visible kind tags and full-contrast names and signatures', 
   await expect(plugins.locator('.ns-api-kind')).toHaveCount(0);
 });
 
-test('code headers: filename, human language, selected clipboard and no duplicate header', async ({ page }) => {
+test('code headers: filename, selected clipboard and one header for the active tab', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await visit(page, 'design-system/docs-kit/code/');
   const group = page.locator('.ns-tabbed').first();
-  const header = group.locator(':scope > .ns-code-header');
-  await expect(header).toBeVisible();
-  await expect(group.locator('.ns-code-header:visible')).toHaveCount(1);
   const tabs = group.getByRole('tab');
-  for (const [index, label] of ['TypeScript', 'Shell', 'JSON with comments'].entries()) {
+  for (const [index, file] of ['src/greeting.ts', 'scripts/start.sh', 'deno.json'].entries()) {
     await tabs.nth(index).click();
-    await expect(header.locator('.ns-code-language')).toHaveText(label);
-    await expect(header.locator('[data-tab-filename]')).toHaveText(
-      ['src/greeting.ts', 'scripts/start.sh', 'deno.json'][index],
-    );
+    const header = group.locator('.ns-code-header:visible');
+    await expect(header).toHaveCount(1);
+    await expect(header.locator('.ns-code-path')).toHaveText(file);
+    await expect(header.locator('.ns-code-label')).toBeHidden();
     await header.locator('[data-code-copy]').click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       await group.locator('[role="tabpanel"]:visible pre code').textContent(),
     );
   }
-  for (const block of await page.locator('[data-code-block]').all()) {
-    await expect(block.locator('.ns-code-language')).not.toHaveText(/^(ts|sh|jsonc|py|ps1)$/);
-  }
   const filename = page.locator('[data-code-block]').filter({
     has: page.locator('.ns-code-path', { hasText: 'services/users.contract.ts' }),
   });
   await expect(filename.locator('.ns-code-header')).toHaveCount(1);
-  await expect(filename.locator('.ns-code-language')).toHaveText('TypeScript');
+  await expect(filename.locator('[data-code-copy]')).toHaveAccessibleName(
+    'Copy services/users.contract.ts',
+  );
   for (
     const language of [
       'python',
@@ -1406,12 +1201,12 @@ test(
     try {
       const page = await context.newPage();
       await visit(page, 'design-system/docs-kit/code/');
-      await expect(page.locator('.ns-tabbed > .ns-code-header')).not.toBeVisible();
+      await expect(page.locator('.ns-tabbed__header').first()).not.toBeVisible();
       for (const panel of await page.locator('.ns-tabbed__panel').all()) {
         await expect(panel).toBeVisible();
         await expect(panel.locator('.ns-code-header')).toBeVisible();
+        await expect(panel.locator('.ns-code-label')).toBeVisible();
         await expect(panel.locator('.ns-code-path')).not.toBeEmpty();
-        await expect(panel.locator('.ns-code-language')).not.toBeEmpty();
       }
     } finally {
       await context.close();
@@ -1421,7 +1216,7 @@ test(
 
 test('code header metadata stays out of twins and search bodies', async ({ page }) => {
   await visit(page, 'durable-workflows/sagas/');
-  for (const node of await page.locator('.ns-code-header, .ns-code-gutter').all()) {
+  for (const node of await page.locator('.ns-code-header, .ns-tabbed__header').all()) {
     await expect(node).toHaveAttribute('data-pagefind-ignore', '');
   }
   const twin = await readFile(resolve(SITE, 'durable-workflows/sagas/index.md'), 'utf8');
@@ -1597,7 +1392,7 @@ test('API symbols never wrap inside an identifier and scroll within their table'
     })
   );
   expect(symbols.length).toBeGreaterThan(50);
-  expect(symbols.some((symbol) => symbol.name === 'DatabaseConnectionOptions')).toBe(true);
+  expect(symbols.some((symbol) => symbol.name === 'PostgresConnectionStringError')).toBe(true);
   for (const symbol of symbols) {
     expect(symbol.lines, symbol.name!).toBe(1);
     expect(symbol.overflow).toBe('auto');
@@ -1633,7 +1428,7 @@ test('package heading code inherits display typography without a chip', async ({
   expect(paint.radius).toBe('0px');
 });
 
-test('filename and tab headers align language beside Copy with the same gap', async ({ page }) => {
+test('the copy button stands at the end of every code header', async ({ page }) => {
   await visit(page, 'design-system/docs-kit/code/');
   const group = page.locator('.ns-tabbed').first();
   for (const tab of await group.getByRole('tab').all()) {
@@ -1643,16 +1438,40 @@ test('filename and tab headers align language beside Copy with the same gap', as
     });
     expect(await headers.count()).toBeGreaterThan(1);
     for (const header of await headers.all()) {
-      const language = await header.locator('.ns-code-language').boundingBox();
-      const copy = await header.locator('.ns-copy-btn').boundingBox();
-      const box = await header.boundingBox();
-      expect(language).not.toBeNull();
-      expect(copy).not.toBeNull();
-      expect(box).not.toBeNull();
-      expect(copy!.x - (language!.x + language!.width)).toBeCloseTo(12, 0);
-      expect(box!.x + box!.width - (copy!.x + copy!.width)).toBeCloseTo(10, 0);
+      const copy = (await header.locator('.ns-copy-btn').boundingBox())!;
+      const box = (await header.boundingBox())!;
+      expect(box.x + box.width - (copy.x + copy.width)).toBeLessThanOrEqual(12);
+      expect(Math.min(copy.width, copy.height)).toBeGreaterThanOrEqual(32);
     }
   }
+});
+
+test('a code block scrolls until its button wraps the long lines', async ({ page }) => {
+  await visit(page, 'quickstart/');
+  const block = page.locator(
+    '#how-the-database-contract-is-derived ~ .ns-code-block:not(.is-command)',
+  ).first();
+  const wrap = block.getByRole('button', { name: 'Wrap long lines' });
+  const code = block.locator('pre code');
+  const overflow = () =>
+    page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(code).toHaveCSS('white-space', 'pre');
+  await expect(block.locator('pre')).toHaveCSS('overflow-x', 'auto');
+  expect(await overflow()).toBe(0);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(block).toHaveAttribute('data-wrapped', 'true');
+  await expect(code).toHaveCSS('white-space', 'pre-wrap');
+  expect(await block.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBe(0);
+  expect(await overflow()).toBe(0);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(block).not.toHaveAttribute('data-wrapped');
+  await expect(code).toHaveCSS('white-space', 'pre');
+  await expect(page.locator('.ns-code-block.is-command [data-code-wrap]')).toHaveCount(0);
 });
 
 test('file paths: single-line ellipsis, full titles and one list gap', async ({ page }) => {

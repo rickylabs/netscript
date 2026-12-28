@@ -6,13 +6,13 @@ import {
   loadInstallationSecret,
 } from '@netscript/service/auth';
 import { db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { createDrizzleEventStore, createDrizzleSaltStore } from './adapters/drizzle-events.ts';
+import { createDrizzleFunnelStore, createDrizzleReportStore } from './adapters/drizzle-reports.ts';
+import { createDrizzleSiteStore } from './adapters/drizzle-sites.ts';
+import { createDrizzleTotalsStore } from './adapters/drizzle-totals.ts';
+import { createDrizzleWorkspaceStore } from './adapters/drizzle-workspaces.ts';
 import { createMail } from './adapters/mail.ts';
-import { createPrismaAccounts } from './adapters/prisma-accounts.ts';
-import { createPrismaEventStore, createPrismaSaltStore } from './adapters/prisma-events.ts';
-import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/prisma-reports.ts';
-import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
-import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
-import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
 import { createSignIn } from './adapters/sign-in.ts';
 import { createWorkersQueue } from './adapters/workers-queue.ts';
 import { createFunnels } from './application/funnels.ts';
@@ -23,20 +23,19 @@ import { createTotals } from './application/totals.ts';
 import { createWorkspaces } from './application/workspaces.ts';
 import { createAnalyticsService } from './service.ts';
 
-const database = await db.getClient();
 // Aspire creates the secret of this installation. Every private key of the service comes from it.
 const secret = await loadInstallationSecret();
 const mail = createMail(env);
 const { signIn, authenticator } = await createSignIn({
-  database,
+  database: db,
   mail,
   appName: '{{projectName}}',
   key: (purpose) => deriveInternalCredential(secret, `analytics/${purpose}`),
-  identify: createPrismaAccounts(database).identify,
+  identify: createDrizzleAccounts(db).identify,
 });
 
-const siteStore = createPrismaSiteStore(database);
-const saltStore = createPrismaSaltStore(database);
+const siteStore = createDrizzleSiteStore(db);
+const saltStore = createDrizzleSaltStore(db);
 
 export const routerName = 'analytics';
 export const serviceBuilder = createAnalyticsService({
@@ -44,13 +43,13 @@ export const serviceBuilder = createAnalyticsService({
     sites: siteStore,
     salts: saltStore,
     queue: createWorkersQueue(),
-    events: createPrismaEventStore(database),
+    events: createDrizzleEventStore(db),
   }),
-  totals: createTotals(createPrismaTotalsStore(database), saltStore),
-  workspaces: createWorkspaces(createPrismaWorkspaceStore(database)),
+  totals: createTotals(createDrizzleTotalsStore(db), saltStore),
+  workspaces: createWorkspaces(createDrizzleWorkspaceStore(db)),
   sites: createSites(siteStore),
-  funnels: createFunnels(createPrismaFunnelStore(database)),
-  reports: createReports(createPrismaReportStore(database)),
+  funnels: createFunnels(createDrizzleFunnelStore(db)),
+  reports: createReports(createDrizzleReportStore(db)),
   signIn,
   mail,
   authenticators: [

@@ -36,12 +36,13 @@ const compatContent = await Deno.readTextFile(
 const workspaceConfig: { catalog: Record<string, string> } = JSON.parse(
   await Deno.readTextFile(new URL('../../../../../../../../deno.json', import.meta.url)),
 );
-const postgresClientSpecifier = `npm:pg@${workspaceConfig.catalog.pg}`;
+const postgresPackageSpecifier = `npm:drizzle-orm@${workspaceConfig.catalog['drizzle-orm']}`;
+const postgresClientSpecifier = `${postgresPackageSpecifier}/postgres/client`;
 const workspaceLockUrl = new URL('../../../../../../../../deno.lock', import.meta.url);
 const workspaceLockBefore = await Deno.readTextFile(workspaceLockUrl);
 const workspaceLock: { specifiers: Record<string, string> } = JSON.parse(workspaceLockBefore);
 assert(
-  Object.hasOwn(workspaceLock.specifiers, postgresClientSpecifier),
+  Object.hasOwn(workspaceLock.specifiers, postgresPackageSpecifier),
   'The PostgreSQL fixture must use an already-locked workspace catalog specifier',
 );
 
@@ -144,9 +145,10 @@ await Deno.writeTextFile(
 await Deno.writeTextFile(readinessPath, readinessContent);
 await Deno.writeTextFile(postgresReadinessPath, postgresReadinessContent);
 await Deno.writeTextFile(compatPath, compatContent);
-// The generated helper loads `pg` from aspire/deno.json; the test resolves the
-// same bare specifier to the workspace-locked npm package instead.
-const POSTGRES_CLIENT_MODULE_DECLARATION = "const POSTGRES_CLIENT_MODULE = 'pg';";
+// The generated helper loads `drizzle-orm/postgres/client` from aspire/deno.json; the test
+// resolves the same bare specifier to the workspace-locked npm package instead.
+const POSTGRES_CLIENT_MODULE_DECLARATION =
+  "const POSTGRES_CLIENT_MODULE = 'drizzle-orm/postgres/client';";
 assertEquals(postgresReadinessContent.split(POSTGRES_CLIENT_MODULE_DECLARATION).length, 2);
 await Deno.writeTextFile(
   runtimePostgresPath,

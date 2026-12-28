@@ -1,0 +1,3047 @@
+[
+ {
+  "name": "test_compile_express_minimal_root",
+  "input": "root = Text(\"Hello\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unicode_identifier",
+  "input": "root = Column([größe])\ngröße = Text(\"x\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "größe"
+       ]
+      },
+      {
+       "id": "größe",
+       "component": "Text",
+       "text": "x"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_nesting_by_variable_reference",
+  "input": "root = Card(body)\nbody = Text(\"Hello\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "body"
+      },
+      {
+       "id": "body",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_inline_nesting",
+  "input": "root = Card(Text(\"Hello\"))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "root_child"
+      },
+      {
+       "id": "root_child",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_keyword_and_positional_arguments_mixed",
+  "input": "root = Text(\"Hello\", variant=\"caption\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello",
+       "variant": "caption"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_placeholder_skips_an_optional_argument",
+  "input": "root = TextField(\"Email\", _, \"you@example.com\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Email",
+       "placeholder": "you@example.com"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_raw_string_literal",
+  "input": "root = Text(r\"C:\\temp\\notes\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "C:\\temp\\notes"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_escapes_in_a_standard_string",
+  "input": "root = Text(\"Line 1\\nLine 2\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Line 1\nLine 2"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_array_of_children",
+  "input": "root = Column([greeting, farewell])\ngreeting = Text(\"Hello\")\nfarewell = Text(\"Goodbye\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "greeting",
+        "farewell"
+       ]
+      },
+      {
+       "id": "greeting",
+       "component": "Text",
+       "text": "Hello"
+      },
+      {
+       "id": "farewell",
+       "component": "Text",
+       "text": "Goodbye"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_template_children",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text($label)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "text": {
+        "@path": "label"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_index_system_function",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@index())",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "text": {
+        "@call": "@index"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_index_system_function_positional_offset",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@index(1))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "text": {
+        "@call": "@index",
+        "args": {
+         "offset": 1
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_index_system_function_named_offset",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@index(offset=1))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "text": {
+        "@call": "@index",
+        "args": {
+         "offset": 1
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_index_system_function_with_several_catalogs_names_no_catalog",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@index(offset=1))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "@catalogId": "conformance/simplified",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "@catalogId": "conformance/simplified",
+       "text": {
+        "@call": "@index",
+        "args": {
+         "offset": 1
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified",
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_system_function_with_catalog_id_is_a_validation_error",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@index(catalogId=\"conformance/simplified\"))",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "catalogId"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_variable_holding_a_system_function_call_is_inlined",
+  "input": "root = Column(_template($/items, itemRow))\nn = @index(offset=1)\nitemRow = Text(n)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "itemRow",
+        "path": "/items"
+       }
+      },
+      {
+       "id": "itemRow",
+       "component": "Text",
+       "text": {
+        "@call": "@index",
+        "args": {
+         "offset": 1
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_variable_holding_a_system_function_call_with_catalog_id_is_a_validation_error",
+  "input": "root = Column(_template($/items, itemRow))\nn = @index(catalogId=\"conformance/simplified\")\nitemRow = Text(n)",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "catalogId"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unreferenced_variable_holding_a_system_function_call_with_catalog_id_is_a_validation_error",
+  "input": "root = Text(\"hi\")\nn = @index(catalogId=\"conformance/simplified\")",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "catalogId"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unreferenced_variable_holding_an_unknown_system_function_is_a_validation_error",
+  "input": "root = Text(\"hi\")\nn = @position()",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "Unknown system function"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_root_holding_an_unknown_system_function_is_a_validation_error",
+  "input": "root = @position()",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "Unknown system function"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unknown_system_function_is_a_validation_error",
+  "input": "root = Column(_template($/items, itemRow))\nitemRow = Text(@position())",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "Unknown system function"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_system_function_call_is_a_validation_error",
+  "input": "root = Text(\"a\")\n@index()",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "standalone"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_absolute_data_binding_path",
+  "input": "root = Text($/user/name)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": {
+        "@path": "/user/name"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_nested_function_call",
+  "input": "root = Text(formatString(\"Hello, ${/user/name}\"))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": {
+        "@call": "formatString",
+        "args": {
+         "value": "Hello, ${/user/name}"
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_validation_expression",
+  "input": "root = TextField(\"Email\", $/email, _, [?required(\"Email is required\")])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Email",
+       "value": {
+        "@path": "/email"
+       },
+       "@checks": [
+        {
+         "condition": {
+          "@call": "required",
+          "args": {
+           "value": {
+            "@path": "/email"
+           }
+          }
+         },
+         "message": "Email is required"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_validation_expression_with_an_argument",
+  "input": "root = TextField(\"Zip\", $/zip, _, [?regex(r\"^[0-9]{5}$\", \"Must be five digits\")])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Zip",
+       "value": {
+        "@path": "/zip"
+       },
+       "@checks": [
+        {
+         "condition": {
+          "@call": "regex",
+          "args": {
+           "value": {
+            "@path": "/zip"
+           },
+           "pattern": "^[0-9]{5}$"
+          }
+         },
+         "message": "Must be five digits"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_action",
+  "input": "root = Button(label, Event(\"submit\"))\nlabel = Text(\"Submit\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "submit"
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Submit"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_action_with_context",
+  "input": "root = Button(label, Event(\"submit\", {itemId: \"42\"}))\nlabel = Text(\"Submit\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "submit",
+         "context": {
+          "itemId": "42"
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Submit"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_user_message",
+  "input": "root = Button(label, Event(\"reply\", userMessage=\"Replying now\"))\nlabel = Text(\"Reply\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "reply",
+         "userMessage": "Replying now"
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Reply"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_user_message_binding_with_context",
+  "input": "root = Button(label, Event(\"reply\", {threadId: \"t1\"}, userMessage=$/draft/message))\nlabel = Text(\"Reply\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "reply",
+         "userMessage": {
+          "@path": "/draft/message"
+         },
+         "context": {
+          "threadId": "t1"
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Reply"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_user_message_function_call",
+  "input": "root = Button(label, Event(\"reply\", userMessage=formatString(\"Replying to ${/thread/title}\")))\nlabel = Text(\"Reply\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "reply",
+         "userMessage": {
+          "@call": "formatString",
+          "args": {
+           "value": "Replying to ${/thread/title}"
+          }
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Reply"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_user_message_that_is_not_a_dynamic_string_is_a_validation_error",
+  "input": "root = Button(label, Event(\"reply\", userMessage={text: \"Replying now\"}))\nlabel = Text(\"Reply\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_context_keyword",
+  "input": "root = Button(label, Event(\"submit\", context={itemId: \"42\"}))\nlabel = Text(\"Submit\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "submit",
+         "context": {
+          "itemId": "42"
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Submit"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_context_keeps_a_function_call_a_plain_call",
+  "input": "root = Button(label, Event(\"go\", {greeting: formatString(\"Hi ${/name}\")}))\nlabel = Text(\"Go\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "go",
+         "context": {
+          "greeting": {
+           "@call": "formatString",
+           "args": {
+            "value": "Hi ${/name}"
+           }
+          }
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Go"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_unknown_keyword_is_a_validation_error",
+  "input": "root = Button(label, Event(\"reply\", message=\"Replying now\"))\nlabel = Text(\"Reply\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_duplicate_context_is_a_validation_error",
+  "input": "root = Button(label, Event(\"submit\", {a: 1}, context={b: 2}))\nlabel = Text(\"Submit\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_function_call_in_list_item_action_slot",
+  "input": "root = Links([{label: \"Docs\", action: openUrl(\"https://a2ui.org\")}, {label: \"Go\", action: Event(\"go\")}], primary=openUrl(\"https://a2ui.org/start\"))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/list_item_action",
+     "components": [
+      {
+       "id": "root",
+       "component": "Links",
+       "items": [
+        {
+         "label": "Docs",
+         "action": {
+          "functionCall": {
+           "@call": "openUrl",
+           "args": {
+            "url": "https://a2ui.org"
+           }
+          }
+         }
+        },
+        {
+         "label": "Go",
+         "action": {
+          "event": {
+           "name": "go"
+          }
+         }
+        }
+       ],
+       "primary": {
+        "functionCall": {
+         "@call": "openUrl",
+         "args": {
+          "url": "https://a2ui.org/start"
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "list_item_action"
+  ]
+ },
+ {
+  "name": "test_compile_express_function_call_in_list_item_action_slot_through_variable",
+  "input": "docs = {label: \"Docs\", action: openUrl(\"https://a2ui.org\")}\nroot = Links([docs])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/list_item_action",
+     "components": [
+      {
+       "id": "root",
+       "component": "Links",
+       "items": [
+        {
+         "label": "Docs",
+         "action": {
+          "functionCall": {
+           "@call": "openUrl",
+           "args": {
+            "url": "https://a2ui.org"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "list_item_action"
+  ]
+ },
+ {
+  "name": "test_compile_express_function_call_in_action_slot_declared_beside_additional_properties",
+  "input": "root = Menu([{label: \"Docs\", action: openUrl(\"https://a2ui.org\")}])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/list_item_action",
+     "components": [
+      {
+       "id": "root",
+       "component": "Menu",
+       "entries": [
+        {
+         "label": "Docs",
+         "action": {
+          "functionCall": {
+           "@call": "openUrl",
+           "args": {
+            "url": "https://a2ui.org"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "list_item_action"
+  ]
+ },
+ {
+  "name": "test_compile_express_data_model_assignment",
+  "input": "$/title = \"Hello\"\nroot = Text($/title)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": {
+        "@path": "/title"
+       }
+      }
+     ],
+     "dataModel": {
+      "title": "Hello"
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_data_model_only_block",
+  "input": "$/icon = \"check\"\n$/title = \"Enable notifications\"",
+  "expect": [
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "default_surface",
+     "path": "/icon",
+     "value": "check"
+    }
+   },
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "default_surface",
+     "path": "/title",
+     "value": "Enable notifications"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_root_data_model_replacement",
+  "input": "$/ = {icon: \"check\", title: \"Enable notifications\"}",
+  "expect": [
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "default_surface",
+     "path": "/",
+     "value": {
+      "icon": "check",
+      "title": "Enable notifications"
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_data_model_update_array_element_paths",
+  "input": "surface(\"board\")\n$/subtitle = \"Wave 2\"\n$/items/0/state = \"Ready\"",
+  "expect": [
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "board",
+     "path": "/subtitle",
+     "value": "Wave 2"
+    }
+   },
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "board",
+     "path": "/items/0/state",
+     "value": "Ready"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_create_surface_array_override_in_scope",
+  "input": "$/items = [{id: \"w1\", state: \"Draft\"}, {id: \"w2\", state: \"Open\"}]\n$/items/0/state = \"Ready\"\nroot = Text($/items/0/state)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": {
+        "@path": "/items/0/state"
+       }
+      }
+     ],
+     "dataModel": {
+      "items": [
+       {
+        "id": "w1",
+        "state": "Ready"
+       },
+       {
+        "id": "w2",
+        "state": "Open"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_create_surface_numeric_path_autovivifies_list",
+  "input": "$/items/0/name = \"Ada\"\nroot = Text($/items/0/name)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": {
+        "@path": "/items/0/name"
+       }
+      }
+     ],
+     "dataModel": {
+      "items": [
+       {
+        "name": "Ada"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_surface_targeting",
+  "input": "surface(\"dashboard\")\nroot = Text(\"Hello\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "dashboard",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_surface_targeting_names_a_catalog",
+  "input": "surface(\"dashboard\")\nroot = Gauge(0.5)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "dashboard",
+     "components": [
+      {
+       "id": "root",
+       "component": "Gauge",
+       "@catalogId": "conformance/custom",
+       "value": 0.5
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified",
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_delete_surface",
+  "input": "deleteSurface(\"dashboard\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "deleteSurface": {
+     "surfaceId": "dashboard"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_delete_surface_with_a_keyword_argument",
+  "input": "deleteSurface(surfaceId=\"dashboard\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "deleteSurface": {
+     "surfaceId": "dashboard"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_two_surfaces_in_one_block",
+  "input": "surface(\"first\")\nroot = Text(\"One\")\nsurface(\"second\")\nroot = Text(\"Two\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "first",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "One"
+      }
+     ]
+    }
+   },
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "second",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Two"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_function_call",
+  "input": "notify(\"Saved\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "callRendererFunction": {
+     "functionCallId": "call_1",
+     "callFunction": {
+      "catalogId": "conformance/agent_functions",
+      "@call": "notify",
+      "args": {
+       "message": "Saved"
+      }
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "agent_functions"
+  ]
+ },
+ {
+  "name": "test_compile_express_function_call_action",
+  "input": "root = Button(label, openUrl(\"https://example.com\"))\nlabel = Text(\"Open the docs\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "functionCall": {
+         "@call": "openUrl",
+         "args": {
+          "url": "https://example.com"
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Open the docs"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_variable_is_inlined_where_it_is_used",
+  "input": "ctx = {itemId: \"42\"}\nroot = Button(label, Event(\"submit\", ctx))\nlabel = Text(\"Submit\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Button",
+       "child": "label",
+       "action": {
+        "event": {
+         "name": "submit",
+         "context": {
+          "itemId": "42"
+         }
+        }
+       }
+      },
+      {
+       "id": "label",
+       "component": "Text",
+       "text": "Submit"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_event_variable_is_inlined_at_each_use",
+  "input": "submit = Event(\"submit\")\nroot = Column([save, send])\nsave = Button(saveLabel, submit)\nsend = Button(sendLabel, submit)\nsaveLabel = Text(\"Save\")\nsendLabel = Text(\"Send\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "save",
+        "send"
+       ]
+      },
+      {
+       "id": "save",
+       "component": "Button",
+       "child": "saveLabel",
+       "action": {
+        "event": {
+         "name": "submit"
+        }
+       }
+      },
+      {
+       "id": "send",
+       "component": "Button",
+       "child": "sendLabel",
+       "action": {
+        "event": {
+         "name": "submit"
+        }
+       }
+      },
+      {
+       "id": "saveLabel",
+       "component": "Text",
+       "text": "Save"
+      },
+      {
+       "id": "sendLabel",
+       "component": "Text",
+       "text": "Send"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_trailing_optional_arguments_may_be_omitted",
+  "input": "root = TextField(\"Email\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Email"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_string_containing_an_equals_sign",
+  "input": "root = Text(\"width=100\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "width=100"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_comments_are_ignored",
+  "input": "# The greeting the user asked for.\n-- SQL-style single-line comment.\nroot = Text(\"Hello\")  // the only component\n/* Nothing follows, but a block\n   comment spanning lines still ends the block cleanly. */",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_semicolons_and_trailing_commas",
+  "input": "root = Column([first, second,]); first = Text(\"One\"); second = Text(\"Two\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "first",
+        "second"
+       ]
+      },
+      {
+       "id": "first",
+       "component": "Text",
+       "text": "One"
+      },
+      {
+       "id": "second",
+       "component": "Text",
+       "text": "Two"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_statement_spans_several_lines",
+  "input": "root = Card(\n  body\n)\nbody = Text(\"Hello\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "body"
+      },
+      {
+       "id": "body",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_bare_path_is_the_whole_bound_value",
+  "input": "root = Column(_template($/names, nameRow))\nnameRow = Text($)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Column",
+       "children": {
+        "componentId": "nameRow",
+        "path": "/names"
+       }
+      },
+      {
+       "id": "nameRow",
+       "component": "Text",
+       "text": {
+        "@path": ""
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_several_checks_in_one_list",
+  "input": "root = TextField(\"Zip\", $/zip, _, [?required(\"Zip is required\"), ?regex(r\"^[0-9]{5}$\", \"Must be five digits\")])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Zip",
+       "value": {
+        "@path": "/zip"
+       },
+       "@checks": [
+        {
+         "condition": {
+          "@call": "required",
+          "args": {
+           "value": {
+            "@path": "/zip"
+           }
+          }
+         },
+         "message": "Zip is required"
+        },
+        {
+         "condition": {
+          "@call": "regex",
+          "args": {
+           "value": {
+            "@path": "/zip"
+           },
+           "pattern": "^[0-9]{5}$"
+          }
+         },
+         "message": "Must be five digits"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_check_without_a_message_still_carries_one",
+  "input": "root = TextField(\"Email\", $/email, _, [?required])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Email",
+       "value": {
+        "@path": "/email"
+       },
+       "@checks": [
+        {
+         "condition": {
+          "@call": "required",
+          "args": {
+           "value": {
+            "@path": "/email"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "expect_present": [
+   "/0/createSurface/components/0/@checks/0/message"
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_empty_block_is_a_parse_error",
+  "input": "",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_syntax_error_is_a_parse_error",
+  "input": "root = Text(\"Hello\"",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unknown_component_is_a_validation_error",
+  "input": "root = Sparkline([1, 2, 3])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_undeclared_property_is_a_validation_error",
+  "input": "root = Text(\"Hello\", tooltip=\"Greeting\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_missing_required_property_is_a_validation_error",
+  "input": "root = Button(label)\nlabel = Text(\"Save\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_value_outside_an_enum_is_a_validation_error",
+  "input": "root = Text(\"Hello\", variant=\"headline\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_binding_a_static_property_is_a_validation_error",
+  "input": "root = Gauge($/value)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_unknown_function_is_a_validation_error",
+  "input": "root = Text(titleCase(\"hello\"))",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_empty_argument_is_a_parse_error",
+  "input": "root = TextField(,)",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_unexpected_character_is_a_parse_error",
+  "input": "root = ^Text(\"Hello\")",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_template_without_a_component_is_a_parse_error",
+  "input": "root = Column(_template($/items))",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_list_of_numbers",
+  "input": "root = Chart([10, 20, 30], \"Sales\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/custom",
+     "components": [
+      {
+       "id": "root",
+       "component": "Chart",
+       "values": [
+        10,
+        20,
+        30
+       ],
+       "caption": "Sales"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_number_with_exponent",
+  "input": "root = Gauge(2.5e-7)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/custom",
+     "components": [
+      {
+       "id": "root",
+       "component": "Gauge",
+       "value": 2.5e-7
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_number_forms_match_json",
+  "input": "root = Chart([.5, -.25, 1e2, 1E-2, +3, 1.], \"Mixed\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/custom",
+     "components": [
+      {
+       "id": "root",
+       "component": "Chart",
+       "values": [
+        0.5,
+        -0.25,
+        100,
+        0.01,
+        3,
+        1
+       ],
+       "caption": "Mixed"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_integers_exact_to_2_pow_53",
+  "input": "root = Chart([9007199254740991, -9007199254740991], \"Limits\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/custom",
+     "components": [
+      {
+       "id": "root",
+       "component": "Chart",
+       "values": [
+        9007199254740991,
+        -9007199254740991
+       ],
+       "caption": "Limits"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_number_out_of_range_is_a_parse_error",
+  "input": "root = Gauge(1e999)",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_exponent_without_digits_is_a_parse_error",
+  "input": "root = Gauge(1e)",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_inline_id_collision_is_a_validation_error",
+  "input": "root_child = Text(\"c2\")\nroot = Card(Text(\"c1\"))",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_inline_array_id_collision_is_a_validation_error",
+  "input": "root_children_1 = Text(\"conflict\")\nroot = Column([Text(\"a\"), Text(\"b\")])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_checks_on_uncheckable_component_is_a_validation_error",
+  "input": "root = Text(\"hi\", [?required])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_check_with_value_on_uncheckable_component_is_a_validation_error",
+  "input": "root = Text(\"hi\", [?required($/name)])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_components_without_root_is_update_components",
+  "input": "some_var = Text(\"Hi\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "updateComponents": {
+     "surfaceId": "default_surface",
+     "components": [
+      {
+       "id": "some_var",
+       "component": "Text",
+       "text": "Hi"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_duplicate_property_is_a_validation_error",
+  "input": "root = Text(\"hi\", text=\"duplicate\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_undeclared_function_parameter_is_a_validation_error",
+  "input": "root = Button(Text(\"hi\"), action=openUrl(\"https://example.com\", badArg=1))",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_duplicate_function_parameter_is_a_validation_error",
+  "input": "root = Button(Text(\"hi\"), action=openUrl(\"https://example.com\", url=\"https://other.com\"))",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_component_outside_pinned_surface_catalog_is_a_validation_error",
+  "input": "surface(\"s1\", catalogId=\"conformance/simplified\")\nroot = Gauge(30)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified",
+   "custom"
+  ]
+ },
+ {
+  "name": "test_compile_express_surface_targeting_unknown_catalog_is_a_validation_error",
+  "input": "surface(\"main\", catalogId=\"unknown\")\nroot = Text(\"hi\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_non_identifier_id_from_v1_0_is_a_validation_error",
+  "input": "root = Column([t]); t = Text(\"x\", id=\"main-title\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_sql_style_comment_and_edge_newlines_repaired",
+  "input": "-- Greeting surface\nroot = Text(\"\nHello -- world\n\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello -- world"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_split_identifier_and_split_path_repaired",
+  "input": "greeting_\nlabel = Text($/user/\nname)\nroot = Card(\n  greeting_\n  label\n)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "greeting_label",
+       "component": "Text",
+       "text": {
+        "@path": "/user/name"
+       }
+      },
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "greeting_label"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_triple_quoted_strings_not_corrupted_by_line_joins",
+  "input": "c1 = Text(\"\"\"Colors: red, green\nblue, yellow\"\"\")\nc2 = Text(\"\"\"Shopping list:\napples\npears = 2 kg\"\"\")\nc3 = Text(\"\"\"Price in $/\nmonth\"\"\")\nroot = Column([c1, c2, c3])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "c1",
+       "component": "Text",
+       "text": "Colors: red, green\nblue, yellow"
+      },
+      {
+       "id": "c2",
+       "component": "Text",
+       "text": "Shopping list:\napples\npears = 2 kg"
+      },
+      {
+       "id": "c3",
+       "component": "Text",
+       "text": "Price in $/\nmonth"
+      },
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "c1",
+        "c2",
+        "c3"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_missing_comma_between_defined_variables_is_a_parse_error",
+  "input": "header = Text(\"H\")\nbody = Text(\"B\")\nheaderbody = Text(\"HB\")\nroot = Column([header\nbody])",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_skips_optional_enums_to_weight",
+  "input": "t = Text(\"Hello\", 2)\nroot = Column([t], 1)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/weighted",
+     "components": [
+      {
+       "id": "t",
+       "component": "Text",
+       "text": "Hello",
+       "weight": 2
+      },
+      {
+       "id": "root",
+       "component": "Column",
+       "children": [
+        "t"
+       ],
+       "weight": 1
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_does_not_skip_non_enum_optional_property",
+  "input": "root = Image(\"https://example.com/a.png\", 200)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_followed_by_more_args_is_a_validation_error",
+  "input": "t = Text(\"Hello\")\nroot = Column([t], 2, \"center\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_split_data_path_not_joined_across_assignment",
+  "input": "data = $/user/\nroot = Text(\"hi\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "hi"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_multiline_kwargs_not_treated_as_declared_lhs",
+  "input": "root = Card(\n  child = Text(\"Hello\")\n)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "root_child"
+      },
+      {
+       "id": "root_child",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_skips_optional_enum_to_ref_resolved_dynamic_number",
+  "input": "root = Slider(50)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/weighted",
+     "components": [
+      {
+       "id": "root",
+       "component": "Slider",
+       "value": 50
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_does_not_skip_required_enum",
+  "input": "root = Status(1, state = \"active\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_ambiguous_two_numeric_targets_is_validation_error",
+  "input": "root = DualMetric(10)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_target_in_kwargs_is_validation_error",
+  "input": "root = Text(\"Hello\", 2, weight = 1)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_sql_comment_inside_comment_or_triple_string_preserved",
+  "input": "// comment with -- dash\nroot = Text(\"\"\"Value -- with dashes\"\"\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Value -- with dashes"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_split_identifier_one_half_resolves_not_joined",
+  "input": "header = Text(\"H\")\nroot = Column([header\nsuffix])",
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_skips_optional_enum_to_level_when_last_arg",
+  "input": "root = Meter(\"CPU\", 75)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/weighted",
+     "components": [
+      {
+       "id": "root",
+       "component": "Meter",
+       "label": "CPU",
+       "level": 75
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_positional_number_followed_by_more_args_pins_exact_assignment",
+  "input": "root = Meter(\"CPU\", 75, \"High priority\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "weighted"
+  ]
+ },
+ {
+  "name": "test_compile_express_raw_newline_in_plain_string_preserved",
+  "input": "root = Text(\"Hello\nWorld\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello\nWorld"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literal_keeps_keys_named_like_express_constructs",
+  "input": "root = Probe({variable: \"m\", path: \"p\", call: \"c\", check: \"k\", skipped: true, kind: \"map\", count: 6})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "variable": "m",
+        "path": "p",
+        "call": "c",
+        "check": "k",
+        "skipped": true,
+        "kind": "map",
+        "count": 6
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literal_with_one_key_named_like_a_construct",
+  "input": "root = Probe({variable: \"m\"})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "variable": "m"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literal_keeps_quoted_keys_named_like_constructs",
+  "input": "root = Probe({\"variable\": \"m\", \"path\": \"p\", \"count\": 6})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "variable": "m",
+        "path": "p",
+        "count": 6
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literal_string_value_ignores_a_variable_of_the_same_name",
+  "input": "m = \"replacement\"\nroot = Probe({variable: \"m\", count: 6})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "variable": "m",
+        "count": 6
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literal_value_still_resolves_a_variable_reference",
+  "input": "label = \"hi\"\nroot = Probe({variable: label, title: label})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "variable": "hi",
+        "title": "hi"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_literals_in_function_arguments_keep_their_keys",
+  "input": "root = Probe(series(count=6, variable=\"m\", item={variable: \"inner\", nested: {path: \"deep\", call: \"c\"}}))",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/literal_map",
+     "components": [
+      {
+       "id": "root",
+       "component": "Probe",
+       "payload": {
+        "@call": "series",
+        "args": {
+         "count": 6,
+         "variable": "m",
+         "item": {
+          "variable": "inner",
+          "nested": {
+           "path": "deep",
+           "call": "c"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_map_with_call_like_keys_still_rejects_bindings",
+  "input": "root = Probe({event: \"e\", functionCall: \"f\", \"@call\": \"c\", inner: $/y})",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_skipped_outside_an_argument_is_a_validation_error",
+  "input": "root = Probe({items: [_]})",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_check_options_with_other_keys_is_a_validation_error",
+  "input": "root = TextField(\"Email\", $/email, _, [?required(\"Email is required\", {catalogId: \"conformance/forms\", extra: 1})])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_variable_cycle_is_a_validation_error",
+  "input": "a = {next: b}\nb = a\nroot = Probe(a)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "literal_map"
+  ]
+ },
+ {
+  "name": "test_compile_express_check_options_with_null_catalog_id_is_a_validation_error",
+  "input": "root = TextField(\"Email\", $/email, _, [?required({catalogId: null})])",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_update_scope_root_non_map_is_validation_error",
+  "input": "surface(\"s1\")\n$/ = 5",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_unassigned_variable_in_value_slot_is_validation_error",
+  "input": "root = Text(missing_var)",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_sentinel_tags_inside_strings_and_comments_preserved",
+  "input": "<a2ui>\n/* comment mentioning </a2ui> */\nroot = Text(\"Literal </a2ui> and <a2ui> tags\")\n</a2ui>",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Literal </a2ui> and <a2ui> tags"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_surface_extensions_variable_reference",
+  "input": "surface(\"main\", extensions=ext)\next = {surfaceTheme: \"dark\"}\nroot = Text(\"Hello\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "main",
+     "catalogId": "conformance/simplified",
+     "metadata": {
+      "extensions": {
+       "surfaceTheme": "dark"
+      }
+     },
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_surface_extensions_on_update_scope_is_validation_error",
+  "input": "surface(\"main\", update=true, extensions={surfaceTheme: \"dark\"})\nc1 = Text(\"Hello\")",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_empty_extensions_preserved",
+  "input": "surface(\"main\", extensions={})\nroot = Text(\"Hello\", extensions={})",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "main",
+     "catalogId": "conformance/simplified",
+     "metadata": {
+      "extensions": {}
+     },
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "Hello",
+       "@metadata": {
+        "extensions": {}
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_extensions_top_level_call_is_validation_error",
+  "input": "root = Text(\"Hello\", extensions=openUrl(\"https://example.com\"))",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_extensions_nested_component_call_is_validation_error",
+  "input": "root = Text(\"Hello\", extensions={nested: Text(\"World\")})",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_extensions_nested_event_is_validation_error",
+  "input": "root = Text(\"Hello\", extensions={onTap: Event(\"tap\")})",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_call_renderer_or_agent_function",
+  "input": "notify(\"Saved\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "callRendererFunction": {
+     "functionCallId": "call_1",
+     "callFunction": {
+      "catalogId": "conformance/agent_functions",
+      "@call": "notify",
+      "args": {
+       "message": "Saved"
+      }
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "agent_functions"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_call_agent_only_function",
+  "input": "peek(\"mood\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "callRendererFunction": {
+     "functionCallId": "call_1",
+     "callFunction": {
+      "catalogId": "conformance/agent_functions",
+      "@call": "peek",
+      "args": {
+       "key": "mood"
+      }
+     }
+    }
+   }
+  ],
+  "catalogs": [
+   "agent_functions"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_call_renderer_only_function_is_validation_error",
+  "input": "formatString(\"abc\")",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "formatString"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_standalone_call_user_activation_function_is_validation_error",
+  "input": "openUrl(\"https://example.com\")",
+  "expect_error": {
+   "category": "ValidationError",
+   "message": "openUrl"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_renderer_only_function_in_component_check_is_allowed",
+  "input": "root = TextField(\"Name\", $/name, _, [?required(\"Name is required\")])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/forms",
+     "components": [
+      {
+       "id": "root",
+       "component": "TextField",
+       "label": "Name",
+       "value": {
+        "@path": "/name"
+       },
+       "@checks": [
+        {
+         "condition": {
+          "@call": "required",
+          "args": {
+           "value": {
+            "@path": "/name"
+           }
+          }
+         },
+         "message": "Name is required"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "forms"
+  ]
+ },
+ {
+  "name": "test_compile_express_option_object_coercion_with_one_of_databinding",
+  "input": "root = ToggleGroup([\"Day\", \"Week\"])",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/union_express",
+     "components": [
+      {
+       "id": "root",
+       "component": "ToggleGroup",
+       "options": [
+        {
+         "label": "Day",
+         "value": "Day"
+        },
+        {
+         "label": "Week",
+         "value": "Week"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "union_express"
+  ]
+ },
+ {
+  "name": "test_compile_express_one_of_option_property_allows_data_binding",
+  "input": "root = ToggleGroup($/choices)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/union_express",
+     "components": [
+      {
+       "id": "root",
+       "component": "ToggleGroup",
+       "options": {
+        "@path": "/choices"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "union_express"
+  ]
+ },
+ {
+  "name": "test_compile_express_raw_triple_quoted_code_is_kept_byte_exact",
+  "input": "code = Text(r\"\"\"\n// comment -- not Express /* block */ # hash\nconst re = /^\\d+\\t\\n$/, tag = \"<a2ui></a2ui>\";\nsurface(\"no\")\nroot = Text(\"no\")\nconst s = `v=${x} $/path`, q = 'it\\'s \"ok\"';\n\"\"\")\nroot = Card(code)",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "code",
+       "component": "Text",
+       "text": "\n// comment -- not Express /* block */ # hash\nconst re = /^\\d+\\t\\n$/, tag = \"<a2ui></a2ui>\";\nsurface(\"no\")\nroot = Text(\"no\")\nconst s = `v=${x} $/path`, q = 'it\\'s \"ok\"';\n"
+      },
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "code"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_express_escaped_triple_quoted_string_with_quotes",
+  "input": "root = Text(\"\"\"say \\\"\\\"\\\"hi\\\"\\\"\\\"\nto C:\\\\temp \\\"you\\\"\"\"\")",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "default_surface",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Text",
+       "text": "say \"\"\"hi\"\"\"\nto C:\\temp \"you\""
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ }
+]

@@ -9,6 +9,7 @@
  * @module
  */
 import { host, invalid, port, readSettings, required } from './ado-net.ts';
+export { AdoNetConnectionStringSyntaxError } from './tokenize-ado-net.ts';
 
 /** Connection settings for SQL Server authentication. Keep the result private. */
 export interface MssqlConnectionSettings {

@@ -1,18 +1,13 @@
-%% otel-traceparent — trace context propagation (offline Mermaid source for otel-traceparent.svg)
 flowchart LR
-  In["Inbound<br/>traceparent"]
-
-  subgraph Trace["one trace id"]
-    SvcSpan["Service span<br/>handler"]
-    WorkerSpan["Worker span<br/>job"]
-    SagaSpan["Saga span<br/>step"]
+  accTitle: One trace across processes
+  inbound["Inbound request<br/><code>traceparent</code>"]:::outside
+  subgraph trace["One trace id"]
+    service(["Service span<br/>handler"])
+    worker(["Worker span<br/>job"])
+    saga(["Saga span<br/>step"])
+    service -->|enqueue, propagated| worker
+    worker -->|continued| saga
   end
-
-  In --> SvcSpan
-  SvcSpan -->|enqueue propagated| WorkerSpan
-  WorkerSpan -->|continued| SagaSpan
-
-  Otlp["OTLP collector"]
-  SvcSpan -.->|export spans| Otlp
-  WorkerSpan -.->|export spans| Otlp
-  SagaSpan -.->|export spans| Otlp
+  otlp[("OTLP collector")]
+  inbound --> service
+  trace -. export spans .-> otlp

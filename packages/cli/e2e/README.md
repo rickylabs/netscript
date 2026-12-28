@@ -64,6 +64,17 @@ writes on a copy of the seeded database before the app starts. It opens the samp
 that a person sees only their own workspaces, adds a site, sends events to it as a website does, and
 waits until the report counts them.
 
+### Finance starter
+
+`scaffold.finance` creates the finance back office and runs setup. With SQLite it runs
+`showcase/database/finance-database_test.ts.template` on a copy of the seeded database (verifying
+transactional audit atomicity + rollback, append-only `audit_logs` triggers, `expenses` self-approval
+`CHECK` constraint, 4-step Better Auth multi-provider continuity, concurrent CSV import retry
+idempotency, and concurrent last-Owner locking). Against the running Aspire app it proves
+multi-provider sign-in, invoices, expense approvals, custom roles, CSV import/retry/export, audit
+log, and signed local webhook delivery. Set `FINANCE_BROWSER=1` to run the Chromium check across all
+eight main screens in light and dark mode at desktop and 390 px widths.
+
 ### Shop starter
 
 `scaffold.showcase` follows the documented steps of the `shop` starter in one pass: init, setup,

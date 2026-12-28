@@ -1,0 +1,357 @@
+/* Architecture: four levels as tabs, the code of one of them, and what the service has. */
+.levels {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.levels__tabs {
+  grid-column: 1 / span 3;
+  display: grid;
+}
+
+.levels__tabs button {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(56px, 6.3vw, 96px) 1fr;
+  align-items: center;
+  min-height: clamp(104px, 10.4vw, 152px);
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  transition: color .24s var(--curve);
+  touch-action: manipulation;
+}
+
+.levels__tabs b {
+  font-weight: 500;
+  font-size: clamp(64px, 7.4vw, 112px);
+  line-height: .8;
+  letter-spacing: -.06em;
+  margin-left: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.levels__tabs strong {
+  display: block;
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 28px;
+  letter-spacing: -.02em;
+  color: var(--subtle);
+  transition: color .24s var(--curve);
+}
+
+.levels__tabs small {
+  display: block;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--subtle);
+  margin-top: 3px;
+  text-wrap: pretty;
+}
+
+.levels__tabs [aria-selected=true],
+.levels__tabs [aria-selected=true] strong {
+  color: var(--ink);
+}
+
+.levels__tabs [aria-selected=true] small {
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .levels__tabs button:hover,
+  .levels__tabs button:hover strong {
+    color: var(--ink);
+  }
+}
+
+.levels__panel {
+  grid-column: 4 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  min-height: clamp(456px, 41.6vw, 608px);
+}
+
+.levels__code {
+  grid-column: 1 / span 6;
+  display: grid;
+  padding-left: clamp(0px, 1.7vw, 24px);
+  align-items: start;
+}
+
+.levels__code > * {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+
+.levels__code > .levels__text {
+  grid-area: 1 / 1;
+  max-width: 29em;
+  font-size: 17px;
+  line-height: 26px;
+  padding: 0 0 26px;
+  min-height: 104px;
+  color: var(--ink);
+}
+
+.levels__code > [data-in] {
+  animation: appear .3s var(--curve);
+}
+
+.levels__features {
+  grid-column: 7 / -1;
+  padding-left: clamp(0px, 4vw - 30px, 48px);
+}
+
+.levels__features li {
+  padding: 0 0 13px;
+  transition: color .18s var(--curve), opacity .18s var(--curve);
+}
+
+.levels__features b {
+  display: block;
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 23px;
+  letter-spacing: -.01em;
+}
+
+.levels__features code {
+  display: block;
+  font-size: 12.5px;
+  line-height: 17px;
+  letter-spacing: -.02em;
+  color: var(--muted);
+}
+
+.levels__features li[data-off] b {
+  font-weight: 400;
+  color: var(--subtle);
+}
+
+.levels__features li[data-off] code {
+  color: var(--subtle);
+}
+
+.fig[data-on] .levels__features li:not([data-lit]) {
+  opacity: .5;
+}
+
+@media (max-width: 1399px) and (min-width: 900px) {
+  .levels__code {
+    padding-right: clamp(28px, 96px - 4.2vw, 64px);
+  }
+
+  .levels .code {
+    font-size: 13px;
+    letter-spacing: -.035em;
+  }
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .levels__features {
+    padding-left: 10px;
+  }
+
+  .levels__tabs button {
+    grid-template-columns: 56px 1fr;
+  }
+
+  .levels__tabs small {
+    display: none;
+  }
+
+  .levels__features b {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .levels__features code {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  .levels,
+  .levels__tabs {
+    display: contents;
+  }
+
+  .levels {
+    display: grid;
+    grid-template-columns: none;
+  }
+
+  .levels__tabs button {
+    grid-template-columns: 72px 1fr;
+    min-height: 88px;
+    padding: 14px 0;
+  }
+
+  .levels__tabs b {
+    font-size: 68px;
+  }
+
+  .levels__tabs strong {
+    font-size: 21px;
+    line-height: 26px;
+  }
+
+  .levels__tabs small {
+    font-size: 14px;
+    line-height: 19px;
+  }
+
+  .levels__panel {
+    display: block;
+    grid-column: auto;
+    min-height: 0;
+  }
+
+  .levels__code {
+    display: block;
+    padding: 6px 0 0;
+  }
+
+  .levels__code > .levels__text {
+    padding: 18px 0 34px;
+    min-height: 0;
+    font-size: 16px;
+    line-height: 25px;
+  }
+
+  .levels__features {
+    display: none;
+  }
+
+  .levels .note > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .levels .note code {
+    font-size: 12px;
+    letter-spacing: -.02em;
+  }
+}
+
+/* The branches from the code to the features. The script draws them. */
+.branches {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.branches path {
+  fill: var(--bar);
+  transition: fill .18s var(--curve);
+}
+
+/* On the ground level the way in is your own. */
+.levels[data-at='0'] .branches [data-name='authn'] {
+  fill: var(--ink);
+}
+
+.fig[data-on] .branches path {
+  fill: var(--track);
+}
+
+.fig .branches path[data-lit] {
+  fill: var(--ink);
+}
+
+.branches[data-grow=wait] path {
+  clip-path: inset(-9px 100% -9px -9px);
+}
+
+.branches[data-grow=run] path {
+  animation: grow .9s calc(var(--n, 0)*50ms) var(--curve) both;
+}
+
+@keyframes grow {
+  from {
+    clip-path: inset(-9px 100% -9px -9px);
+  }
+
+  to {
+    clip-path: inset(-9px);
+  }
+}
+
+/* The branches start inside the code, so its focus mark is a bar at the left instead of a frame. */
+.levels .code:focus-visible {
+  outline-color: transparent;
+  box-shadow: -10px 0 0 var(--canvas), -13px 0 0 var(--ink);
+}
+
+/* On a narrow screen a feature stands under its line of code. */
+.note {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .branches {
+    display: none;
+  }
+
+  .note {
+    position: relative;
+    display: block;
+    white-space: normal;
+    font: 400 14px/20px var(--sans);
+    letter-spacing: 0;
+    padding: 5px 0 5px calc(var(--i, 0)*1ch + 26px);
+    color: var(--muted);
+  }
+
+  .note::before {
+    content: '';
+    position: absolute;
+    left: calc(var(--i, 0)*1ch + 4px);
+    top: 0;
+    height: 100%;
+    width: 1.5px;
+    background: var(--edge);
+  }
+
+  .note::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--i, 0)*1ch + 4px);
+    top: 0;
+    width: 15px;
+    height: 16px;
+    border: solid var(--edge);
+    border-width: 0 0 1.5px 1.5px;
+    border-bottom-left-radius: 12px;
+  }
+
+  .ln + .note {
+    padding-top: 8px;
+  }
+
+  .ln + .note::after {
+    height: 19px;
+  }
+
+  .note:not(:has(+.note))::before {
+    height: 4px;
+  }
+
+  .note:not(:has(+.note)) {
+    padding-bottom: 12px;
+  }
+
+  .note b {
+    font-weight: 500;
+    color: var(--ink);
+  }
+}

@@ -1,7 +1,7 @@
 {
-  "prisma": [
+  "drizzle": [
     "deno.json",
-    "src/adapters/prisma-team-member-repository.ts",
+    "src/adapters/drizzle-team-member-repository.ts",
     "src/adapters/record-activity.ts",
     "src/application/team-member.ts",
     "src/domain/record-activity.ts",

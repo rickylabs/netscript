@@ -1,0 +1,15 @@
+/** Guard every finance back-office screen: require sign-in and an assigned team role. */
+import { redirect } from '@app/lib/calls.ts';
+import { requireAccount } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.middleware(async (ctx) => {
+  const account = await requireAccount(ctx.req);
+  if (account instanceof Response) return account;
+  if (!account.role) return redirect(appRoutes.noAccess.href());
+  ctx.state.account = account;
+  const response = await ctx.next();
+  response.headers.set('cache-control', 'private, no-store');
+  return response;
+});

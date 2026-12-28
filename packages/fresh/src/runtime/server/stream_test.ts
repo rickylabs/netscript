@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from '@std/assert';
 import { h } from 'preact';
 import { Suspense } from 'preact/compat';
 import {
+  createIncrementalStreamingResponse,
   renderToStream,
   type StreamingRenderable,
   type StreamingRenderer,
@@ -186,4 +187,55 @@ Deno.test('normal completion and renderer failures release the lock before a lat
     assertEquals(source.locked, false);
     request.abort();
   }
+});
+
+Deno.test('createIncrementalStreamingResponse isolates a failing chunk and streams remaining chunks', async () => {
+  const errors: unknown[] = [];
+  const res = createIncrementalStreamingResponse(
+    h('main', null, h('div', { id: 'a' }), h('div', { id: 'b' }), h('div', { id: 'c' })),
+    [
+      { slotId: 'a', render: () => Promise.resolve('<p>first</p>') },
+      { slotId: 'b', render: () => Promise.reject(new Error('middle boom')) },
+      {
+        slotId: 'c',
+        render: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          return '<p>last</p>';
+        },
+      },
+    ],
+    {
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  const html = await res.text();
+  assertEquals(errors.length, 1);
+  assertEquals((errors[0] as Error).message, 'middle boom');
+  assertEquals(html.includes('<p>first</p>'), true);
+  assertEquals(html.includes('<p>last</p>'), true);
+});
+
+Deno.test('createIncrementalStreamingResponse isolates a synchronous chunk.render() throw', async () => {
+  const errors: unknown[] = [];
+  const res = createIncrementalStreamingResponse(
+    h('main', null, h('div', { id: 'a' }), h('div', { id: 'b' })),
+    [
+      {
+        slotId: 'a',
+        render: () => {
+          throw new Error('sync render boom');
+        },
+      },
+      { slotId: 'b', render: () => Promise.resolve('<p>survivor</p>') },
+    ],
+    {
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  const html = await res.text();
+  assertEquals(errors.length, 1);
+  assertEquals((errors[0] as Error).message, 'sync render boom');
+  assertEquals(html.includes('<p>survivor</p>'), true);
 });

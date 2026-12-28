@@ -34,6 +34,34 @@ const triggersManifest: PluginManifest = definePlugin(
     entrypoint: './services/src/main.ts',
   })
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
+  .withDatabaseSpaces([{
+    id: 'ns_triggers',
+    dialect: 'postgres',
+    module: '@netscript/plugin-triggers/database/postgres',
+    export: 'nsTriggersSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-triggers/database/postgres',
+        export: 'nsTriggersSpace',
+      },
+      mysql: {
+        module: '@netscript/plugin-triggers/database/mysql',
+        export: 'nsTriggersSpace',
+      },
+      mssql: {
+        module: '@netscript/plugin-triggers/database/mssql',
+        export: 'nsTriggersSpace',
+      },
+      sqlite: {
+        module: '@netscript/plugin-triggers/database/sqlite',
+        export: 'nsTriggersSpace',
+      },
+      turso: {
+        module: '@netscript/plugin-triggers/database/sqlite',
+        export: 'nsTriggersTursoSpace',
+      },
+    },
+  }])
   .withRuntimeConfigTopics([
     { name: TRIGGERS_PLUGIN_ID, schemaPath: './runtime/triggers.schema.json' },
   ])
@@ -80,7 +108,6 @@ const triggersManifest: PluginManifest = definePlugin(
 /** Plugin manifest for NetScript triggers. */
 export const triggersPlugin: PluginManifest = triggersManifest;
 
-export { TRIGGERS_API_DEFAULT_PORT } from '../constants.ts';
 export {
   TRIGGERS_API_SERVICE_NAME,
   TRIGGERS_PLUGIN_ID,

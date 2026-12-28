@@ -33,7 +33,7 @@ The queue, the run records and the idempotency keys share one Redis-compatible s
 | Your tables | SQLite or PostgreSQL | Kept | Kept |
 | Queued job | Garnet or Redis | Lost | Kept |
 | Run record | Garnet or Redis | Lost | Kept |
-| Saga state | Garnet or Redis, or SQL tables with `NETSCRIPT_SAGA_STORE=prisma` | Lost, or kept in SQL | Kept |
+| Saga state | Garnet or Redis, or SQL tables with `NETSCRIPT_SAGA_STORE=database` | Lost, or kept in SQL | Kept |
 
 <!-- role: callout -->
 **Local Garnet keeps its data in memory.** We queued a job with no worker running and restarted Garnet. `workers-api` had returned `triggered: true`. The job did not run. Set `NetScript.Cache.garnet.DataPath` in `appsettings.json`, then run `netscript generate aspire`.

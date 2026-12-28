@@ -263,7 +263,7 @@ const entries = [require.resolve('lmdb'),
 const addons = [];
 for (const [index, entry] of entries.entries()) {
   const name = index === 0 ? 'lmdb' : 'msgpackr-extract';
-  const version = index === 0 ? '3.5.7' : '3.0.4';
+  const version = index === 0 ? '3.5.12' : '3.0.7';
   const directory = index === 0 ? dirname(dirname(entry)) : dirname(entry);
   const manifest: unknown = JSON.parse(await Deno.readTextFile(join(directory, 'package.json')));
   assert(typeof manifest === 'object' && manifest !== null && 'name' in manifest &&

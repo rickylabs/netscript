@@ -36,6 +36,7 @@ export type {
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
   TriggerIdempotencyPort,
+  TriggerIdempotencyTerminalStatus,
   TriggerIngressPort,
   TriggerIngressRequest,
   TriggerIngressResponse,

@@ -130,16 +130,16 @@ start it less often in `triggers/totals-schedule.ts`.
 | The words around these figures | `apps/{{appName}}/lib/report-texts.ts` |
 | How often the live page asks for new numbers | `apps/{{appName}}/islands/LiveReport.tsx` |
 | Workspaces, members and sites | `workspaces.ts` and `sites.ts` in `services/analytics/src/application/` |
-| How the service reads and saves data | the files `prisma-*.ts` in `services/analytics/src/adapters/` |
+| How the service reads and saves data | the files `drizzle-*.ts` in `services/analytics/src/adapters/` |
 | Sign-in, codes, sessions and their limits | `services/analytics/src/adapters/sign-in.ts` |
 | Email | `services/analytics/src/adapters/mail.ts` |
-| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| Tables and sample data | `database/{{dbEngine}}/spaces/app/schema.ts` and `database/{{dbEngine}}/scripts/seed.ts` |
 | The script of the websites | `apps/{{appName}}/static/collect.js` |
 | The pages | `apps/{{appName}}/routes/workspaces/` |
 | The links in the sidebar | `apps/{{appName}}/lib/workspace-navigation.ts` |
 
 Change the contract first, then the service, then the page. After a change to the tables, run
-`deno task netscript db migrate` and `deno task netscript db generate`.
+`deno task netscript db generate` and `deno task netscript db migrate`.
 `deno task --cwd services/analytics test` runs the tests of the service.
 
 ## Before you publish the application

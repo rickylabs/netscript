@@ -2,8 +2,8 @@ import { assert, assertEquals } from '@std/assert';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { BasicTracerProvider } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import {
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -20,8 +20,8 @@ import { createOtelAiTelemetryPort } from '../../ai.ts';
 
 Deno.test('OTel AI adapter exports chat and tool spans with provider usage', async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   const telemetry = createOtelAiTelemetryPort({ tracer: provider.getTracer('test') });
   const model = createFakeChatModelProvider('demo:model', [

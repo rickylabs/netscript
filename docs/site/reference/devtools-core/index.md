@@ -6,7 +6,9 @@ title: '@netscript/devtools-core'
 # `@netscript/devtools-core`
 
 The contribution spine for NetScript plugin UI, plus the DevTools payload family. A plugin's
-frontend export yields one envelope per payload family. The host negotiates each envelope's
+frontend export yields one envelope per payload family.
+
+The host negotiates each envelope's
 `(family, major)` with `negotiateEnvelope`, routes it to the projection that renders it with
 `routeEnvelope`, assigns every installation a `ContributionIdentity`, matches each contribution's
 zone with `resolveZoneTarget`, and orders every zone with `orderContributions`. Every outcome a host

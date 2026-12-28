@@ -63,7 +63,7 @@ const MISSING_ROW_ID = 2_147_483_647;
 const CRUD_BY_ID_PATH = '/users/{id}';
 const CRUD_404_METHODS = ['get', 'patch', 'delete'] as const;
 
-const [appHost = '', projectRoot = '', database = 'postgres'] = Deno.args;
+const [appHost = '', projectRoot = '', database = 'main'] = Deno.args;
 
 if (import.meta.main) await verifyLiveDbEndpoint();
 

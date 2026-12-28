@@ -923,16 +923,6 @@ class SmokeRunner {
       command: [this.#options.aspireCommand, 'restore'],
     });
     await this.#runCommand({
-      id: 'db-codegen-offline',
-      title: 'Generate database clients before starting Aspire',
-      cwd: join(this.projectRoot, 'database', this.#options.db),
-      command: ['deno', 'task', 'db:generate'],
-      env: {
-        DATABASE_URL: 'postgres://postgres:postgres@localhost:5432/postgres',
-        POSTGRES_URI: 'postgres://postgres:postgres@localhost:5432/postgres',
-      },
-    });
-    await this.#runCommand({
       id: 'generate-plugin-registry',
       title: 'Generate plugin registry',
       cwd: this.projectRoot,
@@ -963,7 +953,7 @@ class SmokeRunner {
     });
     await this.#runCommand({
       id: 'db-generate',
-      title: 'Generate Prisma client and Zod schemas',
+      title: 'Generate Drizzle database migrations',
       cwd: this.projectRoot,
       command: [
         'deno',
@@ -997,9 +987,9 @@ class SmokeRunner {
       join(this.projectRoot, 'auth', 'mod.ts'),
     );
     await this.#ensureExists(
-      'auth-db-contribution-generated',
-      'Auth Prisma contribution generated into the database schema folder',
-      join(this.projectRoot, 'database', 'postgres', 'schema', 'plugins', 'auth', 'auth.prisma'),
+      'auth-db-space-generated',
+      'Auth Drizzle space generated into the database spaces folder',
+      join(this.projectRoot, 'database', 'postgres', 'spaces', 'ns_auth', 'schema.ts'),
     );
     await this.#ensureExists(
       'auth-aspire-helper-generated',

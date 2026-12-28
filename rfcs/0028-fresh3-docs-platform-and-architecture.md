@@ -191,10 +191,9 @@ Every card action must link to a real documentation or reference page in the act
 dead buttons. System Explorer reads the compiled Markdown corpus from the same build, including
 Vento and generated pages. A filesystem scan of raw Markdown would miss both.
 
-Keep the tables and [method section](../docs/site/comparisons/benchmarks.page.ts) at
-`/comparisons/benchmarks/#method`. Retain the
-[`@netscript/charts` dashboard](../apps/docs/islands/Dashboard.tsx) at `/benchmarks/` as an
-additional view. Link back to the method and reconcile the workload, units and receipt for each
+Keep the tables, the [method section](../apps/docs/components/benchmark.tsx) and the
+[`@netscript/charts` dashboard](../apps/docs/islands/Dashboard.tsx) together at `/benchmarks/`.
+`/comparisons/benchmarks/` redirects there. Reconcile the workload, units and receipt for each
 series. Separate runs with different conditions.
 
 ### URL resolution

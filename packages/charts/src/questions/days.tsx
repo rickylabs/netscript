@@ -78,7 +78,9 @@ export interface DaysProps<Row> extends ChartProps {
   readonly href?: (row: Row) => string | undefined;
   /** The time zone in which a day starts. `UTC` by default. */
   readonly timeZone?: string;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'days'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'days'>;
 }
 
@@ -117,7 +119,7 @@ const LONGEST = 5;
  */
 export function Days<Row>(props: DaysProps<Row>): ChartContent {
   const { title, data, focus, href } = props;
-  const form = useForm('days', FORMS, props.form);
+  const form = useForm('days', FORMS, props.form, props.suggest);
   const shared = useSharedSettings();
   const timeZone = props.timeZone ?? shared.timeZone ?? 'UTC';
   const texts = useTexts(props);

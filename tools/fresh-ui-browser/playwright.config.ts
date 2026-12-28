@@ -18,7 +18,7 @@ export default defineConfig({
   testDir: './tests',
   outputDir: OUTPUT_DIR,
   fullyParallel: false,
-  workers: 1,
+  workers: process.env.CI ? 2 : 1,
   retries: 0,
   timeout: 90_000,
   reporter: [

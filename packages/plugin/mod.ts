@@ -19,16 +19,24 @@
  * ```
  */
 
-export { definePlugin } from './src/config/mod.ts';
+export {
+  definePlugin,
+  evaluateDatabaseSpaceCondition,
+  resolveDatabaseSpaceDialectBinding,
+} from './src/config/mod.ts';
 export { PLUGIN_TYPES } from './src/config/mod.ts';
 export type {
   BackgroundProcessorContribution,
   ContractVersionContribution,
   ContributionInput,
-  DbSchemaContribution,
+  DatabaseSpaceCondition,
+  DatabaseSpaceContribution,
+  DatabaseSpaceDialect,
+  DatabaseSpaceDialectBinding,
+  DatabaseSpaceModuleRef,
+  DatabaseSpaceRequirement,
   DependencyContext,
   E2eContribution,
-  MigrationContribution,
   PluginBuilder,
   PluginBuilderState,
   PluginContributions,
@@ -42,6 +50,7 @@ export type {
   RuntimeConfigTopicContribution,
   SdkClientContributionReference,
   ServiceContribution,
+  SpaceRoleGrant,
   StreamTopicContribution,
   TelemetryContribution,
 } from './src/config/mod.ts';
@@ -72,7 +81,7 @@ export {
 export type {
   ExpectedAspire,
   ExpectedContractVersion,
-  ExpectedDbSchema,
+  ExpectedDatabaseSpace,
   ExpectedDependency,
   ExpectedE2eGate,
   ExpectedHelper,
@@ -89,7 +98,7 @@ export type {
   ResolveProbeUrlOptions,
   VerifiableContractContribution,
   VerifiableContributions,
-  VerifiableDbSchemaContribution,
+  VerifiableDatabaseSpaceContribution,
   VerifiableE2eContribution,
   VerifiableNamedContribution,
   VerifiablePluginManifest,

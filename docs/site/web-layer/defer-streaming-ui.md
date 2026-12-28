@@ -7,7 +7,7 @@ order: 9
 
 # Deferred and streaming UI
 
-This page covers slow regions and live regions. `@netscript/fresh/defer` provides `Deferred`, a
+A page can have slow regions and live regions. `@netscript/fresh/defer` provides `Deferred`, a
 Suspense boundary for one promise, and `DeferPage`, a cached region whose refresh behaviour comes
 from a **named policy** instead of per-page conditionals. For regions that must stay live after they
 settle, `@netscript/fresh/streams` keeps TanStack DB collections updated from a durable stream.
@@ -63,7 +63,7 @@ Three costs sit above the swap:
 - **The behaviour has no name.** "Cached first paint, refresh in the background" and "cheap on
   mobile" become a new set of `if`s per page, so similar regions drift apart.
 
-## `Deferred`: one promise, one boundary
+## `Deferred`: a boundary for one promise {#deferred-one-promise-one-boundary}
 
 `Deferred` takes a `promise`, a `fallback` while it is pending, an optional `errorFallback`, and a
 **render-function child**:
@@ -136,7 +136,7 @@ Two props are easy to get wrong:
 `DeferPage` renders a `<Partial name={name}>` containing `component` when there is cached content and
 `fallback` when there is not, followed by a hidden client form that performs the refresh.
 
-{{ comp callout { type: "warning", title: "Two silent misconfigurations" } }}
+{{ comp callout { type: "warning", title: "Falsy component and missing cachedAt" } }}
 <strong>A falsy <code>component</code> is a cache miss.</strong> The check is <code>!!component</code>,
 so <code>0</code>, <code>''</code> and <code>null</code> all render the fallback and start a refresh.
 <strong>No <code>cachedAt</code> means no freshness information</strong>, so the region refreshes on

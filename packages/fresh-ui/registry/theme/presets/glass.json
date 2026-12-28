@@ -4,5 +4,18 @@
   "language": "glass",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "soft",
+    "axis": "inside",
+    "grid": "none",
+    "readout": "flag",
+    "curve": "smooth",
+    "forms": {
+      "time": "area",
+      "share": "arc",
+      "ranking": "line",
+      "spread": "curve"
+    }
+  }
 }

@@ -1,6 +1,4 @@
 import {
-  isPrismaSagaStoreClient,
-  PrismaSagaStore,
   resolveSagaProjectionBackend,
   resolveSagaStoreBackend,
   SAGA_PROJECTION_BACKEND_ENV,
@@ -34,12 +32,16 @@ import {
 } from './saga-delivery.ts';
 import {
   CompositeSagaInstanceProjection,
+  FilteredSagaInstanceProjection,
   KvSagaInstanceProjection,
-  PrismaSagaInstanceProjection,
-  type PrismaSagaInstanceProjectionClient,
   type SagaInstanceProjectionPort,
 } from './saga-instance-projection.ts';
 import { getSagasStreamProducer, SagaStreamInstanceProjection } from '../../streams/producer.ts';
+import {
+  createMultiDialectDrizzleSagaProjection,
+  createMultiDialectDrizzleSagaTransitionStore,
+  isMultiDialectDrizzleSagaDatabaseHandle,
+} from './drizzle-dialect-dispatch.ts';
 
 /** Module importer boundary used by the runtime registry loader. */
 export type SagaRuntimeModuleImporter = (specifier: string) => Promise<unknown>;
@@ -272,13 +274,17 @@ async function resolveCanonicalStore(
   const backend = resolveSagaStoreBackend({ ...input, defaultBackend: 'kv' });
   if (backend === 'kv') return undefined;
   if (!context) {
-    throw new Error('Prisma saga store backend requires a plugin service bootstrap module.');
+    throw new Error(
+      'Drizzle saga store backend requires a database handle with the ns_sagas space.',
+    );
   }
   const client = await context.db.getClient();
-  if (!isPrismaSagaStoreClient(client)) {
-    throw new Error('Sagas database client is missing required Prisma runtime delegates.');
+  if (!isMultiDialectDrizzleSagaDatabaseHandle(client)) {
+    throw new Error(
+      'Drizzle saga store backend requires a database handle with the ns_sagas space.',
+    );
   }
-  return new PrismaSagaStore({ prisma: client });
+  return await createMultiDialectDrizzleSagaTransitionStore(client);
 }
 
 async function resolveProjection(
@@ -293,18 +299,26 @@ async function resolveProjection(
   }
   if (!context) {
     throw new Error(
-      projectionBackend === 'prisma'
-        ? 'Prisma saga projection requires a plugin service bootstrap module.'
-        : 'Saga database archive requires a plugin service bootstrap module.',
+      projectionBackend === 'database'
+        ? 'Drizzle saga projection requires a database handle with the ns_sagas space.'
+        : 'Saga database archive requires a plugin service bootstrap module with the ns_sagas space.',
     );
   }
   const client = await context.db.getClient();
-  if (!isProjectionClient(client)) {
-    throw new Error('Sagas database client is missing required Prisma delegates.');
+  if (!isMultiDialectDrizzleSagaDatabaseHandle(client)) {
+    throw new Error(
+      projectionBackend === 'database'
+        ? 'Drizzle saga projection requires a database handle with the ns_sagas space.'
+        : 'Saga database archive requires a database handle with the ns_sagas space.',
+    );
   }
+  const drizzleProjection = await createMultiDialectDrizzleSagaProjection(client.spaces.ns_sagas);
+  const dbProjection: SagaInstanceProjectionPort = projectionBackend === 'kv'
+    ? new FilteredSagaInstanceProjection(drizzleProjection, retention.archiveToDb)
+    : drizzleProjection;
   const readModelProjection = new CompositeSagaInstanceProjection([
     kvProjection,
-    new PrismaSagaInstanceProjection(client, retention.archiveToDb, projectionBackend),
+    dbProjection,
   ]);
   return withStreamProjection(readModelProjection);
 }
@@ -323,16 +337,6 @@ function withStreamProjection(
     readModelProjection,
     streamProjection,
   ]);
-}
-
-function isProjectionClient(
-  candidate: unknown,
-): candidate is PrismaSagaInstanceProjectionClient {
-  if (!isRecord(candidate)) {
-    return false;
-  }
-  const sagaInstance = candidate.sagaInstance;
-  return isRecord(sagaInstance) && typeof sagaInstance.upsert === 'function';
 }
 
 function withDefaultTelemetry(

@@ -42,7 +42,7 @@ export async function resolveDatabase(
   //   b. Screaming snake: CONNECTION_STRING_POSTGRES
   //   c. DatabaseName URI: POSTGRESDB_URI  (databaseName + "DB_URI")
   //   d. Provider URI:     POSTGRES_URI    (provider + "_URI")
-  //   e. Generic:          DATABASE_URL    (Prisma / common convention)
+  //   e. Generic:          DATABASE_URL    (standard connection URL env var)
   //
   // .env.local typically sets POSTGRESDB_URI and POSTGRES_HOST/PORT via Aspire,
   // NOT ConnectionStrings__postgres.

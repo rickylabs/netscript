@@ -6,6 +6,7 @@
  */
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { safeMessage } from '../../domain/schema/safe-text.ts';
 import type {
   A2uiAction,
   A2uiChildList,
@@ -224,7 +225,7 @@ export class A2uiMacroError extends Error {
       readonly cause?: unknown;
     },
   ) {
-    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    super(safeMessage(message), options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'A2uiMacroError';
     this.code = options.code;
     this.structural = options.structural;

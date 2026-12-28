@@ -8,19 +8,19 @@ next: { label: '3 · Cart contracts', href: '/tutorials/storefront/03-cart-contr
 
 # A typed catalog service
 
-Read the catalog that the scaffold generated: a shared contract, a repository, application logic
-and thin service handlers. Missing records already return a typed `NOT_FOUND`; there is no generic
-error to repair. You will inspect the contract and exercise it through a typed SDK client.
+Inspect the generated shared catalog contract, repository, application logic and thin service
+handlers, then exercise them through a typed SDK client. Missing records already return the typed
+`NOT_FOUND` error; no generic error repair is needed.
 
 {{ comp.learningPath({
   steps: [
-    { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-    { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-    { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-    { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-    { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-    { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-    { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" },
+    { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+    { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+    { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+    { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+    { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+    { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+    { label: "Deploy", href: "/tutorials/storefront/07-deploy/" },
   ],
 }) }}
 
@@ -36,11 +36,13 @@ Use `netscript service list` to confirm the `products` service is configured. Fo
 call the MCP tools `list_api_services`, `list_service_operations` and `get_operation_schema` in
 that order. Open the dashboard at the URL Aspire prints to check resource health.
 
-## Step 1 — Read the generated contract
+## Step 1: Read the generated contract
 
-Open `contracts/versions/v1/products.contract.ts`. The Prisma generator exports `ProductSchema`,
-`ProductCreateInput` and `ProductUpdateInput` through `@database/zod`. `createCrudContract` uses
-those schemas to declare `list`, `getById`, `create`, `update` and `delete`.
+Open `contracts/versions/v1/products.contract.ts`. The Drizzle space DTO barrel
+(`database/postgres/spaces/app/dto.ts`) exports `ProductSchema`, `ProductCreateInput` and
+`ProductUpdateInput` through `@database/dto` (also aliased as `@database/zod`).
+`createCrudContract` uses those schemas to declare `list`, `getById`, `create`, `update` and
+`delete`.
 
 ```ts
 // Excerpt from contracts/versions/v1/products.contract.ts.
@@ -67,13 +69,13 @@ netscript contract inspect products
 `{ data, pagination }`, where pagination includes `page`, `limit`, `total`, `totalPages`,
 `hasNext` and `hasPrev`. The update input is `{ id, data }`.
 
-## Step 2 — Follow the implementation
+## Step 2: Follow the implementation
 
 The generated files divide the work:
 
 - `domain/product.ts` owns list-query and pagination rules.
 - `application/product.ts` owns use cases and a repository interface.
-- `adapters/prisma-product-repository.ts` implements persistence.
+- `adapters/drizzle-product-repository.ts` implements persistence.
 - `routers/v1.ts` binds contract procedures to the application.
 - `router.ts` creates the versioned router from the repository.
 
@@ -92,20 +94,20 @@ getById: v1.products.getById.handler(async ({ input, errors }) => {
 
 `notFound` is imported from `@netscript/contracts`. A missing row becomes the contract's
 `NOT_FOUND` error, which maps to HTTP 404. The handler receives typed input and delegates business
-work to the application; it does not issue Prisma calls itself.
+work to the application; it does not issue Drizzle queries itself.
 
-## Step 3 — Read the service entry point
+## Step 3: Read the service entry point
 
-`services/products/src/main.ts` obtains the database client, constructs the Prisma repository,
-passes it to `createRouter`, and serves the result with `defineService`. Aspire injects the
-listener's `PORT` and the service's dependencies.
+`services/products/src/main.ts` obtains the composed Drizzle database handle, constructs the
+Drizzle repository, passes it to `createRouter`, and serves the result with `defineService`. Aspire
+injects the listener's `PORT` and the service's dependencies.
 
 The router nests the product procedures under `v1.products`. Typed clients use the
 `/api/rpc/v1/products` procedure prefix. The default OpenAPI handler mounts at `/api`; the contract's
 `/products` route becomes `/api/products`. The RPC namespace does not add `/v1` to a declared REST
 path. Use `get_operation_schema` to inspect the actual path instead of guessing it.
 
-## Step 4 — Call the typed catalog
+## Step 4: Call the typed catalog
 
 Inside the generated app, keep the client and query factories together in `lib/products.ts`, as
 shown in chapter 6. The SDK resolves `serviceName: 'products'` through Aspire's injected discovery
@@ -159,6 +161,6 @@ deno task check
 
 ## What you built
 
-A catalog checked through the same contract that its service implements. The generated repository
+A catalog is checked through the same contract that its service implements. The generated repository
 and application own persistence and list policy, the handlers own protocol bindings, and the SDK
-owns discovery and transport. Next, add a cart contract.
+owns discovery and transport. The next step adds a cart contract.

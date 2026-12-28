@@ -1,0 +1,23 @@
+/** Expense approval state machine predicates and strict self-approval ban. */
+import type { ExpenseStatus } from '../../../../contracts/versions/v1/finance.contract.ts';
+
+export const DECIDABLE_EXPENSE_STATUSES: readonly ExpenseStatus[] = [
+  'submitted',
+  'awaiting_approval',
+];
+
+export function canAdvanceExpense(status: ExpenseStatus): boolean {
+  return status === 'submitted';
+}
+
+export function canDecideExpense(status: ExpenseStatus): boolean {
+  return status === 'submitted' || status === 'awaiting_approval';
+}
+
+export function isSelfApproval(submittedById: string, actorUserId: string): boolean {
+  return submittedById === actorUserId;
+}
+
+export function canPayExpense(status: ExpenseStatus): boolean {
+  return status === 'approved';
+}

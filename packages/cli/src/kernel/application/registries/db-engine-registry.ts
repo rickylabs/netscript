@@ -11,6 +11,7 @@ import {
   mysqlProvider,
   postgresProvider,
   sqliteProvider,
+  tursoProvider,
 } from '../../adapters/database/providers/database-providers.ts';
 import { Registry } from '../abstracts/registry.ts';
 
@@ -20,6 +21,7 @@ export const DEFAULT_DB_ENGINE_PROVIDERS: readonly DbEngineProvider[] = Object.f
   mysqlProvider,
   mssqlProvider,
   sqliteProvider,
+  tursoProvider,
 ]);
 
 /** Registry that resolves database engine metadata by engine identifier. */

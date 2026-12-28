@@ -328,7 +328,7 @@ function importHmacKey(secret: string, usages: readonly KeyUsage[]): Promise<Cry
     encodeText(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    usages,
+    [...usages],
   );
 }
 

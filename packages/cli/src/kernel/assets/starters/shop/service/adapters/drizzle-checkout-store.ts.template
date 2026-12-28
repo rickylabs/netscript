@@ -1,0 +1,327 @@
+/** Checkout storage on the project database. */
+import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import { CheckoutStatusSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { Checkout, CheckoutStore } from '../application/checkout.ts';
+import { notForSale, soldOut } from '../domain/cart.ts';
+import { inTx, isDbError } from './drizzle-db.ts';
+import { toOrder } from './drizzle-shop-store.ts';
+
+const {
+  checkoutLines,
+  checkouts,
+  customers,
+  orderGroups,
+  orderLines,
+  orders,
+  products,
+  productVariants,
+  sellers,
+} = appSchema;
+
+/** Leaves a transaction, so the units that it has taken go back. */
+class SoldOut extends Error {}
+
+const toCheckout = <Row extends Omit<Checkout, 'status'> & { status: string }>(
+  row: Row,
+): Checkout => ({ ...row, status: CheckoutStatusSchema.parse(row.status) });
+
+export function createDrizzleCheckoutStore(database: AppDb): CheckoutStore {
+  return {
+    async variants(ids) {
+      if (ids.length === 0) return [];
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          id: productVariants.id,
+          variantName: productVariants.name,
+          variantImage: productVariants.image,
+          price: productVariants.price,
+          stock: productVariants.stock,
+          forSale: productVariants.forSale,
+          slug: products.slug,
+          productName: products.name,
+          productImage: products.image,
+          currency: sellers.currency,
+        })
+          .from(productVariants)
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .innerJoin(sellers, eq(sellers.id, products.sellerId))
+          .where(inArray(productVariants.id, [...ids]))
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        productName: row.productName,
+        variantName: row.variantName,
+        image: row.variantImage ?? row.productImage,
+        price: row.price,
+        currency: row.currency,
+        stock: row.stock,
+        forSale: row.forSale,
+      }));
+    },
+
+    async create({ token, shipping, lines, email, currency, amount, method }) {
+      const findKnown = () =>
+        database.spaces.app.execute(async (d) => {
+          const [row] = await d.select().from(checkouts).where(eq(checkouts.token, token)).limit(1);
+          return row ?? null;
+        });
+      const existing = await findKnown();
+      if (existing) return toCheckout(existing);
+      try {
+        const created = await inTx(database, async (d) => {
+          const now = new Date();
+          const [checkout] = await d.insert(checkouts)
+            .values({
+              token,
+              email,
+              ...shipping,
+              currency,
+              amount,
+              method,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+          if (lines.length > 0) {
+            await d.insert(checkoutLines).values(
+              lines.map(({ variantId, quantity, unitPrice }) => ({
+                checkoutId: checkout!.id,
+                variantId,
+                quantity,
+                unitPrice,
+              })),
+            );
+          }
+          return checkout!;
+        });
+        return toCheckout(created);
+      } catch (error) {
+        // Somebody pressed the button twice, and the other request was faster.
+        if (isDbError(error, 'db.constraint.unique')) {
+          const row = await findKnown();
+          if (row) return toCheckout(row);
+        }
+        throw error;
+      }
+    },
+
+    async find(by) {
+      const row = await database.spaces.app.execute(async (d) => {
+        const where = 'id' in by ? eq(checkouts.id, by.id) : eq(checkouts.token, by.token);
+        const [found] = await d.select().from(checkouts).where(where).limit(1);
+        return found ?? null;
+      });
+      return row && toCheckout(row);
+    },
+
+    async reserve(id) {
+      try {
+        return await inTx(database, async (d) => {
+          const updated = await d.update(checkouts)
+            .set({ status: 'reserved', updatedAt: new Date() })
+            .where(and(eq(checkouts.id, id), eq(checkouts.status, 'open')))
+            .returning({ id: checkouts.id });
+          if (updated.length === 0) return false;
+          const lines = await d.select({
+            variantId: checkoutLines.variantId,
+            quantity: checkoutLines.quantity,
+            variantName: productVariants.name,
+            productName: products.name,
+          })
+            .from(checkoutLines)
+            .innerJoin(productVariants, eq(productVariants.id, checkoutLines.variantId))
+            .innerJoin(products, eq(products.id, productVariants.productId))
+            .where(eq(checkoutLines.checkoutId, id))
+            // Every checkout takes the units in the same order, so two of them cannot block each other.
+            .orderBy(asc(checkoutLines.variantId));
+          for (const { variantId, quantity, variantName, productName } of lines) {
+            // The condition and the change are one statement, so nobody can take the same unit.
+            const taken = await d.update(productVariants)
+              .set({ stock: sql`${productVariants.stock} - ${quantity}` })
+              .where(
+                and(
+                  eq(productVariants.id, variantId),
+                  eq(productVariants.forSale, true),
+                  gte(productVariants.stock, quantity),
+                ),
+              )
+              .returning({ id: productVariants.id });
+            if (taken.length === 0) {
+              // The line was read before another customer took the units, or staff the variant.
+              const [current] = await d.select({
+                stock: productVariants.stock,
+                forSale: productVariants.forSale,
+              })
+                .from(productVariants)
+                .where(eq(productVariants.id, variantId))
+                .limit(1);
+              const name = `${productName} (${variantName})`;
+              throw new SoldOut(
+                current?.forSale ? soldOut(name, current.stock) : notForSale(name),
+              );
+            }
+          }
+          return true;
+        });
+      } catch (error) {
+        if (error instanceof SoldOut) return { soldOut: error.message };
+        throw error;
+      }
+    },
+
+    async pay(id, payment) {
+      const updated = await database.spaces.app.execute((d) =>
+        d.update(checkouts)
+          .set({ status: 'paid', payment, updatedAt: new Date() })
+          .where(and(eq(checkouts.id, id), eq(checkouts.status, 'reserved')))
+          .returning({ id: checkouts.id })
+      );
+      return updated.length > 0;
+    },
+
+    async place(id) {
+      return await inTx(database, async (d) => {
+        const now = new Date();
+        const [checkout] = await d.update(checkouts)
+          .set({ status: 'placed', updatedAt: now })
+          .where(and(eq(checkouts.id, id), eq(checkouts.status, 'paid')))
+          .returning();
+        if (!checkout) return null;
+        const lines = await d.select({
+          variantId: checkoutLines.variantId,
+          quantity: checkoutLines.quantity,
+          unitPrice: checkoutLines.unitPrice,
+          sku: productVariants.sku,
+          variantName: productVariants.name,
+          productName: products.name,
+          sellerId: products.sellerId,
+        })
+          .from(checkoutLines)
+          .innerJoin(productVariants, eq(productVariants.id, checkoutLines.variantId))
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .where(eq(checkoutLines.checkoutId, id));
+        const { token, email, name, address, country, currency, amount, payment } = checkout;
+        // Anybody can type an email address, so a purchase does not change a customer that exists.
+        await d.insert(customers)
+          .values({ email, name, address, country })
+          .onConflictDoNothing({ target: customers.email });
+        const [customer] = await d.select({
+          id: customers.id,
+          name: customers.name,
+          email: customers.email,
+          company: customers.company,
+        })
+          .from(customers)
+          .where(eq(customers.email, email))
+          .limit(1);
+        const [group] = await d.insert(orderGroups)
+          .values({
+            token,
+            payment,
+            customerId: customer!.id,
+            currency,
+            amount,
+            shippingName: name,
+            shippingAddress: address,
+            shippingCountry: country,
+            createdAt: now,
+          })
+          .returning();
+        const createdOrders = [];
+        const bySeller = Map.groupBy(lines, (line) => line.sellerId);
+        for (const [sellerId, sellerLines] of bySeller) {
+          const [inserted] = await d.insert(orders)
+            .values({
+              groupId: group!.id,
+              sellerId,
+              // The reference contains the number of the row, so it follows in the next statement.
+              reference: crypto.randomUUID(),
+              status: 'paid',
+              amount: sellerLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0),
+              currency,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning({ id: orders.id });
+          if (sellerLines.length > 0) {
+            await d.insert(orderLines).values(
+              sellerLines.map((line) => ({
+                orderId: inserted!.id,
+                variantId: line.variantId,
+                sku: line.sku,
+                productName: line.productName,
+                variantName: line.variantName,
+                quantity: line.quantity,
+                unitPrice: line.unitPrice,
+              })),
+            );
+          }
+          const [finalOrder] = await d.update(orders)
+            .set({ reference: `SO-${10_000 + inserted!.id}`, updatedAt: new Date() })
+            .where(eq(orders.id, inserted!.id))
+            .returning();
+          createdOrders.push(toOrder({ ...finalOrder!, customer: customer! }));
+        }
+        return createdOrders;
+      });
+    },
+
+    async release(id, from, problem) {
+      return await inTx(database, async (d) => {
+        const updated = await d.update(checkouts)
+          .set({ status: 'cancelling', problem, updatedAt: new Date() })
+          .where(and(eq(checkouts.id, id), eq(checkouts.status, from)))
+          .returning({ id: checkouts.id });
+        if (updated.length === 0) return false;
+        if (from === 'open') return true;
+        const lines = await d.select({
+          variantId: checkoutLines.variantId,
+          quantity: checkoutLines.quantity,
+        })
+          .from(checkoutLines)
+          .where(eq(checkoutLines.checkoutId, id))
+          .orderBy(asc(checkoutLines.variantId));
+        for (const { variantId, quantity } of lines) {
+          await d.update(productVariants)
+            .set({ stock: sql`${productVariants.stock} + ${quantity}` })
+            .where(eq(productVariants.id, variantId));
+        }
+        return true;
+      });
+    },
+
+    async close(id) {
+      const updated = await database.spaces.app.execute((d) =>
+        d.update(checkouts)
+          .set({ status: 'cancelled', updatedAt: new Date() })
+          .where(and(eq(checkouts.id, id), eq(checkouts.status, 'cancelling')))
+          .returning({ id: checkouts.id })
+      );
+      return updated.length > 0;
+    },
+
+    async unfinished(since) {
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.select({ id: checkouts.id })
+          .from(checkouts)
+          .where(
+            and(
+              inArray(checkouts.status, ['open', 'reserved', 'paid', 'cancelling']),
+              lt(checkouts.updatedAt, since),
+            ),
+          )
+          .orderBy(asc(checkouts.updatedAt))
+          .limit(100);
+        const ids = rows.map(({ id }) => id);
+        if (ids.length === 0) return [];
+        // They go to the end of the line. A checkout that fails every time must not stop the others.
+        await d.update(checkouts)
+          .set({ updatedAt: new Date() })
+          .where(and(inArray(checkouts.id, ids), lt(checkouts.updatedAt, since)));
+        return ids;
+      });
+    },
+  };
+}

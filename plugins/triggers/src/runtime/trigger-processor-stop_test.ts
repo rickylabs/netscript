@@ -1,15 +1,22 @@
 import { assertEquals } from '@std/assert';
 import { deadline } from 'jsr:@std/async@^1';
 import { stub } from 'jsr:@std/testing@^1/mock';
-import { DenoKvAdapter } from '@netscript/kv';
-import { defineFileWatch } from '@netscript/plugin-triggers-core/builders';
+import { DenoKvAdapter, MemoryKvAdapter } from '@netscript/kv';
+import { defineFileWatch, defineWebhook } from '@netscript/plugin-triggers-core/builders';
+import type {
+  TriggerEvent,
+  TriggerEventId,
+  TriggerId,
+} from '@netscript/plugin-triggers-core/domain';
 import {
   CronTriggerSchedulerAdapter,
   WatchersFileWatcherAdapter,
 } from '@netscript/plugin-triggers-core/adapters';
 import { createTriggerProcessor } from '@netscript/plugin-triggers-core/runtime';
 import {
+  createKvTriggerEnabledStateStore,
   KvTriggerDlqStore,
+  KvTriggerEventStore,
   KvTriggerIdempotencyStore,
 } from '@netscript/plugin-triggers-core/stores';
 import { startTriggerProcessorRuntime } from './trigger-processor.ts';
@@ -87,3 +94,59 @@ for (const sourceFails of [false, true]) {
     }
   });
 }
+
+Deno.test('startTriggerProcessorRuntime enforces KV enabledState so disabled triggers are not recovered', async () => {
+  await using kv = new MemoryKvAdapter();
+  const enabledState = createKvTriggerEnabledStateStore({ kv });
+  const eventStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+  const triggerId = 'disabled-webhook' as TriggerId;
+  await enabledState.setEnabled(triggerId, false);
+
+  const pendingEvent: TriggerEvent<'webhook'> = {
+    id: 'evt_disabled_bg' as TriggerEventId,
+    triggerId,
+    kind: 'webhook',
+    status: 'pending',
+    payload: { body: { ok: true }, headers: {}, method: 'POST', path: '/webhooks/disabled' },
+    attempt: 0,
+    detectedAt: '2026-10-31T00:00:00.000Z',
+    updatedAt: '2026-10-31T00:00:00.000Z',
+    idempotencyKey: 'disabled-bg-1',
+  };
+  await eventStore.save(pendingEvent);
+
+  let runs = 0;
+  const definition = defineWebhook(
+    () => {
+      runs += 1;
+      return Promise.resolve([]);
+    },
+    { id: triggerId, path: '/webhooks/disabled', verifier: 'memory' },
+  );
+
+  const controller = new AbortController();
+  const scheduler = new CronTriggerSchedulerAdapter({ schedulerOptions: { provider: 'memory' } });
+  const watcher = new WatchersFileWatcherAdapter({
+    watcherFactory: () => ({
+      async *watch() {},
+      stop: () => {},
+    }),
+  });
+
+  const running = startTriggerProcessorRuntime({
+    signal: controller.signal,
+    kv,
+    definitions: [definition],
+    scheduler,
+    fileWatcher: watcher,
+  });
+  try {
+    // Allow startup recovery sweep to execute.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assertEquals(runs, 0, 'Background runtime must not recover events for disabled triggers');
+    assertEquals((await eventStore.load(pendingEvent.id))?.status, 'pending');
+  } finally {
+    controller.abort();
+    await running;
+  }
+});

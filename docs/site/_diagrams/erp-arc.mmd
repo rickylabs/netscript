@@ -1,0 +1,13 @@
+flowchart TB
+  accTitle: The path of a product file
+  file["<code>products_2024.csv</code><br/>an SAP export job drops it into <code>.data/incoming/products</code>"]:::outside
+  cron(["Cron, scheduled trigger<br/>nightly re-sync until cutover"])
+  enqueue["<code>enqueueJob('import-products')</code>"]
+  queue[("Queue provider<br/>Deno KV → Redis / RabbitMQ<br/>sized for backfill bursts in config")]
+  job(["<code>import-products</code><br/>a durable worker job"])
+  normalize(["normalize-sap transform task<br/>sandboxed deno subprocess<br/>SAP shape → Dynamics shape"])
+  file -->|defineFileWatch fires on 'create'| enqueue
+  cron --> enqueue
+  enqueue --> queue
+  queue --> job
+  job -->|parses and records the raw SAP rows| normalize

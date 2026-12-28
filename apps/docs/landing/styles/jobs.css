@@ -1,0 +1,344 @@
+/* Background jobs: the timeline, the transaction of a command, and four kinds of work. */
+.timeline > svg {
+  width: 100%;
+  height: 338px;
+  overflow: visible;
+}
+
+.timeline text {
+  font-family: var(--sans);
+  font-size: 15px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline .lane {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -.014em;
+  fill: var(--ink);
+}
+
+.timeline .strong {
+  fill: var(--ink);
+}
+
+.timeline .error {
+  fill: var(--err);
+}
+
+.timeline .strand {
+  stroke: var(--ink);
+  stroke-linecap: round;
+}
+
+.timeline .job {
+  fill: var(--ink);
+}
+
+.timeline .waiting {
+  fill: var(--bar);
+}
+
+.timeline .call {
+  fill: var(--sig);
+}
+
+.timeline .failed {
+  fill: var(--fail);
+}
+
+.timeline .pause {
+  fill: var(--ink);
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: -.02em;
+}
+
+.timeline .number {
+  font-weight: 500;
+  fill: var(--on-ink);
+}
+
+.timeline .on-red {
+  fill: #fff;
+}
+
+.timeline__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  align-items: center;
+  margin-top: 48px;
+}
+
+.timeline__controls p {
+  flex: 1 1 380px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--muted);
+  padding-left: clamp(0px, 1.6vw, 24px);
+  text-wrap: pretty;
+  min-height: 52px;
+}
+
+/* One transaction: each row it writes is a body on the strand from BEGIN to COMMIT. */
+.command {
+  grid-column: 8 / -1;
+  padding-left: clamp(0px, 1.7vw, 24px);
+}
+
+.command__key {
+  margin-top: 24px;
+  font-size: 13.5px;
+  line-height: 22px;
+  letter-spacing: -.025em;
+}
+
+.command__key span {
+  color: var(--muted);
+}
+
+.command__writes {
+  position: relative;
+  margin-top: 20px;
+  padding-left: 58px;
+}
+
+.command__writes svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 100%;
+  overflow: visible;
+  fill: var(--track);
+}
+
+.command__writes svg + svg {
+  fill: var(--ink);
+}
+
+.command__edge {
+  font-size: 14px;
+  line-height: 24px;
+  letter-spacing: .02em;
+}
+
+.command ol {
+  margin: 22px 0;
+}
+
+.command li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 16px;
+  align-items: baseline;
+  transition: color .24s var(--curve);
+}
+
+.command li + li {
+  margin-top: 24px;
+}
+
+.command .no {
+  position: absolute;
+  left: -58px;
+  top: 0;
+  width: 36px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 28px;
+  color: var(--subtle);
+  transition: color .12s var(--curve);
+}
+
+.command li[data-full] .no {
+  color: var(--on-ink);
+}
+
+.command li strong {
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+}
+
+.command li code {
+  font-size: 12.5px;
+  line-height: 20px;
+  letter-spacing: -.03em;
+  color: var(--muted);
+}
+
+.command li span {
+  grid-column: 1 / -1;
+  font: 400 13.5px/22px var(--mono);
+  letter-spacing: -.025em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+
+.command li[data-off],
+.command li[data-off] :is(strong, span, code) {
+  color: var(--subtle);
+}
+
+.command li[data-off] strong {
+  font-weight: 400;
+}
+
+.command__after {
+  margin-top: 24px;
+  padding-left: 58px;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--muted);
+  text-wrap: balance;
+  min-height: 75px;
+}
+
+.kinds .fig {
+  margin-top: clamp(28px, 3vw, 44px);
+}
+
+.kinds .facts {
+  min-height: clamp(420px, 34vw, 500px);
+}
+
+.turn {
+  padding-bottom: clamp(96px, 11vw, 176px);
+}
+
+.turn__ask {
+  font-size: clamp(21px, 2.1vw, 32px);
+  line-height: 1.35;
+  letter-spacing: -.018em;
+  color: var(--muted);
+  max-width: 24em;
+  text-wrap: balance;
+}
+
+.turn__answer {
+  font-weight: 500;
+  font-size: clamp(58px, 13.4vw, 208px);
+  line-height: .95;
+  letter-spacing: -.055em;
+  margin: clamp(20px, 2.4vw, 36px) 0 0 -.05em;
+  white-space: nowrap;
+}
+
+@media (max-width: 759px) {
+  .turn__answer {
+    font-size: 16vw;
+  }
+}
+
+@media (max-width: 899px) {
+  .kinds .facts {
+    min-height: 0;
+  }
+
+  .timeline__controls {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 14px;
+  }
+
+  .timeline__controls [value=enqueue] {
+    grid-column: 1 / -1;
+  }
+
+  .timeline__controls .btn {
+    padding: 0 6px;
+    font-size: 14px;
+  }
+
+  .timeline__controls p {
+    grid-column: 1 / -1;
+    padding: 0;
+    font-size: 16px;
+    line-height: 25px;
+    min-height: 100px;
+  }
+
+  .timeline > svg {
+    height: 345px;
+  }
+
+  .timeline text {
+    font-size: 14px;
+  }
+
+  .timeline .lane {
+    font-size: 17px;
+  }
+
+  .timeline .number {
+    font-size: 13px;
+  }
+
+  .timeline .pause {
+    font-size: 20px;
+  }
+
+  .command {
+    margin-top: 40px;
+    padding: 0;
+  }
+
+  .command .toggle {
+    width: 100%;
+  }
+
+  .command .toggle button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  .command__writes {
+    padding-left: 52px;
+  }
+
+  .command .no {
+    left: -52px;
+  }
+
+  .command li strong {
+    font-size: 18px;
+    line-height: 26px;
+  }
+
+  .command .no {
+    line-height: 26px;
+    font-size: 14px;
+  }
+
+  .command li code {
+    font-size: 12px;
+  }
+
+  .command li span {
+    font-size: 12.5px;
+  }
+
+  .command__after {
+    padding-left: 52px;
+  }
+}
+
+@media (max-width: 374px),(min-width: 900px) and (max-width: 1199px) {
+  .command li code {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .timeline__controls {
+    grid-template-columns: 1fr;
+  }
+}

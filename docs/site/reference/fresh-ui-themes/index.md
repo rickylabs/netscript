@@ -26,7 +26,7 @@ The map holds these files:
 
 | Keys | Content |
 | --- | --- |
-| `registry/theme/presets/*.css`, `registry/theme/presets/*.json` | Preset stylesheets and their resolved metadata |
+| `registry/theme/presets/*.css`, `registry/theme/presets/*.json` | Preset stylesheets, metadata and chart settings |
 | `registry/theme/tokens.json` | The generated three-tier token catalog |
 | `../../docs/design-system/themes/**` | Each theme's `DESIGN.md` and `SKILL.md` |
 | `../../docs/design-system/token-presets/**` | Token-only preset specifications |

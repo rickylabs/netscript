@@ -379,7 +379,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict table in
+Measured 2026-12-23. This table uses the same 54 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |
@@ -396,6 +396,12 @@ Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict 
 | `packages/contracts` | 1 — Small Contract |
 | `packages/cron` | 2 — Integration |
 | `packages/database` | 2 — Integration |
+| `packages/database-drizzle` | 2 — Integration |
+| `packages/database-drizzle-mssql` | 2 — Integration |
+| `packages/database-drizzle-mysql` | 2 — Integration |
+| `packages/database-drizzle-postgres` | 2 — Integration |
+| `packages/database-drizzle-sqlite` | 2 — Integration |
+| `packages/database-drizzle-turso` | 2 — Integration |
 | `packages/devtools-core` | 1 — Small Contract |
 | `packages/directory-ldap` | 2 — Integration |
 | `packages/email` | 2 — Integration |
@@ -417,7 +423,6 @@ Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict 
 | `packages/plugin-streams-core` | 3 — Runtime/Behavior |
 | `packages/plugin-triggers-core` | 3 — Runtime/Behavior |
 | `packages/plugin-workers-core` | 3 — Runtime/Behavior |
-| `packages/prisma-adapter-mysql` | 2 — Integration |
 | `packages/push-fcm` | 2 — Integration |
 | `packages/push-webpush` | 2 — Integration |
 | `packages/queue` | 2 — Integration |

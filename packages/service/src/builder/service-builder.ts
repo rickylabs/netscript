@@ -9,10 +9,10 @@
  *
  * @example
  * ```typescript
- * import { createService, type Database, type ServiceRouter } from '@netscript/service';
+ * import { createService, type DbHealthPort, type ServiceRouter } from '@netscript/service';
  *
  * declare const router: ServiceRouter;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * const running = await createService(router, { name: 'users', version: '1.0.0' })
  *   .withCors()
@@ -43,12 +43,13 @@ import type { HealthCheck, HealthCheckAdapterOptions } from '../primitives/healt
 import type {
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
+  DbExecutionContextResolver,
   RunningService,
   ServeOptions,
   ServiceApp,
   ServiceHandler,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceRouteMethod,
   ServiceRouter,
@@ -89,8 +90,13 @@ export interface ServiceBuilder<
   /** Adds database context, health, and readiness wiring. */
   withDatabase(
     db: DbContext,
-    healthCheckDb?: Database,
+    healthCheckDb?: ServiceHealthDatabase,
     healthCheckOptions?: HealthCheckAdapterOptions,
+  ): ServiceBuilder<TRouter, TCustom>;
+
+  /** Binds trusted per-request `DbExecutionContext` from the verified oRPC principal. */
+  withDbExecutionContext(
+    resolver: DbExecutionContextResolver,
   ): ServiceBuilder<TRouter, TCustom>;
 
   /** Adds a custom health check. */
@@ -254,7 +260,7 @@ export interface ServiceBuilder<
    * ```typescript
    * const running = await createService(router, { name: 'users' })
    *   .onShutdown(async () => {
-   *     await db.$disconnect();
+   *     await db.close();
    *   })
    *   .serve({ port: 3000 });
    *

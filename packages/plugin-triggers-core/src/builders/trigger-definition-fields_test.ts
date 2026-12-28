@@ -1,4 +1,5 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
+import { TriggersError } from '../domain/mod.ts';
 import { defineFileWatch, defineScheduledTrigger, defineWebhook } from './mod.ts';
 
 Deno.test('trigger builders preserve optional name and enabled fields', () => {
@@ -33,4 +34,47 @@ Deno.test('trigger builders preserve optional name and enabled fields', () => {
   assertEquals(Object.isFrozen(webhook), true);
   assertEquals(Object.isFrozen(scheduled), true);
   assertEquals(Object.isFrozen(fileWatch), true);
+});
+
+Deno.test('trigger builders preserve concurrency, retry, circuitBreaker, and deduplication policies', () => {
+  const webhook = defineWebhook(() => Promise.resolve([]), {
+    id: 'webhook-burst',
+    path: '/burst',
+    verifier: 'memory',
+    concurrency: { limit: 24 },
+    retry: {
+      maxAttempts: 5,
+      initialDelayMs: 50,
+      maxDelayMs: 500,
+      backoffMultiplier: 2,
+      jitter: false,
+    },
+    circuitBreaker: {
+      failureThreshold: 3,
+      cooldownMs: 1_000,
+      probeIntervalMs: 500,
+    },
+    deduplication: {
+      ttlMs: 30_000,
+      payloadHashFallback: true,
+    },
+  });
+
+  assertEquals(webhook.concurrency?.limit, 24);
+  assertEquals(webhook.retry?.maxAttempts, 5);
+  assertEquals(webhook.circuitBreaker?.failureThreshold, 3);
+  assertEquals(webhook.deduplication?.ttlMs, 30_000);
+  assertEquals(Object.isFrozen(webhook.concurrency), true);
+
+  assertThrows(
+    () =>
+      defineWebhook(() => Promise.resolve([]), {
+        id: 'invalid-concurrency',
+        path: '/invalid',
+        verifier: 'memory',
+        concurrency: { limit: 0 },
+      }),
+    TriggersError,
+    'positive integer',
+  );
 });

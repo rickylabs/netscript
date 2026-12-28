@@ -35,6 +35,9 @@ import { Overlays } from './gap-overlays-fixture.tsx';
 import { Navigation } from './gap-navigation-fixture.tsx';
 import { Calendars } from './gap-calendar-fixture.tsx';
 import { Forms } from './gap-forms-fixture.tsx';
+import { FloatingSurfaces } from './gap-floating-fixture.tsx';
+import { NestedMenus } from './gap-nested-menu-fixture.tsx';
+import { LinkPreviews } from './gap-link-preview-fixture.tsx';
 import { Toasts } from './gap-toast-fixture.tsx';
 import { h, hydrate, render, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
@@ -117,6 +120,15 @@ if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1'
 } else if (parameters.get('fixture') === 'foundations') {
   // The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone.
   render(<Foundations />, app);
+} else if (parameters.get('fixture') === 'link-preview') {
+  // Its first contact is a part of the tests, so nothing else may listen for the pointer.
+  render(<LinkPreviews />, app);
+} else if (parameters.get('fixture') === 'floating') {
+  // Its menus open against the edges of the page, so it has the page for itself.
+  render(<FloatingSurfaces />, app);
+} else if (parameters.get('fixture') === 'nested-menus') {
+  // Its menus open against the edges of the page, so it has the page for itself.
+  render(<NestedMenus />, app);
 } else if (parameters.get('fixture') === 'toast') {
   // So does the fixed-position toast, whose lifecycle tests patch timers and listeners.
   render(<Toasts />, app);

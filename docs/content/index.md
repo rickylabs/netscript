@@ -134,7 +134,7 @@ deno task build
 - [Desktop apps and signed releases](/reference/cli/deploy-desktop-release/)
 - [Fresh UI](/reference/fresh-ui/) _117 components and blocks in your project_
 - [Themes and design tokens](/guides/ui/change-the-theme/) _24 presets and ns2\_ theme codes_
-- [16 server-rendered charts and plots](/reference/charts/)
+- [17 server-rendered charts and plots](/reference/charts/)
 
 <!-- role: subsection -->
 

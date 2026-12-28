@@ -1,3 +1,8 @@
+import type {
+  DbBottleneckRecommendation,
+  DbRuntimeMetricsSummary,
+} from '../db/db-bottleneck-remediation.ts';
+
 /** NetScript semantic telemetry domains exposed by monitoring tools. */
 export type TelemetryDomain = 'service' | 'worker' | 'saga' | 'trigger' | 'stream';
 /** Monitoring health severity. */
@@ -114,4 +119,8 @@ export interface DbBottleneckSummary {
   readonly sinceUnixMs: number;
   readonly sampleCount: number;
   readonly operations: readonly DbOperationSummary[];
+  /** Present only when real runtime meter samples were supplied (never fabricated zeros). */
+  readonly metrics?: DbRuntimeMetricsSummary;
+  /** Evidence-backed Drizzle remediation advice when bottleneck patterns fire. */
+  readonly recommendations?: readonly DbBottleneckRecommendation[];
 }

@@ -1,6 +1,24 @@
 import { DOMParser } from 'lume/deps/dom.ts';
+import { isAppRoute } from '../../../tools/docs-site/app-routes.ts';
 import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type { DocsSiteManifest, ManifestNode } from '../../../tools/docs-site/manifest/contract.ts';
+
+/** Deliberate channel switcher links jump cleanly to the root of another release mount. */
+export function isChannelSwitchLink(
+  element: { getAttribute(name: string): string | null },
+  attr: string,
+  raw: string,
+): boolean {
+  if (attr !== 'href') return false;
+  const channel = element.getAttribute('data-channel-link');
+  const mount = element.getAttribute('data-channel-mount');
+  return Boolean(
+    channel &&
+      ['stable', 'canary', 'next'].includes(channel) &&
+      mount === '/netscript/' + (channel === 'stable' ? '' : channel + '/') &&
+      raw === 'https://rickylabs.github.io' + mount,
+  );
+}
 
 /** Return logical destinations only after checking the browser's actual URL. */
 export function localReferences(html: string, baseUrl: string, logicalUrl: string): string[] {
@@ -11,7 +29,7 @@ export function localReferences(html: string, baseUrl: string, logicalUrl: strin
   for (const element of document.querySelectorAll('[href], [src], [data-preview-url]')) {
     for (const name of ['href', 'src', 'data-preview-url']) {
       const raw = element.getAttribute(name);
-      if (raw === null) continue;
+      if (raw === null || isChannelSwitchLink(element, name, raw)) continue;
       const url = new URL(raw, current);
       assertInMount(url, base);
       if (url.origin === base.origin) targets.add('/' + url.pathname.slice(base.pathname.length));
@@ -27,7 +45,9 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
   const keys = new Set<string>();
   const files = new Set(assets.map((a) => a.logicalUrl));
   for (const { logicalUrl } of [...pages, ...assets]) {
-    if (keys.has(logicalUrl)) throw new Error('Duplicate destination ' + logicalUrl);
+    if (keys.has(logicalUrl) || isAppRoute(logicalUrl)) {
+      throw new Error('Duplicate destination ' + logicalUrl);
+    }
     if (
       !logicalUrl.startsWith('/') || logicalUrl.startsWith('//') ||
       new URL(logicalUrl, baseUrl).pathname !== logicalUrl
@@ -36,6 +56,7 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
   }
   const pageKeys = new Map(pages.map((p) => [p.logicalUrl, p]));
   const requireTarget = (source: string, href: string) => {
+    if (isAppRoute(href)) return;
     const [path, fragment] = href.split('#');
     const target = pageKeys.get(path.split('?')[0]);
     if (!target) throw new Error(`Dangling target ${href} from ${source}`);
@@ -76,7 +97,8 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
       const url = new URL(raw);
       if (url.origin !== base.origin) continue;
       assertInMount(url, base);
-      if (!keys.has('/' + url.pathname.slice(base.pathname.length))) {
+      const path = '/' + url.pathname.slice(base.pathname.length);
+      if (!keys.has(path) && !isAppRoute(path)) {
         throw new Error('Missing Markdown destination ' + raw);
       }
     }
@@ -104,7 +126,9 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
       if (!files.has(target)) throw new Error(`Missing asset ${target} from ${logicalUrl}`);
     }
     for (const target of localReferences(articleHtml, baseUrl, logicalUrl)) {
-      if (!keys.has(target)) throw new Error(`Missing output ${target} from ${logicalUrl}`);
+      if (!keys.has(target) && !isAppRoute(target)) {
+        throw new Error(`Missing output ${target} from ${logicalUrl}`);
+      }
     }
   }
 }

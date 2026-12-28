@@ -1,0 +1,101 @@
+/** Finance row validators and formula-safe CSV writer. The browser shares the rules of the file. */
+import {
+  EmailSchema,
+  type ImportKind,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  importProblems,
+  importValue,
+  parseAmountToCents,
+} from '../../../../contracts/versions/v1/finance-import.ts';
+
+export {
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  type ParsedCsv,
+  type ParsedCsvRow,
+} from '../../../../contracts/versions/v1/finance-import.ts';
+
+export interface ValidInvoiceImportRow {
+  readonly number: string;
+  readonly customerName: string;
+  readonly customerEmail: string;
+  readonly currency: string;
+  readonly dueDate: string;
+  readonly description: string;
+  readonly amountCents: number;
+}
+
+export interface ValidExpenseImportRow {
+  readonly title: string;
+  readonly category: string;
+  readonly merchant: string;
+  readonly amountCents: number;
+  readonly currency: string;
+  readonly incurredOn: string;
+}
+
+export type ValidatedImportRow =
+  | { readonly valid: true; readonly invoice: ValidInvoiceImportRow }
+  | { readonly valid: true; readonly expense: ValidExpenseImportRow }
+  | { readonly valid: false; readonly errorMessage: string };
+
+export function validateImportRow(
+  kind: ImportKind,
+  headers: readonly string[],
+  fields: readonly string[],
+): ValidatedImportRow {
+  const problems = importProblems(kind, headers, fields);
+  if (problems.length > 0) {
+    return {
+      valid: false,
+      errorMessage: problems.map(({ name, text }) => `${name} ${text}`).join('; '),
+    };
+  }
+  const value = (name: string) => importValue(headers, fields, name);
+  const currency = (value('currency') || 'USD').toUpperCase();
+  const amountCents = parseAmountToCents(value('amount'))!;
+  if (kind === 'invoices') {
+    return {
+      valid: true,
+      invoice: {
+        number: value('number'),
+        customerName: value('customer_name'),
+        customerEmail: EmailSchema.parse(value('customer_email')),
+        currency,
+        dueDate: value('due_date'),
+        description: value('description') || 'Imported line item',
+        amountCents,
+      },
+    };
+  }
+  return {
+    valid: true,
+    expense: {
+      title: value('title'),
+      category: value('category'),
+      merchant: value('merchant'),
+      amountCents,
+      currency,
+      incurredOn: value('incurred_on'),
+    },
+  };
+}
+
+/** Neutralize spreadsheet formula triggers and RFC-4180 quote any CSV cell. */
+export function formatCsvCell(value: string | number | boolean | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+export function serializeCsv(
+  headers: readonly string[],
+  rows: readonly (readonly (string | number | boolean | null | undefined)[])[],
+): string {
+  return [
+    headers.map(formatCsvCell).join(','),
+    ...rows.map((row) => row.map(formatCsvCell).join(',')),
+  ].join('\r\n') + '\r\n';
+}

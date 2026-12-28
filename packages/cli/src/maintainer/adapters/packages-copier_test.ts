@@ -8,11 +8,11 @@ import { copyPluginDirectory, copyWorkspaceDirectory } from './plugin-file-colle
 // created here too instead of tripping the copier's missing-source check.
 const LOCAL_PACKAGES: readonly string[] = SCAFFOLD_WORKSPACE_PACKAGES;
 
-Deno.test('copyLocalPackages keeps mysql adapter engine-specific while resolving database imports', async () => {
+Deno.test('copyLocalPackages copies workspace packages and resolves catalog database imports', async () => {
   const sourceRoot = await Deno.makeTempDir();
   const targetPath = await Deno.makeTempDir();
 
-  for (const packageName of [...LOCAL_PACKAGES, 'prisma-adapter-mysql']) {
+  for (const packageName of LOCAL_PACKAGES) {
     await writePackage(sourceRoot, packageName);
   }
   await writeSourceRootDenoJson(sourceRoot);
@@ -25,13 +25,12 @@ Deno.test('copyLocalPackages keeps mysql adapter engine-specific while resolving
   });
 
   assertEquals(
-    await exists(join(targetPath, 'packages/prisma-adapter-mysql')),
-    false,
+    await exists(join(targetPath, 'packages/database/deno.json')),
+    true,
   );
   const databaseConfig = JSON.parse(
     await Deno.readTextFile(join(targetPath, 'packages/database/deno.json')),
   ) as { exports: Record<string, string>; imports?: Record<string, string> };
-  assertEquals(databaseConfig.exports['./adapters/mysql'], undefined);
   assertEquals(
     databaseConfig.imports?.['@opentelemetry/api'],
     'npm:@opentelemetry/api@^1.9.0',
@@ -42,12 +41,6 @@ Deno.test('copyLocalPackages keeps mysql adapter engine-specific while resolving
   assertEquals(
     sdkConfig.imports?.['@orpc/client'],
     'npm:@orpc/client@^1.16.6',
-  );
-  assertEquals(
-    await exists(
-      join(targetPath, 'packages/database/adapters/mysql.adapter.ts'),
-    ),
-    false,
   );
 
   const rootConfig = JSON.parse(
@@ -62,11 +55,11 @@ Deno.test('copyLocalPackages keeps mysql adapter engine-specific while resolving
   );
 });
 
-Deno.test('copyLocalPackages copies mysql adapter only for mysql engine', async () => {
+Deno.test('copyLocalPackages copies database-drizzle-mysql without legacy engine adapters', async () => {
   const sourceRoot = await Deno.makeTempDir();
   const targetPath = await Deno.makeTempDir();
 
-  for (const packageName of [...LOCAL_PACKAGES, 'prisma-adapter-mysql']) {
+  for (const packageName of LOCAL_PACKAGES) {
     await writePackage(sourceRoot, packageName);
   }
   await writeSourceRootDenoJson(sourceRoot);
@@ -79,34 +72,16 @@ Deno.test('copyLocalPackages copies mysql adapter only for mysql engine', async 
   });
 
   assertEquals(
-    await exists(join(targetPath, 'packages/prisma-adapter-mysql')),
+    await exists(join(targetPath, 'packages/database-drizzle-mysql')),
     true,
   );
-  const databaseConfig = JSON.parse(
-    await Deno.readTextFile(join(targetPath, 'packages/database/deno.json')),
-  ) as { exports: Record<string, string>; imports?: Record<string, string> };
-  assertEquals(
-    databaseConfig.exports['./adapters/mysql'],
-    './adapters/mysql.adapter.ts',
-  );
-  assertEquals(
-    databaseConfig.imports?.['@netscript/prisma-adapter-mysql'],
-    undefined,
-  );
-  assertEquals(
-    await exists(
-      join(targetPath, 'packages/database/adapters/mysql.adapter.ts'),
-    ),
-    true,
-  );
-
   const rootConfig = JSON.parse(
     await Deno.readTextFile(join(targetPath, 'deno.json')),
   ) as {
     workspace: string[];
   };
   assertEquals(
-    rootConfig.workspace.includes('./packages/prisma-adapter-mysql'),
+    rootConfig.workspace.includes('./packages/database-drizzle-mysql'),
     true,
   );
 });
@@ -116,18 +91,12 @@ async function writePackage(root: string, packageName: string): Promise<void> {
   await Deno.mkdir(packageRoot, { recursive: true });
   await Deno.writeTextFile(join(packageRoot, 'mod.ts'), 'export {};\n');
   if (packageName === 'database') {
-    await Deno.mkdir(join(packageRoot, 'adapters'), { recursive: true });
-    await Deno.writeTextFile(
-      join(packageRoot, 'adapters/mysql.adapter.ts'),
-      'export {};\n',
-    );
     await Deno.writeTextFile(
       join(packageRoot, 'deno.json'),
       JSON.stringify({
         name: '@netscript/database',
         exports: {
           '.': './mod.ts',
-          './adapters/mysql': './adapters/mysql.adapter.ts',
         },
         imports: {
           '@opentelemetry/api': 'catalog:',

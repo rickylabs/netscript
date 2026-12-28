@@ -110,6 +110,13 @@
 }
 .ns-dashboard .ns-dashboard__sidebar .workspace-mark { background: #c45a30; }
 .ns-dashboard .ns-dashboard__sidebar .ns-dashboard__nav-item::before { display: none; }
+:root[data-theme] .ns-dashboard .ns-dashboard__sidebar .ns-dashboard__nav-item {
+  min-height: 2.5rem;
+  padding-inline: .75rem;
+  font-size: .875rem;
+  gap: .65rem;
+}
+.ns-dashboard .ns-dashboard__sidebar .ns-dashboard__sidebar-footer { padding: 1.125rem; }
 :root[data-theme] .ns-dashboard .ns-dashboard__sidebar .ns-dashboard__nav-item[aria-current] {
   background: var(--ns-nav-active);
   color: var(--ns-primary);

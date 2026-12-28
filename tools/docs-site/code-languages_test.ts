@@ -53,6 +53,7 @@ Deno.test('unregistered fences and missing highlighter registrations fail closed
       'sql',
       'html',
       'xml',
+      'dockerfile',
     ]
   ) {
     assertCodeLanguage(language, Object.keys(LANGUAGE_LABELS));

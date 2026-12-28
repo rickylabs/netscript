@@ -1,0 +1,154 @@
+/** Expense submission, saga orchestration hooks, and strict non-self-approval decisions. */
+import type {
+  Expense,
+  ExpenseDetail,
+  ExpenseStatus,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { canDecideExpense, isSelfApproval } from '../domain/expenses.ts';
+import type { AuditActor, FinanceJobQueue } from './accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceNotFoundError,
+} from './errors.ts';
+
+export interface ExpenseMutationResult {
+  readonly expense: ExpenseDetail;
+  readonly deliveryIds: readonly number[];
+}
+
+export interface ExpenseStore {
+  list(filter: { readonly status?: ExpenseStatus; readonly search?: string }): Promise<readonly Expense[]>;
+  get(expenseId: number): Promise<ExpenseDetail | null>;
+  getSummary(expenseId: number): Promise<Expense | null>;
+  submit(
+    input: {
+      readonly title: string;
+      readonly category: string;
+      readonly merchant: string;
+      readonly amountCents: number;
+      readonly currency: string;
+      readonly incurredOn: string;
+      readonly notes: string | null;
+    },
+    actor: AuditActor,
+    now: Date,
+  ): Promise<ExpenseMutationResult>;
+  decide(input: {
+    readonly expenseId: number;
+    readonly decision: 'approved' | 'rejected';
+    readonly note: string | null;
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<ExpenseMutationResult | 'not-found' | 'self-approval' | 'already-decided'>;
+  advance(
+    expenseId: number,
+    now: Date,
+  ): Promise<{ readonly expenseId: number; readonly status: ExpenseStatus; readonly transitioned: boolean } | null>;
+  markSagaCompleted(
+    expenseId: number,
+    outcome: 'approved' | 'rejected',
+    now: Date,
+  ): Promise<boolean>;
+  findPendingSagas(olderThan: Date): Promise<readonly number[]>;
+}
+
+export function createExpenses(
+  store: ExpenseStore,
+  jobs: Pick<FinanceJobQueue, 'enqueueExpenseApproval' | 'enqueueWebhookDeliveries'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    list: (filter: { readonly status?: ExpenseStatus; readonly search?: string }) =>
+      store.list(filter),
+
+    get: (expenseId: number) => store.get(expenseId),
+
+    getSummary: (expenseId: number) => store.getSummary(expenseId),
+
+    async submit(
+      actor: AuditActor,
+      input: {
+        readonly title: string;
+        readonly category: string;
+        readonly merchant: string;
+        readonly amountCents: number;
+        readonly currency: string;
+        readonly incurredOn: string;
+        readonly notes?: string;
+      },
+    ): Promise<ExpenseDetail> {
+      const result = await store.submit({
+        ...input,
+        notes: input.notes?.trim() || null,
+      }, actor, now());
+      await jobs.enqueueExpenseApproval(result.expense.id).catch((error) =>
+        console.warn('Expense approval enqueue failed; recovery schedule will reconcile.', error)
+      );
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return result.expense;
+    },
+
+    async decide(
+      actor: AuditActor,
+      input: {
+        readonly expenseId: number;
+        readonly decision: 'approved' | 'rejected';
+        readonly note?: string;
+      },
+    ): Promise<ExpenseDetail> {
+      const existing = await store.getSummary(input.expenseId);
+      if (!existing) throw new FinanceNotFoundError('Expense not found.');
+      if (isSelfApproval(existing.submittedById, actor.id)) {
+        throw new FinanceForbiddenError('You cannot approve or reject your own expense.');
+      }
+      if (!canDecideExpense(existing.status)) {
+        throw new FinanceConflictError('This expense has already been decided.');
+      }
+      const result = await store.decide({
+        expenseId: input.expenseId,
+        decision: input.decision,
+        note: input.note?.trim() || null,
+        actor,
+        now: now(),
+      });
+      if (result === 'not-found') throw new FinanceNotFoundError('Expense not found.');
+      if (result === 'self-approval') {
+        throw new FinanceForbiddenError('You cannot approve or reject your own expense.');
+      }
+      if (result === 'already-decided') {
+        throw new FinanceConflictError('This expense has already been decided.');
+      }
+      await jobs.enqueueExpenseApproval(result.expense.id).catch((error) =>
+        console.warn('Expense approval enqueue failed; recovery schedule will reconcile.', error)
+      );
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return result.expense;
+    },
+
+    async advance(expenseId: number) {
+      const result = await store.advance(expenseId, now());
+      if (!result) throw new FinanceNotFoundError('Expense not found.');
+      return result;
+    },
+
+    async completeSaga(expenseId: number, outcome: 'approved' | 'rejected') {
+      return { expenseId, completed: await store.markSagaCompleted(expenseId, outcome, now()) };
+    },
+
+    async pendingSagas() {
+      const cutoff = new Date(now().getTime() - 15_000);
+      return { expenseIds: [...await store.findPendingSagas(cutoff)] };
+    },
+  };
+}
+
+export type Expenses = ReturnType<typeof createExpenses>;

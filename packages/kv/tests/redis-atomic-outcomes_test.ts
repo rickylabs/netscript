@@ -1,10 +1,12 @@
 /** Owning Redis adapter tests; the command transport is inert before any operation. */
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { WatchError } from 'ioredis';
+import { RedisConnectionManager } from '../adapters/redis/connection.ts';
 import { KvError, RedisKvAdapter } from '../redis.ts';
 import type { AtomicMutation } from '../types/kv-store.ts';
 
 type Reply = (commands: number, attempt: number) => unknown;
-/** ioredis5.11.1 built/utils/index.js51–68: transaction.js passes EXEC through wrapMultiResult.
+/** ioredis@6.2.0 built/utils/index.js:86–104: transaction.js passes EXEC through wrapMultiResult.
  * The pinned normalizer wraps Error as [error], and ordinary details as [null, detail].
  * This source-proven fixture models that normalization before the actual owning adapter runs.
  */
@@ -298,3 +300,69 @@ for (const watch of [undefined, true, false]) {
     );
   });
 }
+
+Deno.test('Redis WatchError retries optimistically as a clean conflict and honors retry budget', async () => {
+  const f = fixture((count, attempt) =>
+    attempt === 1 ? Promise.reject(new WatchError()) : success(count, attempt)
+  );
+  try {
+    assert((await f.kv.atomic([], mutations)).ok);
+    assertEquals(f.attempts(), 2);
+    assertEquals(f.notifications(), 3);
+  } finally {
+    await f.kv.close();
+  }
+
+  const exhausted = fixture(() => Promise.reject(new WatchError()));
+  try {
+    assertEquals(await exhausted.kv.atomic([], mutations), { ok: false });
+    assertEquals(exhausted.attempts(), 5);
+    assertEquals(exhausted.notifications(), 0);
+  } finally {
+    await exhausted.kv.close();
+  }
+});
+
+Deno.test('RedisConnectionManager pins adapter invariants while preserving caller options', () => {
+  const manager = new RedisConnectionManager('redis://127.0.0.1:6379', {
+    protocol: 2,
+    maintNotifications: 'disabled',
+    replyMapping: 'resp3',
+    autoResendUnfulfilledCommands: true,
+  });
+  const options = manager['createRedisOptions']();
+  assertEquals(options.protocol, 2);
+  assertEquals(options.maintNotifications, 'disabled');
+  assertEquals(options.replyMapping, 'legacy');
+  assertEquals(options.autoResendUnfulfilledCommands, false);
+  assertEquals(options.commandTimeout, 10_000);
+  assertEquals(options.clientInfoTag, 'netscript-kv');
+  assertEquals(options.enableOfflineQueue, false);
+  assertEquals(options.enableReadyCheck, true);
+
+  const subOptions = manager['createRedisOptions']('subscriber');
+  assertEquals(subOptions.clientInfoTag, 'netscript-kv-sub');
+
+  const cacheManager = new RedisConnectionManager('redis://127.0.0.1:6379', {}, 'cache');
+  const cacheOptions = cacheManager['createRedisOptions']();
+  assertEquals(cacheOptions.maintNotifications, 'disabled');
+  assertEquals(cacheOptions.clientInfoTag, 'netscript-kv-cache');
+  assertEquals(cacheOptions.commandTimeout, undefined);
+  assertEquals(cacheOptions.autoResendUnfulfilledCommands, false);
+});
+
+Deno.test('Redis atomic retries handoff offline-queue pause without throwing execution_unconfirmed', async () => {
+  const handoffError = new Error(
+    'Command cannot be queued during a connection handoff because enableOfflineQueue is false',
+  );
+  const f = fixture((count, attempt) =>
+    attempt === 1 ? Promise.reject(handoffError) : success(count, attempt)
+  );
+  try {
+    assert((await f.kv.atomic([], mutations)).ok);
+    assertEquals(f.attempts(), 2);
+    assertEquals(f.notifications(), 3);
+  } finally {
+    await f.kv.close();
+  }
+});

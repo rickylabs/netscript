@@ -1,4 +1,4 @@
-import { parse } from 'npm:@babel/parser@7.29.9';
+import { parse, tokTypes } from 'npm:@babel/parser@8.1.9';
 import { z } from 'zod';
 import { walk } from 'jsr:@std/fs@^1.0.0/walk';
 import { globToRegExp, join, normalize, relative } from 'jsr:@std/path@^1.0.0';
@@ -75,10 +75,18 @@ export async function scanFile(path: string): Promise<PreflightFinding[]> {
 
 /** Scan source text for the narrow preflight read patterns. */
 export function scanSource(source: string, path: string): PreflightFinding[] {
-  const dataRanges = sourceDataRanges(source, path);
+  return scanSourceWithParsed(source, path, parsePreflightSource(source, path));
+}
+
+function scanSourceWithParsed(
+  source: string,
+  path: string,
+  parsed: ParsedPreflight | null,
+): PreflightFinding[] {
+  const dataRanges = parsed?.dataRanges ?? [];
   const importMetaPaths = collectImportMetaPathIdentifiers(source, dataRanges);
   return [
-    ...findImportAttributes(source, path, dataRanges),
+    ...findImportAttributes(source, path, parsed),
     ...findIdentifierReads(source, path, importMetaPaths, dataRanges),
     ...findInlineReads(source, path, dataRanges),
     ...findImportMetaFileUrlConversions(source, path, dataRanges),
@@ -90,6 +98,12 @@ interface SourceDataRange {
   end: number;
 }
 
+interface ParsedPreflight {
+  readonly program: unknown;
+  readonly dataRanges: readonly SourceDataRange[];
+  readonly hasErrors: boolean;
+}
+
 const sourceTokenSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
@@ -97,22 +111,20 @@ const sourceTokenSchema = z.object({
 });
 
 const sourceDataTokenKinds: ReadonlySet<string> = new Set([
-  'string',
-  'template',
-  'regexp',
-  'jsxText',
+  tokTypes.string.label,
+  tokTypes.templateTail.label,
+  tokTypes.templateNonTail.label,
+  tokTypes.regexp.label,
+  tokTypes.jsxText.label,
   'CommentLine',
   'CommentBlock',
 ]);
 
-const templateLiteralTokenKinds: ReadonlySet<string> = new Set(['template']);
+const IMPORT_ATTRIBUTE_MESSAGE =
+  'Import attributes are conditionally banned in publishable source; embed the asset as a generated TypeScript constant. Lift this ban only when https://github.com/denoland/deno/issues/35546 is fixed, merged, and released, and an authenticated canary publish of a text-import probe is green.';
 
-/** Let the upstream TypeScript tokenizer classify selected token ranges; fail closed on parse errors. */
-function sourceTokenRanges(
-  source: string,
-  path: string,
-  kinds: ReadonlySet<string>,
-): SourceDataRange[] {
+/** Parse once with Babel 8 to extract both AST and inert token ranges; fail closed on parse errors. */
+function parsePreflightSource(source: string, path: string): ParsedPreflight | null {
   try {
     const result = parse(source, {
       sourceType: 'unambiguous',
@@ -126,49 +138,115 @@ function sourceTokenRanges(
       tokens: true,
     });
     const tokens = z.array(sourceTokenSchema).parse(result.tokens ?? []);
-    return tokens.filter((token) => {
+    const dataRanges = tokens.filter((token) => {
       const kind = typeof token.type === 'string' ? token.type : token.type.label;
-      return kinds.has(kind);
+      return sourceDataTokenKinds.has(kind);
     }).map(({ start, end }) => ({ start, end }));
+    return {
+      program: result.program,
+      dataRanges,
+      hasErrors: Array.isArray(result.errors) && result.errors.length > 0,
+    };
   } catch {
-    // Unclassified syntax retains every candidate match; parser failure cannot suppress a read.
+    // Unclassified syntax retains every candidate match; parser failure cannot suppress a finding.
     // Deno's separate source check owns syntax validity.
-    return [];
+    return null;
   }
-}
-
-/** Let the upstream TypeScript tokenizer distinguish stored source from executable expressions. */
-function sourceDataRanges(source: string, path: string): SourceDataRange[] {
-  return sourceTokenRanges(source, path, sourceDataTokenKinds);
-}
-
-/** Return Babel `template` token ranges so stub template literals do not trip self-import checks. */
-function templateLiteralRanges(source: string, path: string): SourceDataRange[] {
-  return sourceTokenRanges(source, path, templateLiteralTokenKinds);
 }
 
 function isSourceDataAt(ranges: readonly SourceDataRange[], index: number): boolean {
   return ranges.some((range) => index >= range.start && index < range.end);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nodeStartLine(node: unknown): number | undefined {
+  if (!isRecord(node) || !isRecord(node.loc) || !isRecord(node.loc.start)) return undefined;
+  return typeof node.loc.start.line === 'number' ? node.loc.start.line : undefined;
+}
+
+function walkAst(node: unknown, visit: (current: Record<string, unknown>) => void): void {
+  if (Array.isArray(node)) {
+    for (const item of node) walkAst(item, visit);
+    return;
+  }
+  if (!isRecord(node)) return;
+  if (typeof node.type === 'string') visit(node);
+  for (const [key, child] of Object.entries(node)) {
+    if (
+      key === 'loc' || key === 'tokens' || key === 'comments' || key === 'extra' ||
+      key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments'
+    ) continue;
+    if (child && typeof child === 'object') walkAst(child, visit);
+  }
+}
+
+function dynamicImportWithLine(options: unknown): number | undefined {
+  if (!isRecord(options) || options.type !== 'ObjectExpression') return undefined;
+  if (!Array.isArray(options.properties)) return undefined;
+  for (const prop of options.properties) {
+    if (!isRecord(prop) || prop.type !== 'ObjectProperty' || prop.computed === true) continue;
+    const key = prop.key;
+    if (!isRecord(key)) continue;
+    const keyName = key.type === 'Identifier'
+      ? key.name
+      : key.type === 'StringLiteral'
+      ? key.value
+      : undefined;
+    if (keyName === 'with' || keyName === 'assert') {
+      return nodeStartLine(prop) ?? nodeStartLine(options);
+    }
+  }
+  return undefined;
+}
+
 function findImportAttributes(
   source: string,
   path: string,
-  dataRanges: readonly SourceDataRange[],
+  parsed: ParsedPreflight | null,
 ): ImportAttributeFinding[] {
   const findings: ImportAttributeFinding[] = [];
-  // This conditional registry guard preserves the release lineage: #138/#142 exposed the alpha.6
-  // half-publish, #143 recovered with generated string constants, and beta.10 reproduced a partial
-  // publish tracked upstream as https://github.com/denoland/deno/issues/35546.
-  for (const match of source.matchAll(/\bwith\s*\{\s*type\s*:/g)) {
-    if (match.index === undefined || isSourceDataAt(dataRanges, match.index)) continue;
+  const seenLines = new Set<number>();
+  const addFinding = (line: number): void => {
+    if (seenLines.has(line)) return;
+    seenLines.add(line);
     findings.push({
       check: 'import-attributes',
       path,
-      line: lineAt(source, match.index),
-      message:
-        'Import attributes are conditionally banned in publishable source; embed the asset as a generated TypeScript constant. Lift this ban only when https://github.com/denoland/deno/issues/35546 is fixed, merged, and released, and an authenticated canary publish of a text-import probe is green.',
+      line,
+      message: IMPORT_ATTRIBUTE_MESSAGE,
     });
+  };
+  // This conditional registry guard preserves the release lineage: #138/#142 exposed the alpha.6
+  // half-publish, #143 recovered with generated string constants, and beta.10 reproduced a partial
+  // publish tracked upstream as https://github.com/denoland/deno/issues/35546.
+  if (parsed) {
+    walkAst(parsed.program, (node) => {
+      switch (node.type) {
+        case 'ImportDeclaration':
+        case 'ExportAllDeclaration':
+        case 'ExportNamedDeclaration': {
+          if (Array.isArray(node.attributes) && node.attributes.length > 0) {
+            addFinding(nodeStartLine(node.attributes[0]) ?? nodeStartLine(node) ?? 1);
+          }
+          break;
+        }
+        case 'ImportExpression': {
+          const withLine = dynamicImportWithLine(node.options);
+          if (withLine !== undefined) addFinding(withLine);
+          break;
+        }
+      }
+    });
+  }
+  if (!parsed || parsed.hasErrors) {
+    const dataRanges = parsed?.dataRanges ?? [];
+    for (const match of source.matchAll(/\bwith\s*\{\s*(?:['"]type['"]|type)\s*:/g)) {
+      if (match.index === undefined || isSourceDataAt(dataRanges, match.index)) continue;
+      addFinding(lineAt(source, match.index));
+    }
   }
   return findings;
 }
@@ -210,7 +288,10 @@ export async function discoverPublishedSourceFiles(root: string): Promise<Publis
 }
 
 /** Discover publishable workspace member source files that import their own bare specifier. */
-export async function scanSelfImports(root: string): Promise<SelfImportFinding[]> {
+export async function scanSelfImports(
+  root: string,
+  parsedCache?: Map<string, ParsedPreflight | null>,
+): Promise<SelfImportFinding[]> {
   const findings: SelfImportFinding[] = [];
   const members = await discoverPublishableNetscriptMembers(root);
   for (const member of members) {
@@ -234,7 +315,11 @@ export async function scanSelfImports(root: string): Promise<SelfImportFinding[]
     ) {
       const path = normalize(relative(root, entry.path));
       const source = await Deno.readTextFile(entry.path);
-      findings.push(...scanSelfImportSource(source, path, member.name));
+      const cacheKey = normalize(entry.path);
+      const parsed = parsedCache?.has(cacheKey)
+        ? parsedCache.get(cacheKey)!
+        : parsePreflightSource(source, path);
+      findings.push(...scanSelfImportSourceWithParsed(source, path, member.name, parsed));
     }
   }
   return findings;
@@ -246,126 +331,80 @@ export function scanSelfImportSource(
   path: string,
   memberName: string,
 ): SelfImportFinding[] {
-  const findings: SelfImportFinding[] = [];
-  const templateRanges = templateLiteralRanges(source, path);
-  const specifier = new RegExp(
-    `(?:from\\s+)?['"](${escapeRegExp(memberName)}(?:/[a-z0-9/-]+)?)['"]`,
+  return scanSelfImportSourceWithParsed(
+    source,
+    path,
+    memberName,
+    parsePreflightSource(source, path),
   );
-  let statement = '';
-  let statementLine = 1;
-  let inDeclaration = false;
-  let inBlockComment = false;
-  const lines = source.split('\n');
-  let lineOffset = 0;
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index] ?? '';
-    const currentLineOffset = lineOffset;
-    lineOffset += line.length + 1;
-    const scannedLine = stripLineComments(line, inBlockComment);
-    inBlockComment = scannedLine.inBlockComment;
-    const trimmed = scannedLine.text.trimStart();
-    if (!inDeclaration && isImportExportDeclarationStart(trimmed)) {
+}
+
+function scanSelfImportSourceWithParsed(
+  source: string,
+  path: string,
+  memberName: string,
+  parsed: ParsedPreflight | null,
+): SelfImportFinding[] {
+  const findings: SelfImportFinding[] = [];
+  const seen = new Set<string>();
+  const recordSelfImport = (line: number, matchedSpecifier: string): void => {
+    const key = `${line}\0${matchedSpecifier}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    findings.push({
+      path,
+      line,
+      member: memberName,
+      specifier: matchedSpecifier,
+      message:
+        `${memberName} source imports its own bare specifier '${matchedSpecifier}'; use a relative path so deno publish cannot resolve the package from JSR.`,
+    });
+  };
+  const matchesSelfSpecifier = (value: string): boolean =>
+    value === memberName || value.startsWith(`${memberName}/`);
+  if (parsed) {
+    walkAst(parsed.program, (node) => {
+      let literal: unknown;
+      switch (node.type) {
+        case 'ImportDeclaration':
+        case 'ExportAllDeclaration':
+        case 'ImportExpression':
+        case 'TSImportType':
+          literal = node.source;
+          break;
+        case 'ExportNamedDeclaration':
+          literal = node.source;
+          break;
+        case 'TSExternalModuleReference':
+          literal = node.expression;
+          break;
+        default:
+          return;
+      }
       if (
-        scannedLine.firstCodeIndex !== -1 &&
-        isSourceDataAt(templateRanges, currentLineOffset + scannedLine.firstCodeIndex)
+        isRecord(literal) && literal.type === 'StringLiteral' &&
+        typeof literal.value === 'string' && matchesSelfSpecifier(literal.value)
       ) {
-        continue;
+        recordSelfImport(nodeStartLine(node) ?? nodeStartLine(literal) ?? 1, literal.value);
       }
-      statement = scannedLine.text;
-      statementLine = index + 1;
-      inDeclaration = !endsImportExportDeclaration(scannedLine.text);
-      collectSelfImportStatement(statement, statementLine, path, memberName, specifier, findings);
-      if (!inDeclaration) statement = '';
-      continue;
-    }
-    if (inDeclaration) {
-      statement += `\n${scannedLine.text}`;
-      collectSelfImportStatement(statement, statementLine, path, memberName, specifier, findings);
-      if (endsImportExportDeclaration(scannedLine.text)) {
-        inDeclaration = false;
-        statement = '';
-      }
+    });
+  }
+  if (!parsed || parsed.hasErrors) {
+    const dataRanges = parsed?.dataRanges ?? [];
+    const fallbackSpecifier = new RegExp(
+      `(?:from\\s+|import\\s*\\(\\s*|import\\s+)['"](${
+        escapeRegExp(memberName)
+      }(?:/[^'"\\s]+)?)['"]`,
+      'g',
+    );
+    for (const match of source.matchAll(fallbackSpecifier)) {
+      if (match.index === undefined || isSourceDataAt(dataRanges, match.index)) continue;
+      const matchedSpecifier = match[1];
+      if (!matchedSpecifier) continue;
+      recordSelfImport(lineAt(source, match.index), matchedSpecifier);
     }
   }
   return findings;
-}
-
-function collectSelfImportStatement(
-  statement: string,
-  line: number,
-  path: string,
-  memberName: string,
-  specifier: RegExp,
-  findings: SelfImportFinding[],
-): void {
-  if (findings.some((finding) => finding.path === path && finding.line === line)) return;
-  const match = statement.match(specifier);
-  const matchedSpecifier = match?.[1];
-  if (!matchedSpecifier) return;
-  findings.push({
-    path,
-    line,
-    member: memberName,
-    specifier: matchedSpecifier,
-    message:
-      `${memberName} source imports its own bare specifier '${matchedSpecifier}'; use a relative path so deno publish cannot resolve the package from JSR.`,
-  });
-}
-
-function isImportExportDeclarationStart(trimmedLine: string): boolean {
-  if (trimmedLine.startsWith('import ')) return true;
-  if (!trimmedLine.startsWith('export ')) return false;
-  return !/^export\s+(?:abstract\s+)?(?:interface|class|function|const|let|var|enum)\b/.test(
-    trimmedLine,
-  ) && !/^export\s+type\s+[A-Z_a-z]/.test(trimmedLine);
-}
-
-function endsImportExportDeclaration(line: string): boolean {
-  return /;\s*$/.test(line) || /^import\s+['"][^'"]+['"]\s*$/.test(line.trim());
-}
-
-function stripLineComments(
-  line: string,
-  inBlockComment: boolean,
-): { text: string; inBlockComment: boolean; firstCodeIndex: number } {
-  let text = '';
-  let index = 0;
-  let firstCodeIndex = -1;
-  const appendCode = (start: number, end: number): void => {
-    const chunk = line.slice(start, end);
-    if (firstCodeIndex === -1) {
-      const nonWhitespace = /\S/.exec(chunk);
-      if (nonWhitespace) {
-        firstCodeIndex = start + nonWhitespace.index;
-      }
-    }
-    text += chunk;
-  };
-  while (index < line.length) {
-    if (inBlockComment) {
-      const end = line.indexOf('*/', index);
-      if (end === -1) return { text, inBlockComment: true, firstCodeIndex };
-      index = end + 2;
-      inBlockComment = false;
-      continue;
-    }
-    const blockStart = line.indexOf('/*', index);
-    const lineStart = line.indexOf('//', index);
-    const nextComment = lineStart === -1
-      ? blockStart
-      : blockStart === -1
-      ? lineStart
-      : Math.min(blockStart, lineStart);
-    if (nextComment === -1) {
-      appendCode(index, line.length);
-      break;
-    }
-    appendCode(index, nextComment);
-    if (nextComment === lineStart) break;
-    index = nextComment + 2;
-    inBlockComment = true;
-  }
-  return { text, inBlockComment, firstCodeIndex };
 }
 
 async function discoverPublishableNetscriptMembers(root: string): Promise<WorkspaceMember[]> {
@@ -405,10 +444,17 @@ function matchesPublishPattern(path: string, pattern: string): boolean {
   return globToRegExp(normalizedPattern, { extended: true, globstar: true }).test(path);
 }
 
-async function scanFiles(files: string[]): Promise<PreflightFinding[]> {
+async function scanFiles(
+  files: string[],
+  parsedCache?: Map<string, ParsedPreflight | null>,
+): Promise<PreflightFinding[]> {
   const findings: PreflightFinding[] = [];
   for (const file of files.sort()) {
-    findings.push(...await scanFile(file));
+    const normalizedPath = normalize(file);
+    const source = await Deno.readTextFile(file);
+    const parsed = parsePreflightSource(source, normalizedPath);
+    parsedCache?.set(normalizedPath, parsed);
+    findings.push(...scanSourceWithParsed(source, normalizedPath, parsed));
   }
   return findings;
 }
@@ -618,13 +664,19 @@ Options:
 async function main(): Promise<void> {
   const options = parseArgs(Deno.args);
   if (!options) return;
+  const parsedCache = new Map<string, ParsedPreflight | null>();
   const textImportFindings = options.files.length > 0
     ? await scanFiles(options.files)
-    : await scanPublishSurface(options.root);
+    : await scanFiles(
+      (await discoverPublishedSourceFiles(options.root)).map((entry) => entry.path),
+      parsedCache,
+    );
   const textReadFindings = textImportFindings.filter(isTextImportFinding);
   const fileUrlFindings = textImportFindings.filter(isFileUrlImportMetaFinding);
   const importAttributeFindings = textImportFindings.filter(isImportAttributeFinding);
-  const selfImportFindings = options.files.length > 0 ? [] : await scanSelfImports(options.root);
+  const selfImportFindings = options.files.length > 0
+    ? []
+    : await scanSelfImports(options.root, parsedCache);
 
   if (
     textReadFindings.length === 0 && fileUrlFindings.length === 0 &&

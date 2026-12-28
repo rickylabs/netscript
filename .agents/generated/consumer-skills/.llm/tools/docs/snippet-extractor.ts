@@ -21,14 +21,18 @@ export interface FencedBlock {
   body: string;
 }
 
-const OPENING_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+type PrefixToken =
+  | { readonly kind: 'quote' }
+  | { readonly kind: 'indent'; readonly width: number };
+
 const REASONED_MARKER = /^(ts|tsx|typescript)[ \t]+no-check:[ \t]*(\S(?:.*\S)?)[ \t]*$/;
 
 function isCheckedLanguage(value: string): value is CheckedLanguage {
   return (CHECKED_LANGUAGES as readonly string[]).includes(value);
 }
 
-function classifyInfoString(
+/** Validate and classify a code fence info string (`lang` + optional `no-check:<reason>`). */
+export function classifyFenceInfoString(
   infoString: string,
   sourcePath: string,
   openingLine: number,
@@ -55,29 +59,194 @@ function classifyInfoString(
   throw new Error(`${sourcePath}:${openingLine}: malformed ${language} fence: ${reasonHint}`);
 }
 
-/** Extract Markdown/Vento fences with stable source provenance and strict TS marker validation. */
+function visualWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    width += ch === '\t' ? 4 - (width % 4) : 1;
+  }
+  return width;
+}
+
+function consumeSpaces(line: string, maxColumns: number): string {
+  let i = 0;
+  let cols = 0;
+  while (i < line.length && cols < maxColumns) {
+    const ch = line[i];
+    if (ch === ' ') {
+      i++;
+      cols++;
+    } else if (ch === '\t') {
+      const step = 4 - (cols % 4);
+      if (cols + step > maxColumns) break;
+      i++;
+      cols += step;
+    } else {
+      break;
+    }
+  }
+  return line.slice(i);
+}
+
+/**
+ * Parse an opening line's container prefixes (arbitrary nesting of blockquotes `>` and list markers
+ * or list-continuation indentation) before a fenced code block delimiter.
+ */
+function parseOpeningFenceLine(
+  line: string,
+  inList: boolean,
+): {
+  readonly tokens: readonly PrefixToken[];
+  readonly fenceIndent: number;
+  readonly delimiter: '`' | '~';
+  readonly delimiterLength: number;
+  readonly infoString: string;
+} | null {
+  const tokens: PrefixToken[] = [];
+  let rest = line;
+  let sawContainer = false;
+
+  while (true) {
+    // Match optional leading spaces + blockquote marker `>` (+ optional single space).
+    const quoteMatch = /^([ \t]*)>[ \t]?/.exec(rest);
+    if (quoteMatch) {
+      const leadWidth = visualWidth(quoteMatch[1]!);
+      if (leadWidth >= 4 && !sawContainer && !inList) return null;
+      if (leadWidth > 0) tokens.push({ kind: 'indent', width: leadWidth });
+      tokens.push({ kind: 'quote' });
+      rest = rest.slice(quoteMatch[0].length);
+      sawContainer = true;
+      continue;
+    }
+
+    // Match optional leading spaces + unordered/ordered list marker (`- `, `* `, `+ `, `1. `, `1) `).
+    const listMatch = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)/.exec(rest);
+    if (listMatch) {
+      const leadSpaces = /^[ \t]*/.exec(listMatch[1]!)![0]!;
+      if (visualWidth(leadSpaces) >= 4 && !sawContainer && !inList) return null;
+      tokens.push({ kind: 'indent', width: visualWidth(listMatch[1]!) });
+      rest = rest.slice(listMatch[0].length);
+      sawContainer = true;
+      continue;
+    }
+
+    // Match indentation preceding a nested blockquote or fence inside a list.
+    const indentMatch = /^([ \t]+)/.exec(rest);
+    if (indentMatch) {
+      const width = visualWidth(indentMatch[1]!);
+      const afterIndent = rest.slice(indentMatch[0].length);
+      if (afterIndent.startsWith('>')) {
+        if (width >= 4 && !sawContainer && !inList) return null;
+        tokens.push({ kind: 'indent', width });
+        rest = afterIndent;
+        continue;
+      }
+      const fenceAfter = /^(`{3,}|~{3,})(.*)$/.exec(afterIndent);
+      if (fenceAfter) {
+        if (width >= 4 && !sawContainer && !inList) return null;
+        const delimiter = fenceAfter[1]![0] as '`' | '~';
+        const infoString = fenceAfter[2]!.trim();
+        if (delimiter === '`' && infoString.includes('`')) return null;
+        if (sawContainer || inList) {
+          tokens.push({ kind: 'indent', width });
+          return {
+            tokens,
+            fenceIndent: 0,
+            delimiter,
+            delimiterLength: fenceAfter[1]!.length,
+            infoString,
+          };
+        }
+        return {
+          tokens,
+          fenceIndent: width,
+          delimiter,
+          delimiterLength: fenceAfter[1]!.length,
+          infoString,
+        };
+      }
+      return null;
+    }
+
+    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(rest);
+    if (!fenceMatch) return null;
+    const delimiter = fenceMatch[1]![0] as '`' | '~';
+    const infoString = fenceMatch[2]!.trim();
+    if (delimiter === '`' && infoString.includes('`')) return null;
+    return {
+      tokens,
+      fenceIndent: 0,
+      delimiter,
+      delimiterLength: fenceMatch[1]!.length,
+      infoString,
+    };
+  }
+}
+
+/** Strip a parsed container prefix sequence (quotes and list indents) plus opening fence indent. */
+function stripContainerPrefix(
+  line: string,
+  tokens: readonly PrefixToken[],
+  fenceIndent: number,
+): string {
+  let rest = line;
+  for (const token of tokens) {
+    if (token.kind === 'indent') {
+      rest = consumeSpaces(rest, token.width);
+    } else {
+      const m = /^[ \t]{0,3}>[ \t]?/.exec(rest);
+      if (!m) break;
+      rest = rest.slice(m[0].length);
+    }
+  }
+  if (fenceIndent > 0) {
+    rest = consumeSpaces(rest, fenceIndent);
+  }
+  return rest;
+}
+
+function lineStartsList(line: string): boolean {
+  const withoutQuotes = line.replace(/^(?:[ \t]{0,3}>[ \t]?)+/, '');
+  return /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/.test(withoutQuotes);
+}
+
+/**
+ * Extract Markdown/Vento fenced code blocks with stable source provenance and strict TS marker
+ * validation. Stands alone without external or `apps/docs` imports so it can ship in the CLI.
+ */
 export function extractFencedBlocks(source: string, sourcePath: string): FencedBlock[] {
   const lines = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
   const blocks: FencedBlock[] = [];
+  let inList = false;
 
   for (let index = 0; index < lines.length; index++) {
-    const opening = OPENING_FENCE.exec(lines[index]);
-    if (!opening) continue;
+    const line = lines[index]!;
+    const opening = parseOpeningFenceLine(line, inList);
+    if (!opening) {
+      if (lineStartsList(line)) {
+        inList = true;
+      } else if (line.trim().length > 0) {
+        const withoutQuotes = line.replace(/^(?:[ \t]{0,3}>[ \t]?)+/, '');
+        if (!/^[ \t]/.test(withoutQuotes)) {
+          inList = false;
+        }
+      }
+      continue;
+    }
 
-    const fence = opening[1];
-    const delimiter = fence[0] as '`' | '~';
-    const delimiterLength = fence.length;
-    const infoString = opening[2].trim();
+    const { tokens, fenceIndent, delimiter, delimiterLength, infoString } = opening;
     const openingLine = index + 1;
-    const classification = classifyInfoString(infoString, sourcePath, openingLine);
+    const classification = classifyFenceInfoString(infoString, sourcePath, openingLine);
     const bodyStart = index + 1;
     let closingIndex = -1;
 
     for (let candidate = bodyStart; candidate < lines.length; candidate++) {
-      const closing = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[candidate]);
-      if (!closing || closing[1][0] !== delimiter || closing[1].length < delimiterLength) continue;
+      const stripped = stripContainerPrefix(lines[candidate]!, tokens, 0);
+      const closing = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(stripped);
+      if (!closing || closing[1]![0] !== delimiter || closing[1]!.length < delimiterLength) {
+        continue;
+      }
 
-      const trailing = closing[2].trim();
+      const trailing = closing[2]!.trim();
       if (trailing.length === 0) {
         closingIndex = candidate;
         break;
@@ -95,6 +264,10 @@ export function extractFencedBlocks(source: string, sourcePath: string): FencedB
       );
     }
 
+    const bodyLines = lines
+      .slice(bodyStart, closingIndex)
+      .map((bodyLine) => stripContainerPrefix(bodyLine, tokens, fenceIndent));
+
     blocks.push({
       sourcePath,
       fenceOrdinal: blocks.length + 1,
@@ -105,7 +278,7 @@ export function extractFencedBlocks(source: string, sourcePath: string): FencedB
       delimiterLength,
       infoString,
       ...classification,
-      body: lines.slice(bodyStart, closingIndex).join('\n'),
+      body: bodyLines.join('\n'),
     });
     index = closingIndex;
   }

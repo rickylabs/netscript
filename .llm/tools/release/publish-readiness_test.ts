@@ -235,15 +235,17 @@ Deno.test('first-publish checklist fails on a seeded missing README', async () =
   }
 });
 
-Deno.test('first-publish checklist fails over-cap tagline and missing license/exports', async () => {
+Deno.test('first-publish checklist fails over-cap tagline, missing permissions, and missing license/exports', async () => {
   const root = await firstPublishFixture({
     tagline: `**${'enterprise '.repeat(30)}**`,
+    permissions: false,
     license: false,
     exports: false,
   });
   try {
     const rules = (await auditFirstPublishPackages(root, [MEMBER])).map((finding) => finding.rule);
     assert(rules.includes('tagline-bytes'));
+    assert(rules.includes('readme-permissions-section'));
     assert(rules.includes('license'));
     assert(rules.includes('exports'));
     assertEquals(rules.includes('docs-reference'), false);
@@ -421,6 +423,7 @@ async function firstPublishFixture(
   options: {
     readme?: boolean;
     tagline?: string;
+    permissions?: boolean;
     license?: boolean;
     exports?: boolean;
   } = {},
@@ -436,29 +439,27 @@ async function firstPublishFixture(
   await Deno.writeTextFile(`${root}/packages/new/deno.json`, JSON.stringify(manifest));
 
   if (options.readme !== false) {
-    await Deno.writeTextFile(
-      `${root}/packages/new/README.md`,
-      [
-        '# @netscript/new',
-        '',
-        options.tagline ?? '**Production-ready NetScript package.**',
-        '',
-        '## Install',
-        '',
-        'deno add jsr:@netscript/new',
-        '',
-        '## Quick start',
-        '',
-        '```ts',
-        "import '@netscript/new';",
-        '```',
-        '',
-        '## Docs',
-        '',
-        '[Reference](https://example.test/new)',
-        '',
-      ].join('\n'),
-    );
+    const lines = [
+      '# @netscript/new',
+      '',
+      options.tagline ?? '**Production-ready NetScript package.**',
+      '',
+      '## Install',
+      '',
+      'deno add jsr:@netscript/new',
+      '',
+      '## Quick start',
+      '',
+      '```ts',
+      "import '@netscript/new';",
+      '```',
+      '',
+    ];
+    if (options.permissions !== false) {
+      lines.push('## Permissions', '', 'No runtime permissions required.', '');
+    }
+    lines.push('## Docs', '', '[Reference](https://example.test/new)', '');
+    await Deno.writeTextFile(`${root}/packages/new/README.md`, lines.join('\n'));
   }
   return root;
 }

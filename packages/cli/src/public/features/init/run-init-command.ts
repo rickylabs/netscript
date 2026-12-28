@@ -10,7 +10,12 @@ import {
   CACHE_BACKEND_CHOICES,
   type CacheBackendChoice,
 } from '../../../kernel/domain/cache-backend.ts';
-import { DB_ENGINE_CHOICES, type DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
+import {
+  type DatabaseDriver,
+  DB_DRIVERS,
+  DB_ENGINE_CHOICES,
+  type DbEngineChoice,
+} from '../../../kernel/domain/db-engine.ts';
 import {
   EDITOR_CHOICES,
   type EditorChoice,
@@ -47,6 +52,20 @@ function dbEngine(raw: string | undefined): DbEngineChoice | undefined {
     throw new Error(`--db must be one of: ${DB_ENGINE_CHOICES.join(', ')}`);
   }
   return normalized;
+}
+
+function databaseDriver(raw: string | undefined): DatabaseDriver | undefined {
+  if (raw === undefined) return undefined;
+  const normalized = raw.toLowerCase();
+  if (normalized === 'prisma') {
+    throw new Error(
+      'Prisma scaffolding has been removed. NetScript scaffolds Drizzle ORM v1 by default; use `netscript db adopt` to migrate an existing Prisma database.',
+    );
+  }
+  if (!(DB_DRIVERS as readonly string[]).includes(normalized)) {
+    throw new Error(`--database-driver must be one of: ${DB_DRIVERS.join(', ')}`);
+  }
+  return normalized as DatabaseDriver;
 }
 
 function editor(raw: string | undefined): EditorChoice | undefined {
@@ -123,6 +142,7 @@ export async function runInitCommand(
     noGit: resolvedOptions.git === false,
     noAspire: resolvedOptions.aspire === false,
     dbEngine: dbEngine(resolvedOptions.db),
+    databaseDriver: databaseDriver(resolvedOptions.databaseDriver),
     cache: resolvedOptions.cache,
     cacheBackend: cacheBackend(resolvedOptions.cacheBackend),
     includeExampleService: includeService,

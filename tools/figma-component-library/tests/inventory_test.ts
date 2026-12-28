@@ -122,6 +122,24 @@ Deno.test('a registry item awaiting a contract remains in coverage and blocks fu
   assertEquals(selected.coverage.complete, false);
 });
 
+Deno.test('the modules that a component brings along are no source of it', () => {
+  const registry = fixtureRegistry();
+  const bundle = generateLibrary({
+    ...fixtureInput(),
+    registry: {
+      ...registry,
+      items: [registry.items[0], {
+        ...registry.items[1],
+        files: [
+          { path: 'lib/example/read.ts', type: 'registry:lib' },
+          ...registry.items[1].files ?? [],
+        ],
+      }],
+    },
+  });
+  assertEquals(bundle, generateLibrary(fixtureInput()));
+});
+
 Deno.test('ambiguous implementation sources and malformed unselected role grammar are rejected', () => {
   const registry = fixtureRegistry();
   assertThrows(

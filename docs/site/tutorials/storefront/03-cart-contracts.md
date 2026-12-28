@@ -8,19 +8,18 @@ next: { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-sa
 
 # Cart, contract-first
 
-In this chapter you design a new `cart` domain contract-first. Chapter 2's catalog contract was
-mostly generated from Prisma; here you write the cart's procedures and schemas yourself as the single
-source of truth, then derive a typed client from them with no codegen step. The checkout saga in
-chapter 4 builds on this contract.
+Define the new `cart` domain contract-first: write its procedures and Zod schemas yourself as the
+single source of truth, then derive a typed client without codegen. Chapter 2 derived the catalog
+contract from Drizzle spaces through `@database/dto`; chapter 4 builds checkout on this contract.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -35,7 +34,8 @@ Unlike <code>products</code>, the NetScript playground has no cart. This chapter
 contract on the playground's <strong>orders</strong> contract: the same procedure set
 (<code>list</code>/<code>getById</code>/<code>create</code>/<code>update</code>) and the same
 <code>baseContract</code> typed-error pattern. Orders has a database table behind it; your cart
-schemas here are hand-written Zod. You can generate them from Prisma later if you add a cart table.
+schemas here are hand-written Zod. You can derive them with <code>crudSchemas</code> from a
+Drizzle table later if you add a cart table.
 {{ /comp }}
 
 ## Before you begin
@@ -54,7 +54,7 @@ ls contracts/versions/v1/
 
 You see `products.contract.ts` among the files. The CLI adds `cart.contract.ts` next to it.
 
-## Step 1 — Scaffold the cart contract
+## Step 1: Scaffold the cart contract
 
 Let the CLI create the contract file and wire it into the version aggregate, as the
 [Add a service](/services-sdk/how-to/add-a-service/) recipe does. From the workspace root:
@@ -78,7 +78,7 @@ ls contracts/versions/v1/
 
 Next, replace the scaffolded example with the cart's real shape.
 
-## Step 2 — Define the cart schemas
+## Step 2: Define the cart schemas
 
 A cart holds line items, each referencing a product by id with a quantity, and a status. Open the
 scaffolded `contracts/versions/v1/cart.contract.ts` and replace its starter schemas with the ones
@@ -159,7 +159,7 @@ export const CartContractV1 = {
 export const CartV1 = implement(CartContractV1);
 ```
 
-## Step 3 — Add the remaining procedures
+## Step 3: Add the remaining procedures
 
 Add the rest of the cart's surface with the CLI instead of editing the contract object by hand. Each
 `contract add-route` call appends a typed route to `CartContractV1` using the `baseContract` builder
@@ -242,7 +242,7 @@ from the `@my-shop/contracts` barrel and from `@my-shop/contracts/versions/v1` w
   { name: "update", type: "PATCH /cart/{id}", desc: "Change cart status or replace items. The checkout saga (chapter 4) flips status to checking_out." }
 ] }) }}
 
-## Step 4 — Derive a typed client
+## Step 4: Derive a typed client
 
 A client needs **only the contract** to be fully typed: no running server, no generated SDK, no
 hand-written request types. Inspect the contract with the CLI, then derive the client through the
@@ -298,15 +298,14 @@ and that `scripts/cart-client.ts` is consistent with `CartContractV1`.
 - [ ] Every route is built from `baseContract`, so it carries the shared typed errors.
 - [ ] `netscript contract inspect cart` lists all four procedures.
 - [ ] `CartV1` is wired into `contracts/versions/v1/mod.ts` and reachable as `v1.cart`.
-- [ ] The typed client in `scripts/cart-client.ts` compiles — `created` is typed without a running
+- [ ] The typed client in `scripts/cart-client.ts` compiles: `created` is typed without a running
       server.
 - [ ] `deno task check` passes.
 
 ## What you built
 
-A new `cart` domain defined contract-first: schemas, a `list` / `getById` / `create` / `update`
-procedure set and `baseContract` typed errors, modeled on the playground's `orders` contract. The CLI
-created the contract and its routes (`netscript contract add` and `contract add-route`) and
-regenerated `contracts/versions/v1/mod.ts`, and a typed SDK client derived from the contract alone
-type-checks with no codegen. Next, that contract feeds checkout, which you make reliable with a
-durable saga.
+A new `cart` domain is defined contract-first: schemas, a `list` / `getById` / `create` / `update`
+procedure set and `baseContract` typed errors, modeled on the playground's `orders` contract. The
+CLI created the contract and its routes (`netscript contract add` and `contract add-route`) and
+regenerated `contracts/versions/v1/mod.ts`. A typed SDK client derived from the contract alone
+type-checks with no codegen. The next step builds the durable checkout saga on this contract.

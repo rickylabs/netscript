@@ -7,7 +7,7 @@ order: 16
 
 # Error handling and diagnostics
 
-This page shows how `@netscript/fresh/error` handles a failing loader. It normalizes any failure into
+`@netscript/fresh/error` handles a failing loader. It normalizes any failure into
 one `ErrorData` payload, classifies it by HTTP status, and renders it with a default display you can
 override, so a thrown loader never ends in a blank screen.
 

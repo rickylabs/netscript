@@ -14,7 +14,7 @@ dependency so Aspire injects the callee's URL, then build a typed client from `@
 resolves that URL at request time. The shared contract supplies the method inputs, outputs, and
 declared errors; discovery and transport failures stay non-defined failures.
 
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 NetScript has no service-registry API. Discovery is two mechanisms working together: Aspire injects
 each referenced service's resolved endpoint as an environment variable (`services__<name>__http__0`),
@@ -169,12 +169,12 @@ factories and TanStack Query utils from one map. The map key is the discovery ke
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Direct — createServiceClient",
+    label: "Direct: createServiceClient",
     lang: "ts",
     code: "// web/src/clients/users.ts — one service, direct calls only\nimport { createServiceClient } from '@netscript/sdk/client';\nimport { UsersContractV1 } from '@my-app/contracts';\n\nexport const usersClient = createServiceClient({\n  contract: UsersContractV1,\n  serviceName: 'users',\n});\n\nconst page = await usersClient.list({ limit: 20 });\nvoid page;"
   },
   {
-    label: "Many — defineServices",
+    label: "Many: defineServices",
     lang: "ts",
     code: "// web/src/sdk.ts — clients + query factories + query utils for several services\nimport { defineServices } from '@netscript/sdk';\nimport { OrdersContractV1, UsersContractV1 } from '@my-app/contracts';\n\nexport const sdk = defineServices({\n  // map key is the discovery key (services__users__http__0, services__orders__http__0)\n  users: { contract: UsersContractV1 },\n  orders: { contract: OrdersContractV1, options: { staleTime: 60_000 } },\n});\n\nconst people = await sdk.clients.users.list({ limit: 20 });\nconst orderPage = await sdk.queries.orders.list({ limit: 20, offset: 0 });\nvoid people;\nvoid orderPage;"
   }

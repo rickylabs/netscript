@@ -6,7 +6,7 @@
  */
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { isNonEmptyString, isRecord } from './schema-primitives.ts';
+import { isNonEmptyString, isRecord } from './schema/guards.ts';
 import type {
   A2uiAgentCapabilities,
   A2uiCatalogDefinition,

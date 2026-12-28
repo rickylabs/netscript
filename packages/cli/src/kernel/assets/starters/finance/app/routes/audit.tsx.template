@@ -1,0 +1,258 @@
+/** The audit log: who changed what, the latest entry first. The page has no way to change it. */
+import {
+  Badge,
+  Button,
+  Card,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { read } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { clockText, dateText, localeOf } from '@app/lib/format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Account, AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../(_components)/finance-lists.tsx';
+import { Nothing, NotLoaded, Person, Sentence } from '../(_components)/finance-parts.tsx';
+import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+
+/** The kinds of records in the log, with the page of one record where it exists. */
+const RECORDS: Readonly<
+  Record<string, { readonly tab?: string; readonly name: string; href?(id: string): string }>
+> = {
+  invoice: {
+    tab: 'Invoices',
+    name: 'Invoice',
+    href: (id) => appRoutes.invoice.href({ path: { invoice: id } }),
+  },
+  expense: {
+    tab: 'Expenses',
+    name: 'Expense',
+    href: (id) => appRoutes.expense.href({ path: { expense: id } }),
+  },
+  payment: { tab: 'Payments', name: 'Payment' },
+  import_batch: {
+    tab: 'Imports',
+    name: 'Import',
+    href: (id) => appRoutes.importBatch.href({ path: { batch: id } }),
+  },
+  export_job: { tab: 'Exports', name: 'Export' },
+  role: { tab: 'Roles', name: 'Role' },
+  team_member: { tab: 'Team', name: 'Member' },
+  team_invitation: { name: 'Invitation' },
+  webhook: { tab: 'Webhooks', name: 'Webhook' },
+  webhook_delivery: { name: 'Delivery' },
+};
+
+interface AuditProps {
+  readonly account?: Account;
+  readonly permitted: boolean;
+  readonly canExport?: boolean;
+  readonly state: 'ready' | 'unavailable';
+  readonly entries: readonly AuditEntry[];
+  readonly entityType?: string;
+  readonly search?: string;
+  readonly url: URL;
+  readonly locale: string;
+}
+
+/** The kind of record that changed, with a link to the record. The sentence beside it has its name. */
+function RecordChip({ entry }: { readonly entry: AuditEntry }) {
+  const kind = RECORDS[entry.entityType];
+  const chip = (
+    <Badge variant='secondary' class='finance-chip' title={`ID ${entry.entityId}`}>
+      {kind?.name ?? entry.entityType}
+    </Badge>
+  );
+  return kind?.href && /^\d+$/.test(entry.entityId)
+    ? <a class='finance-chip-link' href={kind.href(entry.entityId)}>{chip}</a>
+    : chip;
+}
+
+function AuditPage(
+  { account, permitted, canExport, state, entries, entityType, search, url, locale }: AuditProps,
+) {
+  if (!permitted) {
+    return <PermissionDenied title='Audit log' permission='audit.read' account={account} />;
+  }
+  const address = appRoutes.audit.href();
+  const list = pageOf(entries, url, 12);
+  const keep = { entityType };
+  return (
+    <section class='finance-page finance-audit'>
+      <PageHeader
+        class='finance-heading'
+        title='Audit log'
+        actions={canExport && (
+          <form method='post' action={appRoutes.imports.href()} f-client-nav={false}>
+            <input type='hidden' name='action' value='export' />
+            <input type='hidden' name='kind' value='audit_logs' />
+            <Button type='submit' variant='outline'>Export to CSV</Button>
+          </form>
+        )}
+      />
+      <InlineNotice
+        variant='neutral'
+        class='finance-lock'
+        title='Entries cannot be edited or deleted'
+      >
+        Each one is saved together with the change it records.
+      </InlineNotice>
+      {state !== 'ready'
+        ? <NotLoaded title='The audit log could not be loaded' />
+        : (
+          <Card class='finance-section'>
+            <div class='finance-toolbar'>
+              <ListTabs
+                address={address}
+                name='entityType'
+                label='Kind of record'
+                value={entityType}
+                search={search}
+                tabs={[
+                  { label: 'All' },
+                  ...Object.entries(RECORDS).flatMap(([value, { tab }]) =>
+                    tab ? [{ label: tab, value }] : []
+                  ),
+                ]}
+              />
+              <ListFind
+                address={address}
+                label='Text, email or record'
+                search={search}
+                keep={keep}
+              />
+            </div>
+            <ResponsiveTable
+              caption='Audit log'
+              captionHidden
+              rows={list.rows}
+              getRowKey={(entry) => entry.id}
+              emptyState={
+                <Nothing title='No matching entries'>
+                  {search
+                    ? 'Try another text, email or record, or clear the search.'
+                    : 'Choose another kind of record.'}
+                </Nothing>
+              }
+              columns={[
+                {
+                  key: 'change',
+                  compact: 'start',
+                  label: 'Change',
+                  priority: 'primary',
+                  cell: (entry) => (
+                    <span class='finance-two' data-wrap='true'>
+                      <span class='finance-strong'>
+                        <Sentence>{entry.summary}</Sentence>
+                      </span>
+                      <span class='finance-tags'>
+                        <small class='finance-code'>{entry.action}</small>
+                        <span class='finance-narrow'>
+                          <RecordChip entry={entry} />
+                        </span>
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'record',
+                  compact: 'hidden',
+                  class: 'finance-wide',
+                  headerClass: 'finance-wide',
+                  label: 'Type',
+                  cell: (entry) => <RecordChip entry={entry} />,
+                },
+                {
+                  key: 'actor',
+                  compact: 'start',
+                  label: 'By',
+                  cell: (entry) => (
+                    <Person
+                      name={entry.actorName}
+                      // The background jobs act for themselves and have no address.
+                      detail={entry.actorUserId.startsWith('system:')
+                        ? undefined
+                        : entry.actorEmail}
+                    />
+                  ),
+                },
+                {
+                  key: 'time',
+                  compact: 'end',
+                  label: 'Time',
+                  cell: (entry) => (
+                    <time class='finance-two' dateTime={entry.occurredAt}>
+                      <span class='finance-date'>{dateText(entry.occurredAt, locale)}</span>
+                      <small>{clockText(entry.occurredAt, locale)}</small>
+                    </time>
+                  ),
+                },
+                {
+                  key: 'number',
+                  compact: 'hidden',
+                  label: 'Entry',
+                  align: 'end',
+                  cell: (entry) => <span class='finance-code'>#{entry.id}</span>,
+                },
+              ]}
+            />
+            <ListPages
+              list={list}
+              name='entries'
+              href={(page) => listAddress(address, { entityType, search, page })}
+            />
+          </Card>
+        )}
+    </section>
+  );
+}
+
+export const auditPage = definePage().withRoute(appRoutes.audit)
+  .withMeta(() => ({ title: 'Audit log | {{projectName}}' }))
+  .withLayer('audit', AuditPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      if (!hasPermission(account, 'audit.read')) {
+        return {
+          account,
+          permitted: false,
+          state: 'ready' as const,
+          entries: [],
+          url: ctx.url,
+          locale,
+        };
+      }
+      const entityType = ctx.url.searchParams.get('entityType')?.trim() || undefined;
+      const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const { client, context } = financeClient(ctx.req);
+      const res = await read(
+        'audit',
+        () => client.audit.list({ entityType, search, limit: 200 }, { context }),
+      );
+      return {
+        account,
+        permitted: true,
+        canExport: hasPermission(account, 'exports.run'),
+        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
+        entries: res.state === 'ready' ? res.data.data : [],
+        entityType,
+        search,
+        url: ctx.url,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.audit())
+  .build();
+export const { handler, default: page } = auditPage;
+export { page as default };

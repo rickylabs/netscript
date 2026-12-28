@@ -338,7 +338,8 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     excludedExports: [],
     symbolCoverage: {
       mode: 'complete',
-      reason: 'All nineteen published entrypoints are maintained as one complete reference surface.',
+      reason:
+        'All nineteen published entrypoints are maintained as one complete reference surface.',
     },
   },
   {
@@ -375,18 +376,6 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
       mode: 'complete',
       reason:
         'The single-entrypoint reference inventories every exported loader, accessor, diagnostic, type, constant, and alias reported by deno doc.',
-    },
-  },
-  {
-    name: 'prisma-adapter-mysql',
-    packagePath: 'packages/prisma-adapter-mysql',
-    docPath: 'docs/site/reference/prisma-adapter-mysql/index.md',
-    packageName: '@netscript/prisma-adapter-mysql',
-    excludedExports: [],
-    symbolCoverage: {
-      mode: 'entrypoints-only',
-      reason:
-        'The page guarantees the root entrypoint and inventories primary adapter contracts while omitting the lower-level transaction options contract.',
     },
   },
   {
@@ -435,6 +424,77 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
       mode: 'entrypoints-only',
       reason:
         'The page guarantees all eleven driver, command, extension, script, tracing, and testing entrypoints while its tables focus on primary contracts and runners.',
+    },
+  },
+  {
+    name: 'database-drizzle',
+    packagePath: 'packages/database-drizzle',
+    docPath: 'docs/site/reference/database-drizzle/index.md',
+    packageName: '@netscript/database-drizzle',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'The reference covers every symbol across the six Drizzle entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-postgres',
+    packagePath: 'packages/database-drizzle-postgres',
+    docPath: 'docs/site/reference/database-drizzle-postgres/index.md',
+    packageName: '@netscript/database-drizzle-postgres',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the seven PostgreSQL 18 Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-mysql',
+    packagePath: 'packages/database-drizzle-mysql',
+    docPath: 'docs/site/reference/database-drizzle-mysql/index.md',
+    packageName: '@netscript/database-drizzle-mysql',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three MySQL Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-mssql',
+    packagePath: 'packages/database-drizzle-mssql',
+    docPath: 'docs/site/reference/database-drizzle-mssql/index.md',
+    packageName: '@netscript/database-drizzle-mssql',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three SQL Server Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-sqlite',
+    packagePath: 'packages/database-drizzle-sqlite',
+    docPath: 'docs/site/reference/database-drizzle-sqlite/index.md',
+    packageName: '@netscript/database-drizzle-sqlite',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three SQLite Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-turso',
+    packagePath: 'packages/database-drizzle-turso',
+    docPath: 'docs/site/reference/database-drizzle-turso/index.md',
+    packageName: '@netscript/database-drizzle-turso',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three Turso Drizzle adapter entrypoints.',
     },
   },
   {

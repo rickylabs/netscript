@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch, assertStrictEquals } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Button } from '../../../../registry/components/ui/button.tsx';
 import { IconButton } from '../../../../registry/components/ui/icon-button.tsx';
 

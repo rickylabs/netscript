@@ -2,7 +2,7 @@ import { assertEquals, assertStringIncludes } from '@std/assert';
 import { buildRegistryCss } from '@netscript/fresh-ui/css';
 import { parseThemeDocument } from '@netscript/fresh-ui/theme';
 import input from '../theme.json' with { type: 'json' };
-Deno.test('the exported theme keeps sharp controls and both schemes', () => {
+Deno.test('the exported theme keeps medium controls and both schemes', () => {
   const theme = parseThemeDocument(input);
   assertEquals<unknown>(theme, input);
   const css = buildRegistryCss({
@@ -11,7 +11,7 @@ Deno.test('the exported theme keeps sharp controls and both schemes', () => {
   });
   for (
     const token of [
-      '--ns-radius-control: 0px',
+      '--ns-radius-control: 6px',
       "[data-scheme='dark']",
       '.ns-dashboard',
       '.ns-cmdk',

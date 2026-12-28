@@ -42,6 +42,7 @@ function readAnthropicConfig(config?: ModelProviderConfig): AnthropicModelProvid
   return {
     apiKey: typeof config?.apiKey === 'string' ? config.apiKey : undefined,
     baseURL: typeof config?.baseURL === 'string' ? config.baseURL : undefined,
+    maxRetries: typeof config?.maxRetries === 'number' ? config.maxRetries : undefined,
     models,
   };
 }

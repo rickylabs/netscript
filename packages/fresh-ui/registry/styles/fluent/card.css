@@ -1,3 +1,8 @@
+/* A card is see-through. A chart paints its color above the page as a solid ground behind a label. */
+.ns-card {
+  --ns-chart-surface: color-mix(in srgb, var(--ns-fluent-control-solid) 65%, var(--ns-bg));
+}
+
 .ns-card[data-variant='default']:not([data-interactive='true']) {
   --ns-component-card-padding: var(--ns-space-4);
   background: var(--ns-card-bg);

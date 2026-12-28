@@ -1,0 +1,18 @@
+/* The colour names of the figures and the file trees, from the roles of this site. */
+:root {
+  --ink: var(--ns-fg);
+  --on-ink: var(--ns-bg);
+  --muted: var(--ns-muted-fg);
+  --subtle: var(--ns-muted-fg);
+  --faint: color-mix(in srgb, var(--ns-fg) 48%, var(--ns-bg));
+  --control: color-mix(in srgb, var(--ns-fg) 55%, var(--ns-bg));
+  --edge: color-mix(in srgb, var(--ns-fg) 32%, var(--ns-bg));
+  --bar: color-mix(in srgb, var(--ns-fg) 20%, var(--ns-bg));
+  --plate: var(--ns-card);
+  --sheet: color-mix(in srgb, var(--ns-fg) 6%, var(--ns-bg));
+  --hover: var(--ns-hover);
+  --hair: var(--ns-border);
+  --sig: var(--ns-brand);
+  --sans: var(--ns-font-sans);
+  --mono: var(--ns-font-mono);
+}

@@ -7,7 +7,7 @@ templateEngine: [vento, md]
 
 # Durable workflows
 
-This section covers work that must outlive a request and a process. A
+Some work must outlive a request and a process. A
 [saga](/durable-workflows/sagas/) carries multi-step state across crashes, a
 [trigger](/durable-workflows/triggers/) turns inbound events into durable work, and a
 [stream](/durable-workflows/streams/) publishes current state to live consumers. Each one is a
@@ -19,10 +19,11 @@ because the state between the two steps lived only in memory. The
 [storefront checkout saga](/tutorials/storefront/04-checkout-saga/) tutorial is built around that
 scenario.
 
-The scaffold ships the chain running. A webhook lands on the triggers service and enqueues a
-[workers](/background-processing/workers/) job. The job publishes a `UserSettingsCreated` message,
-and a saga consumes it and records completion in the durable store you chose. Each runtime exposes
-an HTTP surface, so you can confirm that a message crossed each step.
+The plugin samples contain the steps of one chain. A webhook on the triggers service enqueues a
+[workers](/background-processing/workers/) job. The `create-user-settings` job publishes a
+`UserSettingsCreated` message, and a saga consumes it and records completion in the durable store you
+chose. Each runtime exposes an HTTP surface, so you can confirm that a message crossed each step. The
+[worked example](/explanation/durability-model/#worked-example-user-onboarding) connects them.
 
 ## Choose a runtime
 

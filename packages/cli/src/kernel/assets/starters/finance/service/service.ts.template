@@ -1,0 +1,67 @@
+/** The finance service: API, permission authorization, 1 MiB body limit, and local dev endpoints. */
+import {
+  createServicePreset,
+  type DefineServiceOptions,
+  type ServiceBuilder,
+  type ServiceHandler,
+} from '@netscript/service';
+import {
+  type AuthenticatorPort,
+  createCompositeAuthenticator,
+  createContractAuthorizer,
+} from '@netscript/service/auth';
+import { localInbox, type Mail } from './adapters/mail.ts';
+import { createRouter, type Router } from './router.ts';
+import type { FinanceV1Dependencies } from './routers/v1.ts';
+
+export interface LocalWebhookSinkHandlers {
+  readonly receive: ServiceHandler;
+  readonly list: ServiceHandler;
+}
+
+export interface FinanceServiceDependencies extends FinanceV1Dependencies {
+  readonly mail: Pick<Mail, 'mode' | 'inbox'>;
+  readonly localWebhookSink?: LocalWebhookSinkHandlers;
+  readonly authenticators: readonly AuthenticatorPort[];
+  readonly port: number;
+  readonly database?: DefineServiceOptions['db'];
+}
+
+export function createFinanceService({
+  mail,
+  localWebhookSink,
+  authenticators,
+  port,
+  database,
+  ...useCases
+}: FinanceServiceDependencies): ServiceBuilder<Router, Record<string, never>> {
+  const router = createRouter(useCases);
+  let service = createServicePreset(router, {
+    auth: {
+      authn: {
+        authenticator: createCompositeAuthenticator(authenticators),
+        allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
+      },
+      authz: { authorizer: createContractAuthorizer(router) },
+    },
+    name: 'finance',
+    version: '1.0.0',
+    port,
+    db: database,
+    openapi: {
+      title: 'Finance API',
+      description: 'Invoices, expense approvals, payments, custom roles, webhooks, and audit log',
+    },
+    bodyLimit: { maxBytes: 1024 * 1024 },
+  });
+
+  if (mail.mode === 'inbox') {
+    service = service.route('get', '/inbox', localInbox(mail));
+  }
+  if (localWebhookSink) {
+    service = service
+      .route('post', '/local-webhook-sink', localWebhookSink.receive)
+      .route('get', '/local-webhook-sink', localWebhookSink.list);
+  }
+  return service;
+}

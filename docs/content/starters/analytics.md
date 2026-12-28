@@ -19,7 +19,7 @@ sign-up funnel, then send a page view to the collector and find it in the live r
 
 <!-- role: meta -->
 
-Install Deno {{version.deno}}, the Aspire CLI {{version.aspire}} and the .NET SDK.
+Install Deno {{version.deno}}, the Aspire CLI {{version.aspire}} and Docker.
 
 <!-- role: step -->
 

@@ -10,12 +10,18 @@ const assets = fromFileUrl(new URL('../../src/kernel/assets/', import.meta.url))
 
 /** The address of a package, for a file outside the workspace. */
 function addressOf(specifier: string): string {
-  const version = (workspace.catalog as Record<string, string>)[specifier];
-  return version ? `npm:${specifier}@${version}` : import.meta.resolve(specifier);
+  const catalog = workspace.catalog as Record<string, string>;
+  if (specifier in catalog) return `npm:${specifier}@${catalog[specifier]}`;
+  for (const [pkg, version] of Object.entries(catalog)) {
+    if (specifier.startsWith(`${pkg}/`)) {
+      return `npm:${pkg}@${version}${specifier.slice(pkg.length)}`;
+    }
+  }
+  return import.meta.resolve(specifier);
 }
 
 /** They need the database of a project. */
-const NEEDS_DATABASE = /\/adapters\/prisma-|\/src\/main\.ts$|^database\//;
+const NEEDS_DATABASE = /\/adapters\/drizzle-|\/src\/main\.ts$|^database\//;
 
 export interface RenderedAnalytics extends AsyncDisposable {
   readonly root: string;
@@ -31,7 +37,7 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
     await Deno.writeTextFile(join(root, path), text);
   };
   const files: [string, string][] = [
-    ...signInFiles('web', 'analytics'),
+    ...signInFiles('web', 'analytics', 'sqlite'),
     ...reportFiles('web'),
     ...analyticsFiles('web', 'sqlite'),
   ]
@@ -40,6 +46,8 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
     .map(([path, template]) => [path.replace('starter/resources/', ''), template]);
   files.push(['services/analytics/src/routers/health.ts', 'service/routers/health.ts.template']);
   const contracts = toFileUrl(join(root, 'contracts/mod.ts')).href;
+  const database = toFileUrl(join(root, 'database/mod.ts')).href;
+  await write('database/mod.ts', 'export const appSchema = {}; export type AppDb = unknown;\n');
   for (const [path, template] of files) {
     const source = await Deno.readTextFile(join(assets, template));
     await write(
@@ -50,12 +58,12 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
         dbEngine: 'sqlite',
         serviceName: 'analytics',
         servicePort: '3001',
-        authProvider: 'sqlite',
-        snapshotIsolation: 'Serializable',
-      }).replaceAll("from '@my-analytics/contracts'", `from '${contracts}'`).replace(
-        /from '((?:@netscript\/|@orpc\/|@std\/|zod)[^']*)'/g,
-        (_, specifier) => `from '${addressOf(specifier)}'`,
-      ),
+      }).replaceAll("from '@my-analytics/contracts'", `from '${contracts}'`)
+        .replaceAll("from '@database'", `from '${database}'`)
+        .replace(
+          /from '((?:@netscript\/|@orpc\/|@std\/|drizzle-orm|zod)[^']*)'/g,
+          (_, specifier) => `from '${addressOf(specifier)}'`,
+        ),
     );
   }
   await write(

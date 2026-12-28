@@ -38,6 +38,7 @@ Deno.test('the code keeps its text and gets the colours of the theme', () => {
   const [command] = highlight("netscript init --db sqlite -H 'a: b' # c", 'bash');
   assertEquals(colours(command), [
     'function:netscript',
+    'keyword:init',
     'tag:--db',
     'tag:-H',
     "string:'a: b'",
@@ -53,6 +54,20 @@ Deno.test('the code keeps its text and gets the colours of the theme', () => {
     'string:"Maya"',
   ]);
   assertEquals(highlight('a < b', 'no-such-language'), [[['a < b']]]);
+});
+
+Deno.test('subcommands stand out, and a value with the same name does not', () => {
+  const named = (command: string) =>
+    highlight(command, 'bash')[0].flatMap(([text, syntax]) => syntax === 'keyword' ? [text] : [])
+      .join(' ');
+  assertEquals(named('netscript plugin install ai'), 'plugin install');
+  assertEquals(named('netscript plugin install workers'), 'plugin install');
+  assertEquals(named('netscript plugin ai mcp add office'), 'plugin ai mcp add');
+  assertEquals(named('netscript deploy desktop release prepare'), 'deploy desktop release prepare');
+  assertEquals(named('netscript ui:add ai --app studio'), 'ui:add');
+  assertEquals(named('netscript init shop --db sqlite'), 'init');
+  assertEquals(named('deno run -A jsr:@netscript/cli init my-app'), 'run init');
+  assertEquals(named('echo init plugin'), '');
 });
 
 Deno.test('text, comments and words of the language are no names', () => {

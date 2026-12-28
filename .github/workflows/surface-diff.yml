@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: surface-diff-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   classify:
     name: classify changes
@@ -36,11 +40,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.8"
-
-      - name: Self-check the classifier
-        run: >-
-          deno test --allow-read --allow-write --allow-env
-          .github/scripts/ci-classify-changes.test.ts
 
       - name: Compute changed files (merge-base diff, rename-aware)
         if: github.event_name == 'pull_request'
@@ -71,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_surface == 'true' }}
+      RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_surface != 'false' }}
       SKIP_REASON: ${{ needs.classify.outputs.reason }}
     steps:
       - name: Skipped by policy

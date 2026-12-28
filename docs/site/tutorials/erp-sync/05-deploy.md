@@ -8,18 +8,17 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the ERP sync under Aspire
 
-This chapter runs the whole SAP→Dynamics sync (workers, triggers, queue and cron processors) on
-one machine under `aspire start`, and shows you how to read the running system from the
-dashboard. You wrote none of the orchestration wiring: `netscript init` scaffolded the AppHost in
-chapter 1, each plugin you added contributed its own API and background processor to the graph,
-and one `aspire start` boots them all with cross-references resolved.
+Run the whole SAP-to-Dynamics sync (workers, triggers, queue and cron processors) on one machine under
+`aspire start`; read the running system from the dashboard. `netscript init` scaffolded the AppHost in
+chapter 1, each plugin contributed its API and background processor to the graph, and one `aspire start`
+boots them all with cross-references resolved, without manual orchestration wiring.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -30,7 +29,7 @@ You initialize the database through the running AppHost and read the import pipe
 Aspire dashboard: resources, console logs, and the traces that connect a file drop to its job
 execution.
 
-{{ comp callout { type: "important", title: "Aspire is the LOCAL story — not a production deployer" } }}
+{{ comp callout { type: "important", title: "Aspire runs the LOCAL graph and is not a production deployer" } }}
 <code>aspire start</code> turns <code>git clone</code> plus one command into a complete, observable, correctly wired stack on <strong>one machine</strong>. The Postgres and Redis it starts are throwaway Docker containers for development, <strong>not</strong> your production database or cache. Shipping to a remote target (managed infrastructure, your own process lifecycle) is the <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> recipe. The full local walkthrough is <a href="/orchestration-runtime/how-to/deploy-local-aspire/">Deploy locally with Aspire</a>.
 {{ /comp }}
 
@@ -48,7 +47,7 @@ ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 
 All three files should exist. `netscript init` generated them in chapter 1; you never write them by hand.
 
-## Step 1 — Understand the graph you are about to run
+## Step 1: Understand the graph you are about to run
 
 The resource graph is **derived from your installed plugins** at boot through `composeAppHost`.
 Add a plugin and its API and background processor appear; remove it and they disappear, with no
@@ -59,7 +58,7 @@ edit to `apphost.mts`. With workers and triggers installed, `aspire start` stand
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-    { name: "postgres", type: "Container", desc: "Throwaway Docker Postgres. The database netscript db commands target — reachable only while Aspire is up." },
+    { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main, which netscript db commands target while Aspire is up." },
     { name: "redis", type: "Container (cache)", desc: "Redis cache, the default `--cache-backend`; Redis-compatible. Backs the KV/queue workloads; auto-discovery resolves the queue to it once it is up." },
     { name: "workers API + processor", type: "allocated port + executable", desc: "The API enqueues; a separate background processor drains the queue and runs your import job." },
     { name: "triggers API + processor", type: "allocated port + executable", desc: "The API plus the processor that runs your file-watch and cron triggers." }
@@ -71,7 +70,7 @@ allocates them at every start, and the dashboard's **Resources** tab shows the p
 bound. Pin a plugin with `--port` only when something outside the graph must keep its address,
 such as an OAuth callback.
 
-## Step 2 — Restore and run
+## Step 2: Restore and run
 
 The AppHost runs natively on Deno through `aspire/deno.json`. If `aspire start` is not still
 running from earlier chapters, restore the Aspire 17 TypeScript SDK modules once per machine and
@@ -86,15 +85,16 @@ aspire start       # boots the whole graph; prints the dashboard URL
 `aspire start` brings up infrastructure first, then the plugin APIs and background processors,
 with cross-references resolved into injected environment variables. Leave it running.
 
-## Step 3 — Initialize the database through the running AppHost
+## Step 3: Initialize the database through the running AppHost
 
 With Aspire up, Postgres is live and the `netscript db` commands can reach the container Aspire
 provisioned. Run them from the **workspace root** in a second terminal, leaving `aspire start`
 running in the first:
 
 ```sh
-netscript db init --name init   # create + apply the first migration
-netscript db generate           # generate the Prisma client
+netscript db init --name init   # initialize the Drizzle migration ledger
+netscript db generate           # generate Drizzle SQL migrations from spaces
+netscript db migrate            # apply pending migrations
 netscript db seed               # optional: seed development data
 ```
 
@@ -102,7 +102,7 @@ netscript db seed               # optional: seed development data
 The most common first-run error is running a <code>netscript db</code> command before <code>aspire start</code>: without Aspire there is no Postgres to reach, and the command fails. <code>aspire restore</code> and <code>aspire start</code> run from inside <code>aspire/</code>; <code>netscript db</code> commands run from the <strong>workspace root</strong>, <strong>after</strong> the graph is up. There is no <code>netscript generate aspire</code>: <code>netscript init</code> produces the AppHost.
 {{ /comp }}
 
-## Step 4 — Watch the pipeline run end to end
+## Step 4: Watch the pipeline run end to end
 
 1. Drop a file in the SAP export shape:
 
@@ -168,10 +168,10 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The complete SAP→Dynamics sync (workers, triggers, queue and cron) running on one machine under a
+The complete SAP→Dynamics sync (workers, triggers, queue and cron) runs on one machine under a
 single `aspire start`, with the database initialized through the running AppHost and a SAP export
-traced from file drop to durable job execution. You also know where the local setup ends and a
-production deployment begins.
+traced from file drop to durable job execution. The local setup ends here; production deployment
+starts with the Deploy guide.
 
 ## Next steps
 

@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes, assertThrows } from '@std/assert';
 import { h, hydrate, render as renderDom } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { render as renderToString } from 'npm:preact-render-to-string@^6.8.3';
+import { render as renderToString } from 'npm:preact-render-to-string@^6.8.4';
 import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiCatalogDefinition,

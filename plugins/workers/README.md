@@ -7,7 +7,7 @@
 **The background-workers plugin for NetScript: one install wires durable jobs, multi-runtime tasks,
 workflows, a Workers API service, worker CLI commands, and Aspire orchestration into your app.**
 
-Background processing is usually a shopping trip — a queue library here, a scheduler there, an admin
+Background processing is usually a shopping trip: a queue library here, a scheduler there, an admin
 API you write yourself, and deployment glue nobody wants to own. `@netscript/plugin-workers` ships
 the whole capability as one declarative manifest: `netscript plugin install worker` scaffolds a
 workers workspace, registers the Workers API service, provisions the storage it needs, and adds the
@@ -15,25 +15,25 @@ worker processes to your Aspire AppHost so everything starts with the rest of yo
 
 The manifest is plain data. Hosts read it to generate files and wiring; nothing executes until your
 app boots. The reusable job, task, and workflow builders live in
-[`@netscript/plugin-workers-core`](https://jsr.io/@netscript/plugin-workers-core) — this package
+[`@netscript/plugin-workers-core`](https://jsr.io/@netscript/plugin-workers-core); this package
 binds them to a NetScript host.
 
 ## Why teams use it
 
-- **One manifest, whole capability** — `workersPlugin` declares services, background processors,
+- **One manifest, whole capability**: `workersPlugin` declares services, background processors,
   stream topics, database schema, runtime-config topics, contract versions, and Aspire resources as
   typed contribution axes the host turns into running processes.
-- **Multi-runtime tasks** — jobs and tasks execute across Deno, PowerShell, Python, and shell
+- **Multi-runtime tasks**: jobs and tasks execute across Deno, PowerShell, Python, and shell
   runtimes with at-least-once delivery keyed on `idempotencyKey`.
-- **A real operations surface** — the plugin CLI covers the job lifecycle end to end: `add-job`,
+- **A real operations surface**: the plugin CLI covers the job lifecycle end to end: `add-job`,
   `add-task`, `add-workflow`, `run`, `run-task`, `list-jobs`, `executions`, `logs`, `trigger`,
   `enable`/`disable`, and `compile-registry`.
-- **Workers API included** — the `workers-api` service uses an Aspire-allocated endpoint and exposes
+- **Workers API included**: the `workers-api` service uses an Aspire-allocated endpoint and exposes
   job and execution introspection over a versioned contract, so dashboards and agents query state
   instead of scraping logs.
-- **Durable by default** — `./streams` publishes execution and job entities to durable stream
+- **Durable by default**: `./streams` publishes execution and job entities to durable stream
   topics, and worker metrics flow through the shared NetScript telemetry conventions.
-- **Aspire-native** — `./aspire` contributes the worker resources to the AppHost, so local
+- **Aspire-native**: `./aspire` contributes the worker resources to the AppHost, so local
   orchestration and deployment see workers as first-class processes.
 
 ## Installing before the first definition
@@ -184,7 +184,7 @@ From the root of a NetScript project:
 netscript plugin install worker --name workers
 ```
 
-The plugin owns its setup — the CLI ships no embedded templates. The scaffolder wires the Workers
+The plugin owns its setup; the CLI ships no embedded templates. The scaffolder wires the Workers
 API service, background processors, stream topics, database schema, and Aspire resources into your
 workspace, then pins the matching `@netscript/*` versions. Workers require Deno KV and optionally
 Postgres; the install records both from the manifest so `netscript db` and Aspire provision them for
@@ -275,8 +275,8 @@ Discovered jobs with no config entry retain the generic registry defaults for co
 
 Grouped jobs are canonical. When `workers.groups[].jobs[]` and legacy `workers.jobs[]` declare the
 same id and entrypoint, the grouped definition wholly shadows the flat definition, including its
-group topic and every policy field. A partial collision—same id at another path or the same path
-with another id—is an error rather than an order-dependent merge.
+group topic and every policy field. A partial collision (same id at another path or the same path
+with another id) is an error rather than an order-dependent merge.
 
 ```typescript
 export default {
@@ -332,7 +332,7 @@ console.log(service?.port); // undefined unless explicitly pinned
 
 | Entry         | What it gives you                                                          |
 | ------------- | -------------------------------------------------------------------------- |
-| `.`           | `workersPlugin` — the typed `PluginManifest` with every contribution axis  |
+| `.`           | `workersPlugin`: the typed `PluginManifest` with every contribution axis  |
 | `./cli`       | The workers command group (`add-job`, `run`, `list-jobs`, `executions`, …) |
 | `./worker`    | The `Worker` consumer and cron `Scheduler` runtime classes                 |
 | `./services`  | The Workers API service composition (`workers-api`, Aspire-allocated port) |
@@ -345,27 +345,40 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-workers@<version>`](https://jsr.io/@netscript/plugin-workers/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Root `.`, `./contracts`, `./aspire`, `./streams`, `./jobs/health-check.ts`, `./database/*`:**
+  plain manifest, contract, schema, and Aspire contribution modules requiring no Deno permissions.
+- **`./runtime`, `./worker`, `./service`, `./services`, `./streams/server`:** require `--allow-env`,
+  `--allow-net` for the Workers API listener, queue/database/Redis backends, and streams,
+  `--allow-read` for generated job registries, `--unstable-kv` when using Deno KV stores, and
+  `--allow-run` when executing polyglot subprocess task runtimes.
+- **`./cli`, `./adapter-cli`, `./scaffold`, `./doctor`:** require `--allow-read`, `--allow-write`,
+  `--allow-env`, and `--allow-net`.
+
 ## Docs
 
-- **Workers reference — commands, service, and contract**:
+- **Workers reference** (commands, service, and contract):
   [rickylabs.github.io/netscript/reference/workers/](https://rickylabs.github.io/netscript/reference/workers/)
-- **Background Processing — jobs, tasks, and workflows end to end**:
+- **Background Processing** (jobs, tasks, and workflows end to end):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
-- **How-to — roll out runtime overrides**:
+- **How-to** (roll out runtime overrides):
   [rickylabs.github.io/netscript/how-to/roll-out-runtime-overrides/](https://rickylabs.github.io/netscript/how-to/roll-out-runtime-overrides/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-workers/doc](https://jsr.io/@netscript/plugin-workers/doc)
 
 ## Compatibility
 
-The worker runtime, CLI, and Workers API service require Deno 2.9+ (they use `Deno.*` and Deno KV
+The worker runtime, CLI, and Workers API service require
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(they use `Deno.*` and Deno KV
 APIs). The manifest itself is plain data and can be imported anywhere TypeScript runs. Task runtimes
 additionally shell out to PowerShell, Python, or a POSIX shell when a definition targets them, so
 those interpreters must be present on the machine that runs such tasks.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## KV retention

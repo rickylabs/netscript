@@ -19,7 +19,6 @@ import { FORM_RULES } from '../../packages/fresh-ui/src/tokens/theme/component-f
 import { getStyleSheets } from '../../packages/fresh-ui/src/registry/style-sheets.ts';
 import { PLUGIN_SKELETON_TEMPLATES } from '../../packages/plugin/src/kernel/assets/template-registry.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './docs/agent-docs-page-carrier.ts';
-import { renderPostgresConnectionTemplate } from './generate-postgres-connection-template.ts';
 import { renderDesignRegistryCatalog } from './generate-design-registry-catalog.ts';
 
 const CLI_OUTPUT_URL = new URL(
@@ -581,14 +580,6 @@ if (import.meta.main) {
   const unknownArgs = Deno.args.filter((arg) => arg !== '--check');
   if (unknownArgs.length > 0) throw new Error(`Unknown argument: ${unknownArgs[0]}`);
 
-  await writeOrCheckGeneratedAsset(
-    new URL(
-      '../../packages/cli/src/kernel/assets/generated/database/postgres-connection-string.ts.template',
-      import.meta.url,
-    ),
-    await formatTypeScript(await renderPostgresConnectionTemplate()),
-    check,
-  );
   await writeOrCheckGeneratedAsset(
     new URL(
       '../../packages/cli/src/kernel/assets/generated/aspire/helpers/installation-secret.ts.template',

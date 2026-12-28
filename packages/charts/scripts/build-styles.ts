@@ -52,6 +52,7 @@ export const SHEETS: Readonly<Record<string, Sheet>> = {
   radar: { layer: 'question', parts: ['question/radar.css'] },
   flow: { layer: 'question', parts: ['question/flow.css'] },
   swarm: { layer: 'question', parts: ['question/swarm.css'] },
+  spans: { layer: 'question', parts: ['question/spans.css'] },
 };
 
 /** Remove the comments and the space that a browser does not need. */

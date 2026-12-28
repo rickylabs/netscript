@@ -18,7 +18,14 @@ tools, do not dump raw payloads.
 | Group recent application errors | `get_recent_errors` |
 | Latest result for a job | `get_last_job_result` |
 | Service performance stats (p50/p95, error rate, throughput) | `analyze_service_performance` |
-| Rank slow/frequent DB + KV operations | `analyze_db_bottlenecks` |
+| Rank slow/frequent Drizzle SQL + KV operations | `analyze_db_bottlenecks` |
+| Inspect registered Drizzle spaces, tables, and ownership | `db_inspect_spaces` |
+| Preview pending SQL migration plans (read-only) | `db_plan` |
+| Verify offline/live schema parity and migration checksums | `db_check` |
+| Export deterministic Drizzle DDL for a target | `db_export_ddl` |
+| Generate Drizzle Kit v1 SQL migrations (governed write) | `db_generate` |
+| Apply pending migrations under engine lock (governed write) | `db_migrate` |
+| Introspect/pull live database schema (governed) | `db_pull` |
 | Environment + project diagnostics (no running app needed) | `doctor` |
 | Search public docs | `search_docs` |
 | List doc summaries | `list_docs` |
@@ -38,7 +45,13 @@ recent error counts. Drill into anything unhealthy with `list_runs` or `get_rece
 
 **Service X is slow.**
 `analyze_service_performance` (confirm and quantify: p95, error rate, throughput) →
-`analyze_db_bottlenecks` (if latency is data-bound, rank the slowest KV/DB operations).
+`analyze_db_bottlenecks` (if latency is data-bound, rank the slowest Drizzle SQL and KV operations).
+
+**Database drift, migration state, or space ownership is unclear.**
+`db_inspect_spaces` (list registered spaces, tables, and dialects) → `db_check` (offline checksums
+or live schema drift) → `db_plan` (preview pending SQL statements without mutating) →
+`db_export_ddl` (inspect canonical DDL). For governed write operations, use `db_generate`,
+`db_migrate`, or `db_pull` (or run `netscript db doctor` from the workspace root).
 
 **Nothing responds.**
 Start with `doctor` — it checks telemetry reachability, project wiring, Aspire markers, and plugin

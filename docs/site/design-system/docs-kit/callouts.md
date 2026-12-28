@@ -63,6 +63,6 @@ The icon stays beside the first line. The body starts on the same left edge as t
 The icon stays beside the first line. The body starts on the same left edge as the label.
 {{ /comp }}
 
-{{ comp callout { type: "CAUTION", title: "Confirm the data and recovery plan before deleting anything because this operation cannot be undone and every affected application needs a verified backup or another explicit way to recover its records" } }}
+{{ comp callout { type: "CAUTION", title: "Confirm the data and recovery plan before deleting records because this operation cannot be undone and every affected application needs a verified backup or another explicit way to recover its records" } }}
 The icon stays beside the first line. The body starts on the same left edge as the label.
 {{ /comp }}

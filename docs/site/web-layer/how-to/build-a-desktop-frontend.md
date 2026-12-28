@@ -9,15 +9,13 @@ oldUrl: /how-to/build-a-desktop-frontend/
 
 # Build a desktop frontend
 
-This recipe builds one Fresh frontend that runs as an ordinary browser or Aspire app and, when Deno
-Desktop hosts it, gains native window chrome, tray menus, dialogs, notifications, typed RPC, and
-update-ready UX.
+One Fresh frontend runs in a browser, under Aspire or inside Deno Desktop. The desktop host adds
+native window chrome, tray menus, dialogs, notifications, typed RPC and update prompts.
 
-Your route tree stays a normal Fresh 3 application. The native host owns window creation and
-policy. `@netscript/fresh/desktop` binds your existing oRPC router to that window,
-`@netscript/sdk/desktop` creates the typed webview client, and copied `@netscript/fresh-ui`
-components render the controls. None of these layers exits the process, starts an updater, or
-invents browser fallbacks.
+The route tree stays a Fresh 3 application. Window creation and policy belong to the native host.
+`@netscript/fresh/desktop` binds the existing oRPC router, `@netscript/sdk/desktop` creates the typed
+webview client, and copied `@netscript/fresh-ui` components render the controls. These layers do not exit the process, start an updater or invent
+browser fallbacks.
 
 {{ comp callout { type: "note", title: "Browser and Aspire are first-class modes" } }} The desktop
 lifecycle and the <code>DesktopOnly</code> island return inert results when the native capability is
@@ -131,9 +129,10 @@ carry declarations or requests to the host controller; server rendering stays si
 
 ## 6. Render update-ready events exhaustively
 
-Pass the ready event from `@netscript/sdk/auto-update` directly to `DesktopUpdatePrompt`. Automatic
-updates say **“Update ready — restart to apply”**. The manual branch uses the event's verified
-`manualUpdateUrl` for the Windows installer; do not infer the branch from platform strings.
+Pass the ready event from `@netscript/sdk/auto-update` directly to `DesktopUpdatePrompt`.
+Automatic updates say **“Update ready — restart to apply”**. <!-- copy-ok: dash quotes the fixed update-prompt label -->
+The manual branch uses the event's verified `manualUpdateUrl` for the Windows installer; do not infer
+the branch from platform strings.
 
 ```tsx
 <DesktopUpdatePrompt event={readyEvent} onRestart={requestApplicationRestart} />;
@@ -148,9 +147,8 @@ updates say **“Update ready — restart to apply”**. The manual branch uses 
 3. Package the app and smoke-test it natively.
 
 > [!WARNING]
-> This recipe proves composition and browser-safe behavior only. The browser gallery does not
-> validate native window, tray, dialog, or notification behavior; only a packaged-runtime check
-> does.
+> The browser gallery validates composition and browser-safe behavior only. It does not validate
+> native window, tray, dialog or notification behavior; only a packaged-runtime check does.
 
 ## Next steps
 

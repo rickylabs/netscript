@@ -13,13 +13,15 @@ Auth is the identity layer behind your NetScript services.
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/auth-better-auth` | `./mod.ts` | [Factories](#factories), [options and integration types](#options-and-integration-types) and [re-exported auth contracts](#re-exported-auth-contracts). |
-| `@netscript/auth-better-auth/passwordless` | `./src/passwordless/mod.ts` | Hardened passwordless sign-in wrappers (`createNetscriptMagicLinkPlugin`, `createNetscriptEmailOtpPlugin`, `createNetscriptPhoneOtpPlugin`) over Layer 1 `@netscript/email` and `@netscript/sms` transports (RFC 0022). |
+| `@netscript/auth-better-auth/passwordless` | `./src/passwordless/mod.ts` | Hardened passwordless sign-in wrappers (`createNetscriptMagicLinkPlugin`, `createNetscriptEmailOtpPlugin`, `createNetscriptPhoneOtpPlugin`) over Layer 1 `@netscript/email` and `@netscript/sms` transports. |
 
 ## Factories
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `createNetscriptBetterAuth` | function | Create a NetScript-oriented Better Auth instance. |
+| `createNetscriptBetterAuth` | function | Create a NetScript-oriented Better Auth instance backed by a Drizzle space (`{ space }`). |
+| `toBetterAuthDrizzleConfig` | function | Build a Better Auth Drizzle adapter configuration routed through `space.execute(...)`, aliasing `ns_auth` tables and merging optional extension spaces. |
+| `betterAuthProvider` | function | Map a NetScript `DbDialect` to Better Auth's Drizzle adapter provider token (`'pg'`, `'mysql'`, `'sqlite'`). |
 | `createBetterAuthBackend` | function | Create an `AuthBackendPort` adapter backed by Better Auth. |
 | `createBetterAuthAuthenticator` | function | Create a Better Auth request authenticator. |
 
@@ -27,7 +29,10 @@ Auth is the identity layer behind your NetScript services.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `NetscriptBetterAuthOptions` | interface | Options for `createNetscriptBetterAuth`. |
+| `NetscriptBetterAuthOptions` | type alias | Drizzle space options (`NetscriptBetterAuthDrizzleOptions`) for `createNetscriptBetterAuth`. |
+| `NetscriptBetterAuthDrizzleOptions` | interface | Options for constructing Better Auth over a NetScript Drizzle space handle. |
+| `BetterAuthDrizzleConfig` | interface | Resolved Drizzle instance, provider token, and merged table schema returned by `toBetterAuthDrizzleConfig`. |
+| `BetterAuthSupportedProvider` | type alias | Better Auth Drizzle provider token (`'pg' | 'mysql' | 'sqlite'`). |
 | `BetterAuthBackendOptions` | interface | Options for `createBetterAuthBackend`. |
 | `BetterAuthAuthenticatorOptions` | interface | Options for `createBetterAuthAuthenticator`. |
 | `BetterAuthProviderOptions` | interface | Provider descriptor options for Better Auth. |
@@ -35,8 +40,6 @@ Auth is the identity layer behind your NetScript services.
 | `BetterAuthSessionPayload` | interface | Better Auth session payload shape. |
 | `BetterAuthGetSessionInput` | type alias | Input accepted when looking up a Better Auth session. |
 | `BetterAuthSessionLookupResponse` | type alias | Session lookup response returned by the adapter. |
-| `BetterAuthPrismaClient` | type alias | Prisma client boundary accepted by the Better Auth integration. |
-| `BetterAuthPrismaProvider` | type alias | Prisma provider value accepted by the integration. |
 
 ## Re-exported auth contracts
 

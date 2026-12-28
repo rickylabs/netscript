@@ -49,10 +49,21 @@ export function writeChoice(
   };
 }
 
-/** Read a code, a shared link or a theme id. Rejects choices that the CLI cannot reproduce. */
+type EarlierCodes = Pick<
+  typeof import('../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'),
+  'decodeUiPreset'
+>;
+
+/**
+ * Read a code, a shared link or a theme id. Rejects choices that the CLI cannot reproduce.
+ *
+ * @param earlier Loads the codec of the codes from before the `ns2_` ones. Only such a code needs it.
+ */
 export async function readChoice(
   input: string | File,
   themes: readonly string[],
+  earlier: () => Promise<EarlierCodes> = () =>
+    import('../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'),
 ): Promise<BuilderChoice> {
   if (typeof input !== 'string') {
     if (input.size > THEME_JSON_LIMIT) throw new Error('Choose a theme file of at most 16 KiB.');
@@ -70,9 +81,7 @@ export async function readChoice(
   }
   const code = url?.searchParams.get('preset') || input;
   if (code.startsWith(THEME_CODE_PREFIX)) return { ...parseThemeCode(code), complete: true };
-  const { decodeUiPreset } = await import(
-    '../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'
-  );
+  const { decodeUiPreset } = await earlier();
   const preset = decodeUiPreset(code);
   if (preset.version !== 1 || !preset.theme || !themes.includes(preset.theme)) {
     throw new Error('Choose a shipped theme preset.');
@@ -92,12 +101,14 @@ export function previewHash(code: string): string {
   return themePreviewFragment(buildTheme(code));
 }
 
+/** The whole theme as a JSON document. */
+export const themeJson = (code: string): string => writeThemeJson(buildTheme(code));
+
 /** Export a single JSON document without contacting a service. */
 export function downloadTheme(code: string): void {
-  const documentTheme = buildTheme(code);
-  const file = new Blob([writeThemeJson(documentTheme)], { type: 'application/json' });
+  const file = new Blob([themeJson(code)], { type: 'application/json' });
   const link = document.createElement('a');
-  link.download = documentTheme.theme + '.json';
+  link.download = buildTheme(code).theme + '.json';
   link.href = URL.createObjectURL(file);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

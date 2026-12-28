@@ -52,7 +52,6 @@ export { sagaRetentionRemaining } from './saga-kv-retention.ts';
 export { KvSagaStore, openSagaRuntimeKv } from './kv-saga-store.ts';
 export { KvSagaSchedulerStore } from './kv-saga-scheduler-store.ts';
 export type { KvSagaSchedulerStoreOptions } from './kv-saga-scheduler-store.ts';
-export { PrismaSagaStore, SAGA_RUNTIME_CORRELATION_SELECTOR } from './prisma-saga-store.ts';
 export {
   resolveSagaProjectionBackend,
   resolveSagaStoreBackend,
@@ -68,34 +67,19 @@ export type {
 } from './kv-saga-runtime-stores.ts';
 export type { KvSagaStoreOptions } from './kv-saga-store.ts';
 export type {
-  PrismaSagaStoreClient,
-  PrismaSagaStoreOptions,
-  PrismaSagaStoreTransaction,
-  SagaRuntimeAppliedKeyDelegate,
-  SagaRuntimeCorrelationDelegate,
-  SagaRuntimeCorrelationRow,
-  SagaRuntimeCorrelationWrite,
-  SagaRuntimeStateDelegate,
-  SagaRuntimeStateRow,
-  SagaRuntimeStateUpdate,
-  SagaRuntimeStateWrite,
-  SagaRuntimeTransitionDelegate,
-  SagaRuntimeTransitionRow,
-  SagaRuntimeTransitionWrite,
-  WriteResult,
-} from './prisma-saga-store.ts';
-export { isPrismaSagaStoreClient } from './prisma-saga-store.ts';
-export type {
   DurableSagaStoreBackend,
   SagaProjectionBackend,
   SagaStoreBackendResolutionInput,
 } from './saga-store-backend.ts';
 
+export { snapshotTransitionCommit } from '../application/validate-transition-commit.ts';
 export {
-  createPrismaSagaTransitionStore,
-  type PrismaSagaTransitionStore,
-  type PrismaSagaTransitionStoreOptions,
-} from './prisma-saga-transition-store.ts';
+  createPostgresSagaCommandRetention,
+  type PostgresSagaCommandRetention,
+  type PostgresSagaCommandRetentionOptions,
+  type SagaCommandRetentionCursor,
+  type SagaCommandRetentionResult,
+} from './postgres-saga-command-retention.ts';
 export type {
   SagaTransitionCommitPort,
   SagaTransitionCommitRequest,
@@ -111,11 +95,3 @@ export type {
   TransactionClientPort,
   TransactionOptions,
 } from '@netscript/database/commands/postgres';
-
-export {
-  createPrismaSagaCommandRetention,
-  type PrismaSagaCommandRetention,
-  type PrismaSagaCommandRetentionOptions,
-  type SagaCommandRetentionCursor,
-  type SagaCommandRetentionResult,
-} from './prisma-saga-command-retention.ts';

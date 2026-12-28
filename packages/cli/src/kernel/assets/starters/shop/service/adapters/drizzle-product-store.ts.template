@@ -1,0 +1,207 @@
+/** Product storage on the project database. */
+import { and, asc, count, eq, exists, gte, inArray, or, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { Product } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { ProductStore } from '../application/products.ts';
+import {
+  type AppSpaceDb,
+  containsText,
+  inTx,
+  isDbError,
+  startsWithText,
+} from './drizzle-db.ts';
+
+const { products, productVariants, sellers } = appSchema;
+
+/** Run a change. Null means that a slug or an SKU is not free any more, and that nothing changed. */
+async function unlessTaken<T>(change: Promise<T>): Promise<T | null> {
+  try {
+    return await change;
+  } catch (error) {
+    if (isDbError(error, 'db.constraint.unique')) return null;
+    throw error;
+  }
+}
+
+async function hydrateProducts(
+  d: AppSpaceDb,
+  rows: readonly {
+    readonly product: typeof products.$inferSelect;
+    readonly currency: string;
+  }[],
+): Promise<Product[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map(({ product }) => product.id);
+  const variantRows = await d.select()
+    .from(productVariants)
+    .where(inArray(productVariants.productId, ids))
+    .orderBy(asc(productVariants.position), asc(productVariants.id));
+  const byProduct = Map.groupBy(variantRows, (variant) => variant.productId);
+  return rows.map(({ product, currency }) => ({
+    ...product,
+    currency,
+    variants: byProduct.get(product.id) ?? [],
+  }));
+}
+
+async function loadProductById(d: AppSpaceDb, id: number): Promise<Product> {
+  const [row] = await d.select({
+    product: products,
+    currency: sellers.currency,
+  })
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .where(eq(products.id, id))
+    .limit(1);
+  if (!row) throw new Error(`Product ${id} was not found.`);
+  return (await hydrateProducts(d, [row]))[0]!;
+}
+
+export function createDrizzleProductStore(database: AppDb): ProductStore {
+  return {
+    async list(sellerId, { page, limit, search }) {
+      return await database.spaces.app.execute(async (d) => {
+        const where = search
+          ? and(
+            eq(products.sellerId, sellerId),
+            or(
+              containsText(products.name, search),
+              containsText(products.category, search),
+              exists(
+                d.select({ one: sql`1` })
+                  .from(productVariants)
+                  .where(
+                    and(
+                      eq(productVariants.productId, products.id),
+                      containsText(productVariants.sku, search),
+                    ),
+                  ),
+              ),
+            ),
+          )!
+          : eq(products.sellerId, sellerId);
+        const [rows, totals] = await Promise.all([
+          d.select({ product: products, currency: sellers.currency })
+            .from(products)
+            .innerJoin(sellers, eq(sellers.id, products.sellerId))
+            .where(where)
+            .orderBy(asc(products.name), asc(products.id))
+            .limit(limit)
+            .offset((page - 1) * limit),
+          d.select({ total: count() }).from(products).where(where),
+        ]);
+        return {
+          data: await hydrateProducts(d, rows),
+          total: Number(totals[0]?.total ?? 0),
+        };
+      });
+    },
+
+    async find(sellerId, id) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select({ product: products, currency: sellers.currency })
+          .from(products)
+          .innerJoin(sellers, eq(sellers.id, products.sellerId))
+          .where(and(eq(products.id, id), eq(products.sellerId, sellerId)))
+          .limit(1);
+        if (!row) return null;
+        return (await hydrateProducts(d, [row]))[0]!;
+      });
+    },
+
+    async withSkus(skus) {
+      if (skus.length === 0) return [];
+      return await database.spaces.app.execute((d) =>
+        d.select({ id: productVariants.id, sku: productVariants.sku })
+          .from(productVariants)
+          .where(inArray(productVariants.sku, [...skus]))
+      );
+    },
+
+    async slugs(start) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ slug: products.slug })
+          .from(products)
+          .where(startsWithText(products.slug, start))
+      );
+      return rows.map(({ slug }) => slug);
+    },
+
+    async create(sellerId, slug, { variants, ...product }) {
+      return await unlessTaken(inTx(database, async (d) => {
+        const [created] = await d.insert(products)
+          .values({ ...product, slug, sellerId })
+          .returning({ id: products.id });
+        if (variants.length > 0) {
+          await d.insert(productVariants).values(
+            variants.map((variant, position) => ({
+              ...variant,
+              productId: created!.id,
+              position,
+            })),
+          );
+        }
+        return await loadProductById(d, created!.id);
+      }));
+    },
+
+    async update(sellerId, { id, version, variants, newVariants, ...product }) {
+      return await unlessTaken(inTx(database, async (d) => {
+        const changed = await d.update(products)
+          .set({ ...product, version: sql`${products.version} + 1` })
+          .where(
+            and(
+              eq(products.id, id),
+              eq(products.sellerId, sellerId),
+              eq(products.version, version),
+            ),
+          )
+          .returning({ id: products.id });
+        if (changed.length === 0) return null;
+        // A checkout takes the variants in the same order, so the two cannot block each other.
+        const changes = variants.toSorted((a, b) => a.id - b.id);
+        for (const { id: variantId, stockChange, ...variant } of changes) {
+          // This also locks the variant, so nobody else changes its stock before the end.
+          const touched = await d.update(productVariants)
+            .set(variant)
+            .where(and(eq(productVariants.id, variantId), eq(productVariants.productId, id)))
+            .returning({ id: productVariants.id });
+          if (touched.length === 0) {
+            throw new Error(`Variant ${variantId} does not belong to product ${id}.`);
+          }
+          if (stockChange === 0) continue;
+          const updatedStock = await d.update(productVariants)
+            .set({ stock: sql`${productVariants.stock} + ${stockChange}` })
+            .where(
+              and(
+                eq(productVariants.id, variantId),
+                gte(productVariants.stock, -stockChange),
+              ),
+            )
+            .returning({ id: productVariants.id });
+          // Customers took some of these units in the meantime, so none is left.
+          if (updatedStock.length === 0) {
+            await d.update(productVariants)
+              .set({ stock: 0 })
+              .where(eq(productVariants.id, variantId));
+          }
+        }
+        if (newVariants.length > 0) {
+          // Variants are never deleted, so their number is the next free position.
+          const [{ total }] = await d.select({ total: count() })
+            .from(productVariants)
+            .where(eq(productVariants.productId, id));
+          const position = Number(total ?? 0);
+          await d.insert(productVariants).values(
+            newVariants.map((variant, index) => ({
+              ...variant,
+              productId: id,
+              position: position + index,
+            })),
+          );
+        }
+        return await loadProductById(d, id);
+      }));
+    },
+  };
+}

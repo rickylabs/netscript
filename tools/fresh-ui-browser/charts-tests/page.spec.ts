@@ -94,3 +94,14 @@ test('two charts that nothing tells apart give a warning in development', async 
     expect(repeated, name).toEqual([]);
   }
 });
+
+test('only the bars of a row have a color, beside a chart with other marks', async ({ page }) => {
+  await openCharts(page, { page: 'time' });
+  for (const form of ['bars', 'slim', 'pills']) {
+    const rows = chart(page, `Invitations, ${form}`).locator('[data-part=series][data-kind=bar]');
+    const fills = await rows.evaluateAll((parts) =>
+      parts.map((part) => getComputedStyle(part).backgroundColor)
+    );
+    expect(fills, form).toEqual(['rgba(0, 0, 0, 0)']);
+  }
+});

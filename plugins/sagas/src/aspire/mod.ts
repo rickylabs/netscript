@@ -13,4 +13,4 @@ export type {
   SagasDenoServiceSpec,
   SagasEnvSource,
 } from './sagas-contribution.ts';
-export { SAGAS_API_DEFAULT_PORT, SAGAS_API_SERVICE_NAME, SAGAS_PLUGIN_ID } from '../constants.ts';
+export { SAGAS_API_SERVICE_NAME, SAGAS_PLUGIN_ID } from '../constants.ts';

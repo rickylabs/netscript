@@ -29,21 +29,12 @@ Deno.test('showcase requires its order in the ready stream panel, excluding scri
 });
 
 Deno.test('the suites of the starters follow init/setup/start without background wiring fixtures', () => {
-  assertEquals(createShowcaseSuite().gates.map((gate) => gate.id), [
-    GATE.SHOWCASE_INIT,
-    GATE.SHOWCASE_SETUP,
-    GATE.SHOWCASE_CHECK,
-    GATE.SHOWCASE_BUILD,
-    GATE.GENERATED_APP_CHECK,
-    GATE.SHOWCASE_START,
-    GATE.SHOWCASE_WALKTHROUGH,
-    GATE.CLEANUP_ASPIRE_STOP,
-  ]);
-  const others = [
+  const suites = [
+    [createShowcaseSuite, 'SHOWCASE'],
     [createAssistantSuite, 'ASSISTANT'],
     [createAnalyticsSuite, 'ANALYTICS'],
   ] as const;
-  for (const [createSuite, starter] of others) {
+  for (const [createSuite, starter] of suites) {
     const gates = createSuite().gates.map((gate) => gate.id);
     assertEquals(gates, [
       GATE[`${starter}_INIT`],

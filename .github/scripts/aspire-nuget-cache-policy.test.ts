@@ -28,6 +28,7 @@ interface RuntimeJobSpec {
 
 const RUNTIME_JOBS: readonly RuntimeJobSpec[] = [
   { workflow: '.github/workflows/e2e-cli.yml', jobId: 'scaffold-runtime' },
+  { workflow: '.github/workflows/e2e-cli.yml', jobId: 'scaffold-runtime-drizzle' },
   { workflow: '.github/workflows/e2e-cli.yml', jobId: 'scaffold-runtime-sqlite' },
   { workflow: '.github/workflows/e2e-cli-prod.yml', jobId: 'scaffold-runtime-jsr' },
   { workflow: '.github/workflows/e2e-cli-prod-local.yml', jobId: 'scaffold-runtime-prod-local' },

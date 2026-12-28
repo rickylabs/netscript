@@ -31,11 +31,15 @@ your identity provider, including subject-wide session revocation after logout.
 | `WorkosBackendOptions`                  | interface  | Options for `createWorkosBackend`.                               |
 | `WorkosAuthenticatorOptions`            | interface  | Options for `createWorkosAuthenticator`.                         |
 | `WorkosAccessTokenAuthenticatorOptions` | interface  | Options for `createWorkosAccessTokenAuthenticator`.              |
+| `WorkosAccessTokenVerifier`             | interface  | `@workos-inc/node` v12 SDK `verifyAccessToken` boundary.         |
 | `WorkosProviderOptions`                 | interface  | Provider descriptor options for WorkOS.                          |
+| `WorkosProviderUnavailableError`        | class      | Sanitized infrastructure error raised on WorkOS or JWKS outages. |
+| `WorkosUnavailableCode`                 | type alias | Machine-readable unavailability classification codes.            |
 | `WorkosCookieOptions`                   | interface  | WorkOS cookie configuration.                                     |
 | `WorkosCookieSession`                   | interface  | Cookie-backed WorkOS session payload.                            |
 | `WorkosSessionClient`                   | interface  | WorkOS session client boundary.                                  |
 | `WorkosSessionAuthenticationResult`     | type alias | Authentication result returned by WorkOS session authentication. |
+| `WorkosSessionRefreshFailure`           | interface  | Failed refresh result carrying optional v12 `retryable` / `retryAfter` metadata. |
 | `WorkosSessionRefreshResult`            | type alias | Session refresh result.                                          |
 | `WorkosRevocationRetention`             | interface  | Maximum token lifetime, clock-skew margin, and local clock.      |
 | `WorkosRevocationStore`                 | interface  | Durable fence and revocation delivery port.                      |
@@ -112,10 +116,13 @@ margin, conservatively ending sessions within it while preserving later sessions
 ### Plugin configuration
 
 The plugin requires atomic host KV for WorkOS. It reads `NETSCRIPT_AUTH_COOKIE_NAME`, defaulting to
-`__Host-ns_session`. The CLI WorkOS preset sets `wos-session` to match AuthKit's SDK default.
-Configure your AuthKit issuer with the same name, or set `NETSCRIPT_AUTH_COOKIE_NAME=wos-session`
-for an existing cookie. Standalone callers must share the store across all authenticators and run
-the cleanup worker.
+`__Host-ns_session`, uses `refresh: 'on-expiry'` with single-session revocation and raw AuthKit
+bearer JWT support, and constructs the `@workos-inc/node` 12 client with `timeout: 10_000` and
+`maxRetries: 0`. Optional `WORKOS_ISSUER` (comma-separated for multiple allowed issuers),
+`WORKOS_API_HOSTNAME`, `WORKOS_API_HTTPS`, and `WORKOS_API_PORT` values are forwarded to the SDK.
+The CLI WorkOS preset sets `wos-session` to match AuthKit's SDK default. Configure your AuthKit
+issuer with the same name, or set `NETSCRIPT_AUTH_COOKIE_NAME=wos-session` for an existing cookie.
+Standalone callers must share the store across all authenticators and run the cleanup worker.
 
 ### Migration in 0.0.8
 

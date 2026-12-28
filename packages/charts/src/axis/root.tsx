@@ -158,7 +158,11 @@ export function Root(props: RootProps<LooseRow>): VNode {
       />
       {legend(
         columns,
-        propsOf(marks, 'rule').filter(({ y }) => !Number.isNaN(model.toY(y ?? NaN))),
+        {
+          between: propsOf(marks, 'between').flatMap(({ label }) => label ?? []),
+          rule: propsOf(marks, 'rule').filter(({ y }) => !Number.isNaN(model.toY(y ?? NaN)))
+            .map(({ label }) => label),
+        },
         awake,
         toggle,
       )}

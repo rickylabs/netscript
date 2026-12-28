@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
-import { context as otelContext, createContextKey, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context as otelContext, createContextKey, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
-import { BasicTracerProvider } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+import { TracerProvider } from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import {
   configure as configureLogger,
   configureLogging,
@@ -54,7 +54,7 @@ Deno.test('fetch adapter detaches OTel, @netscript/logger, and post-load user AL
 
   const ctxMgr = new AsyncLocalStorageContextManager().enable();
   otelContext.setGlobalContextManager(ctxMgr);
-  const provider = new BasicTracerProvider();
+  const provider = new TracerProvider();
   trace.setGlobalTracerProvider(provider);
   const tracer = trace.getTracer('in-process-adapter-boundary');
 
@@ -249,7 +249,7 @@ Deno.test('composition-root capture prevents lazy-import cross-request leakage a
 
   const ctxMgr = new AsyncLocalStorageContextManager().enable();
   otelContext.setGlobalContextManager(ctxMgr);
-  const provider = new BasicTracerProvider();
+  const provider = new TracerProvider();
   trace.setGlobalTracerProvider(provider);
   const tracer = trace.getTracer('fail-closed-root-guard');
 

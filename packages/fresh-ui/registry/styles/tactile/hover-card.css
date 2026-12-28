@@ -1,9 +1,15 @@
-.ns-hover-card__content {
-  color: var(--ns-tactile-text-body);
+/* What a hover card looks like inside. */
+.ns-hover-card__content [data-part='description'] {
+  color: var(--ns-floating-quiet);
+}
+
+.ns-hover-card__content [data-part='meta'] {
+  color: light-dark(var(--ns-floating-quiet), var(--ns-muted-fg));
+}
+
+.ns-hover-card__avatar.ns-avatar {
+  border-radius: 50%;
   background: var(--ns-tactile-surface-base);
-  border: 1px solid var(--ns-tactile-edge-border);
-  border-radius: var(--ns-radius-card);
-  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
-    var(--ns-tactile-shadow-shade);
-  padding: var(--ns-space-4);
+  box-shadow: inset 2px 2px 5px var(--ns-tactile-inset-shade), inset -3px -3px 7px
+    var(--ns-tactile-inset-highlight);
 }

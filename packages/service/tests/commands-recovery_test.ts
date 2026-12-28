@@ -119,7 +119,7 @@ Deno.test('runner rejects legacy stores, unmatched policy, invalid budgets and r
 
 Deno.test('runner surfaces a missing bridge on claim without a database retry', async () => {
   const f = fixture();
-  const cause = new CommandRecoveryConfigurationError('Use prismaTransactions(prisma)');
+  const cause = new CommandRecoveryConfigurationError('Use createPostgresCommandClient(url)');
   let claims = 0;
   f.store.claimDue = () => {
     claims++;
@@ -135,7 +135,7 @@ Deno.test('runner surfaces a missing bridge on claim without a database retry', 
         },
       }),
     CommandRecoveryConfigurationError,
-    'prismaTransactions(prisma)',
+    'createPostgresCommandClient(url)',
   );
   assert(error === cause);
   assertEquals(claims, 1);

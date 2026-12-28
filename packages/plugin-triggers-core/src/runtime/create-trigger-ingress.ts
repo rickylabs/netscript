@@ -1,5 +1,6 @@
 import {
   TRIGGER_INGRESS_MAX_RESPONSE_MS,
+  TriggerDeduplicatedError,
   type TriggerEvent,
   type TriggerEventId,
   type TriggerId,
@@ -178,6 +179,19 @@ class DefaultTriggerIngress implements TriggerIngressPort {
         actionsDispatched: result.actionsDispatched,
       });
     } catch (error) {
+      if (error instanceof TriggerDeduplicatedError) {
+        if (error.alreadyCompleted !== false) {
+          await this.#recordStatus(
+            event,
+            error.terminalStatus === 'dlq' ? 'dlq' : 'completed',
+            {
+              deduplicated: true,
+              idempotencyKey: error.idempotencyKey,
+            },
+          );
+        }
+        return;
+      }
       await this.#recordStatus(event, 'failed', {
         error: error instanceof Error ? error.message : String(error),
       });

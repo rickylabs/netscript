@@ -1,0 +1,33 @@
+flowchart TB
+  accTitle: A workspace with every first-party plugin
+  host(["Aspire AppHost<br/>dashboard at the URL Aspire prints<br/>provisions Postgres and Redis (KV)"])
+  users(["users<br/>example service, oRPC contract<br/><code>/api/rpc/*</code>"])
+  subgraph plugins["Plugin services (oRPC)"]
+    workers(["workers<br/>jobs and tasks"])
+    sagas(["sagas<br/>durable flows"])
+    triggers(["triggers<br/>raw ingress"])
+    auth(["auth<br/>oRPC <code>/api/rpc</code>"])
+  end
+  subgraph packages["Packages: the <code>@netscript/*</code> platform substrate"]
+    config["<code>config</code>"]
+    runtime["<code>runtime-config</code>"]
+    service["<code>service</code>"]
+    contracts["<code>contracts</code>"]
+    sdk["<code>sdk</code>"]
+    plugin["<code>plugin</code>"]
+    database["<code>database</code>"]
+    queue["<code>queue</code>"]
+    kv["<code>kv</code>"]
+    cron["<code>cron</code>"]
+    logger["<code>logger</code>"]
+    telemetry["<code>telemetry</code>"]
+    aspire["<code>aspire</code>"]
+  end
+  streams(["streams<br/>durable-stream service (port), HTTP / SSE<br/>workers, auth and sagas mirror here"])
+  data[("Postgres / Redis<br/>relational and KV")]
+  host -->|wires env, ports, resources| users
+  host -->|wires env, ports, resources| plugins
+  users -->|contracts: @orpc/contract and zod| packages
+  plugins --> packages
+  packages -->|durable change-data events| streams
+  packages --> data

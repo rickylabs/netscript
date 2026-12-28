@@ -454,19 +454,29 @@ describe('public install plugin flow', () => {
     assertFalse(await fs.exists('/workspace/alpha/plugins/workers/mod.ts'));
   });
 
-  it('installs a published Prisma fragment from JSR metadata into the root schema tree', async () => {
+  it('installs a published Drizzle space from JSR metadata into the root spaces tree', async () => {
     const fs = new MemoryFileSystemAdapter();
     await writeProjectFiles(fs);
     await writeConfiguredPostgres(fs);
     const templateAdapter = new StringTemplateAdapter(fs);
     const scaffolder = new Scaffolder(templateAdapter, fs);
-    const schema = 'model SagaInstance {\n  id String @id\n}\n';
+    const schema = 'export const sagaInstances = {};\n';
+    const space = [
+      "import { defineDbSpace } from '@netscript/database-drizzle-postgres';",
+      "import * as schema from './schema.ts';",
+      "export const sagasSpace = defineDbSpace('sagas', { schema, migrations: [] });",
+      '',
+    ].join('\n');
     const schemaBytes = new TextEncoder().encode(schema);
+    const spaceBytes = new TextEncoder().encode(space);
     const descriptor = {
       ...sagasDescriptor(),
       versionMetadata: {
         ...sagasDescriptor().versionMetadata,
-        files: { '/database/sagas.prisma': await checksum(schemaBytes) },
+        files: {
+          '/database/postgres/schema.ts': await checksum(schemaBytes),
+          '/database/postgres/space.generated.ts': await checksum(spaceBytes),
+        },
       },
     };
     const fetchedUrls: string[] = [];
@@ -494,23 +504,30 @@ describe('public install plugin flow', () => {
       packageFileFetcher: {
         fetchFile: (url) => {
           fetchedUrls.push(url);
-          return Promise.resolve(schemaBytes);
+          return Promise.resolve(url.endsWith('schema.ts') ? schemaBytes : spaceBytes);
         },
       },
       regenerateHelpers: () => Promise.resolve([]),
     });
 
-    const targetPath = '/workspace/alpha/database/postgres/schema/plugins/sagas/sagas.prisma';
-    assertEquals(result.schemaCopies.length, 1);
-    assertEquals(result.schemaCopies[0].targetPath.replaceAll('\\', '/'), targetPath);
-    assertEquals(await fs.readFile(targetPath), schema);
+    const targetSchemaPath = '/workspace/alpha/database/postgres/spaces/sagas/schema.ts';
+    const targetSpacePath = '/workspace/alpha/database/postgres/spaces/sagas/space.generated.ts';
+    assertEquals(result.schemaCopies.length, 2);
+    assertEquals(
+      result.schemaCopies.map((copy) => copy.targetPath.replaceAll('\\', '/')).sort(),
+      [targetSchemaPath, targetSpacePath],
+    );
+    assertEquals(await fs.readFile(targetSchemaPath), schema);
+    assertEquals(await fs.readFile(targetSpacePath), space);
     assertEquals(fetchedUrls, [
-      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/sagas.prisma',
-      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/sagas.prisma',
-    ]); // integrity verification + schema resolution
+      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/postgres/schema.ts',
+      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/postgres/space.generated.ts',
+      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/postgres/schema.ts',
+      'https://jsr.io/@netscript/plugin-sagas/0.0.1-alpha.12/database/postgres/space.generated.ts',
+    ]); // integrity verification + Drizzle space resolution
   });
 
-  it('rejects a DB-required JSR plugin that declares migrations without a published fragment', async () => {
+  it('rejects a DB-required JSR plugin that declares migrations without a published Drizzle space', async () => {
     const fs = new MemoryFileSystemAdapter();
     await writeProjectFiles(fs);
     await writeConfiguredPostgres(fs);
@@ -555,8 +572,9 @@ describe('public install plugin flow', () => {
 
     assertStringIncludes(error.message, 'sagas');
     assertEquals(error.context?.searchedPaths, [
+      '/workspace/alpha/plugins/sagas/database/postgres',
       '/workspace/alpha/plugins/sagas/database',
-      `jsr:@netscript/plugin-sagas@${PUBLISHED_PLUGIN_VERSION}/database/**/*.prisma`,
+      `jsr:@netscript/plugin-sagas@${PUBLISHED_PLUGIN_VERSION}/database/postgres/space.generated.ts`,
     ]);
   });
 
@@ -1150,7 +1168,7 @@ describe('public install plugin flow', () => {
         localPath: sagasRoot,
         projectRoot,
         overwrite: false,
-        sagaStoreBackend: 'prisma',
+        sagaStoreBackend: 'database',
       }, {
         fs,
         scaffolder,
@@ -1183,7 +1201,7 @@ describe('public install plugin flow', () => {
       );
       assertStringIncludes(
         await Deno.readTextFile(join(projectRoot, 'appsettings.json')),
-        '"Backend": "prisma"',
+        '"Backend": "database"',
       );
     } finally {
       await Deno.remove(projectRoot, { recursive: true });
@@ -2037,7 +2055,7 @@ async function installOfficialPlugins(
       localPath: repoPath(`plugins/${pluginName}`),
       projectRoot,
       overwrite: false,
-      ...(pluginName === 'sagas' ? { sagaStoreBackend: 'prisma' as const } : {}),
+      ...(pluginName === 'sagas' ? { sagaStoreBackend: 'database' as const } : {}),
     }, dependencies);
   }
 

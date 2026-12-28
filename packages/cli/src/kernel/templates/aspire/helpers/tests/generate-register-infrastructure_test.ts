@@ -2,8 +2,9 @@
  * @module templates/aspire/helpers/generate-register-infrastructure_test
  */
 
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { describe, it } from '@std/testing/bdd';
+import { DbError } from '@netscript/database/contracts';
 
 import { generateRegisterInfrastructure } from '../register/generate-register-infrastructure.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../application/registries/template-registry.ts';
@@ -776,5 +777,286 @@ describe('generateRegisterInfrastructure', () => {
         `generated Postgres helper line carries a literal credential: ${line.trim()}`,
       );
     }
+  });
+
+  it('suppresses data bind mount under isolatedStart even when Persistent is false', () => {
+    const output = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DataPath: '.data/main',
+          Persistent: false,
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+
+    assertStringIncludes(output, "getConfigValue('DcpPublisher:RandomizePorts')");
+    assertStringIncludes(output, 'let db_0_server_promise = builder.addPostgres("main"');
+    assertStringIncludes(output, 'if (!isolatedStart) {');
+    assertStringIncludes(
+      output,
+      '.withDataBindMount(resolveDataPath(appHostDir, ".data/main", "main"));',
+    );
+    assertStringIncludes(output, 'const db_0_server = await db_0_server_promise;');
+  });
+
+  it('emits logical WAL args, explicit-start PgWeb default, and 3-principal RoleScoped refExpr', () => {
+    const output = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DatabaseName: 'shop-db',
+          Persistent: true,
+          DataPath: '.data/main',
+          CdcProjections: 4,
+          RoleScoped: true,
+          AutoMigrate: 'watch',
+          AutoSeed: 'on-empty',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+
+    assertStringIncludes(
+      output,
+      '.withArgs(["-c","wal_level=logical","-c","max_replication_slots=12","-c","max_wal_senders=12"])',
+    );
+    assertStringIncludes(
+      output,
+      '.withPgWeb({ containerName: "main-pgweb", configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })',
+    );
+    assertStringIncludes(output, 'builder.addParameter("main-runtime-password"');
+    assertStringIncludes(output, 'builder.addParameter("main-cdc-password"');
+    assertStringIncludes(
+      output,
+      'const db_0_tcpHost = await db_0_tcpEndpoint.property(EndpointProperty.Host);',
+    );
+    assertStringIncludes(
+      output,
+      'const db_0_tcpPort = await db_0_tcpEndpoint.property(EndpointProperty.Port);',
+    );
+    assertStringIncludes(
+      output,
+      'refExpr`postgresql://netscript_tenant_runtime:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db`',
+    );
+    assertStringIncludes(
+      output,
+      'refExpr`postgresql://netscript_replication_reader:${db_0_cdc_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db`',
+    );
+    assertStringIncludes(output, 'builder.addDenoApp("db-migrate-main"');
+    assertStringIncludes(output, 'builder.addDenoApp("db-watch-main"');
+    assertStringIncludes(
+      output,
+      'await db_0_watch.withReference(db_0).waitForCompletion(db_0_migrate);',
+    );
+    assertStringIncludes(output, 'withEnvironment(\'NETSCRIPT_DB_AUTO_SEED\', "on-empty")');
+    assertStringIncludes(output, "withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual')");
+  });
+
+  it('handles explicit and off AutoMigrate policies without startup deadlock and suppresses PgWeb on legacy Prisma Studio or Studio=none', () => {
+    const explicit = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          Persistent: false,
+          AutoMigrate: 'explicit',
+          Studio: 'none',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(explicit, 'await db_0_migrate.withExplicitStart();');
+    assert(!explicit.includes('databaseStartupMigrators.set("main"'));
+    assert(!explicit.includes('.withPgWeb('));
+
+    const autoOff = generateRegisterInfrastructure({
+      databases: {
+        postgres: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          Persistent: false,
+          AutoMigrate: 'off',
+          Studio: 'none',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'postgres',
+    });
+    assert(!autoOff.includes('db-migrate-postgres'));
+    assert(!autoOff.includes('.withPgWeb('));
+  });
+
+  it('emits RoleScoped runtime refExpr for MySQL and SQL Server containers without PgWeb or CDC', () => {
+    const mysqlOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Mysql',
+          Mode: 'Container',
+          DatabaseName: 'shop-db',
+          Persistent: true,
+          RoleScoped: true,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(mysqlOut, 'builder.addParameter("main-runtime-password"');
+    assertStringIncludes(
+      mysqlOut,
+      'refExpr`mysql://netscript_app:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db?sslMode=required`',
+    );
+    assert(!mysqlOut.includes('withPgWeb'));
+    assert(!mysqlOut.includes('cdc_password'));
+
+    const mssqlOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Mssql',
+          Mode: 'Container',
+          DatabaseName: 'shop-db',
+          Persistent: true,
+          RoleScoped: true,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(
+      mssqlOut,
+      'ensureDatabasePassword(appHostDir, "main-runtime", { requireComplexity: true })',
+    );
+    assertStringIncludes(
+      mssqlOut,
+      'refExpr`Server=${db_0_tcpHost},${db_0_tcpPort};Database=shop-db;User ID=netscript_app;Password=${db_0_runtime_password};Encrypt=true;TrustServerCertificate=true`',
+    );
+    assertStringIncludes(mssqlOut, '"--allow-sys=hostname,osRelease"');
+    assert(!mssqlOut.includes('withPgWeb'));
+  });
+
+  it('wires Sqlite and Turso Local/Sync/External AutoMigrate with exact FFI and write-path scoping', () => {
+    const sqliteOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Sqlite',
+          Mode: 'Local',
+          DataPath: '.data/main/app.db',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(sqliteOut, 'builder.addDenoApp("db-migrate-main"');
+    assertStringIncludes(
+      sqliteOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/main")}`',
+    );
+    assert(!sqliteOut.includes('--allow-ffi'));
+
+    const tursoSyncOut = generateRegisterInfrastructure({
+      databases: {
+        edge: {
+          Enabled: true,
+          Engine: 'Turso',
+          Mode: 'Sync',
+          DataPath: '.data/edge/replica.db',
+          SyncUrlEnv: 'TURSO_DATABASE_URL',
+          AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'edge',
+    });
+    assertStringIncludes(tursoSyncOut, 'builder.addParameter("edge"');
+    assertStringIncludes(tursoSyncOut, 'builder.addDenoApp("db-migrate-edge"');
+    assertStringIncludes(tursoSyncOut, '--allow-ffi');
+    assertStringIncludes(
+      tursoSyncOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/edge")}`',
+    );
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_TURSO_MODE\', "Sync"');
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_SYNC_URL_ENV\', "TURSO_DATABASE_URL"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_DATABASE_URL", \'TURSO_DATABASE_URL\')',
+    );
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_AUTH_TOKEN_ENV\', "TURSO_AUTH_TOKEN"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_AUTH_TOKEN", \'TURSO_AUTH_TOKEN\')',
+    );
+
+    const tursoExtOut = generateRegisterInfrastructure({
+      databases: {
+        cloud: {
+          Enabled: true,
+          Engine: 'Turso',
+          Mode: 'External',
+          AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'cloud',
+    });
+    assertStringIncludes(tursoExtOut, 'builder.addConnectionString("cloud")');
+    assertStringIncludes(tursoExtOut, 'builder.addDenoApp("db-migrate-cloud"');
+    assert(!tursoExtOut.includes('--allow-ffi'));
+  });
+
+  it('fails closed with DbError(db.capability.unsupported) on drizzle-studio and Turso Container', () => {
+    assertThrows(
+      () =>
+        generateRegisterInfrastructure({
+          databases: {
+            main: {
+              Enabled: true,
+              Engine: 'Postgres',
+              Mode: 'Container',
+              Persistent: false,
+              Studio: 'drizzle-studio',
+            },
+          },
+          caches: {},
+        }),
+      DbError,
+      'db.capability.unsupported',
+    );
+    assertThrows(
+      () =>
+        generateRegisterInfrastructure({
+          databases: {
+            edge: {
+              Enabled: true,
+              Engine: 'Turso',
+              Mode: 'Container',
+              Persistent: false,
+            },
+          },
+          caches: {},
+        }),
+      DbError,
+      'db.capability.unsupported',
+    );
   });
 });

@@ -4,5 +4,18 @@
   "language": "pixel",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "squares",
+    "axis": "left",
+    "grid": "none",
+    "readout": "dark",
+    "curve": "step",
+    "forms": {
+      "time": "bars",
+      "share": "waffle",
+      "ranking": "units",
+      "spread": "dots"
+    }
+  }
 }

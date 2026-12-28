@@ -6,6 +6,8 @@ const WHITE = new Color('srgb', [1, 1, 1]);
 const INK = new Color('srgb', [0.07, 0.07, 0.08]);
 const BLACK = new Color('srgb', [0, 0, 0]);
 
+/** Below this chroma a color reads as gray: it has no hue that another color could share. */
+export const GRAY_CHROMA = 0.03;
 /** Distance between two tried OKLCH lightness values. */
 const LIGHTNESS_STEP = 0.005;
 /**

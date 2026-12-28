@@ -8,20 +8,19 @@ next: { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping
 
 # Durable checkout
 
-In this chapter you build checkout as a **durable saga**: a state machine that checkpoints its
-progress, reacts to payment messages, and runs a **compensation** path when a step fails. A plain
-`async` function that charges a card and then reserves inventory can die between the two and keep
-the money without shipping anything; a saga records each transition, so a restart resumes from the
-last checkpoint.
+Build checkout as a durable saga state machine that checkpoints progress, reacts to payment messages
+and runs compensation when a step fails. A plain `async` sequence can stop between charging a card
+and reserving inventory, keeping the money without shipping; the saga records each transition so a
+restart resumes from the last checkpoint.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -42,7 +41,7 @@ From [chapter 3](/tutorials/storefront/03-cart-contracts/), check that:
   registry, and KV or Postgres holds instance state. If you closed the `aspire start` terminal,
   restart it from `aspire/` before you run any `netscript` command in this chapter.
 
-## Step 1 — Add the checkout runtime plugins
+## Step 1: Add the checkout runtime plugins
 
 Checkout uses four official runtime plugins: **`sagas`** (the durable workflow), **`workers`**
 (background jobs), **`triggers`** (the supported way to enqueue worker jobs) and **`streams`** (the
@@ -68,7 +67,7 @@ netscript plugin list
 
 The list shows `workers`, `sagas`, `triggers` and `streams`.
 
-## Step 2 — Read the saga builder
+## Step 2: Read the saga builder
 
 You write a saga with the **fluent builder** from `@netscript/plugin-sagas-core`. Each call narrows
 the saga's type and configuration, and `.build()` produces the definition the runtime runs:
@@ -77,9 +76,9 @@ the saga's type and configuration, and `.build()` produces the definition the ru
   { name: "defineSaga(id)", type: "start the chain", desc: "Begins a saga definition with a stable id used in the registry and instance keys." },
   { name: ".durability(tier)", type: "persistence tier", desc: "Selects the durability tier (defaults to T1). The persisted tier checkpoints instance state so an in-flight workflow survives a restart." },
   { name: ".state(initial)", type: "per-instance state", desc: "Declares the state shape and its initial value. Every correlated instance gets its own copy. Must come before any handler." },
-  { name: ".correlate(fn)", type: "instance routing", desc: "Extracts the correlation key from an incoming message so it reaches the right instance — e.g. correlate by orderId." },
+  { name: ".correlate(fn)", type: "instance routing", desc: "Extracts the correlation key from an incoming message so it reaches the right instance, for example by orderId." },
   { name: ".on(type, handler)", type: "message handler", desc: "Subscribes to a message type. The handler reads state + message and returns an array of effects." },
-  { name: ".compensate(type, handler)", type: "compensation handler", desc: "Registers a handler for a FAILED event type — the undo path. Same shape as .on(), reserved for compensation." },
+  { name: ".compensate(type, handler)", type: "compensation handler", desc: "Registers a handler for a FAILED event type, to undo earlier steps. Same shape as .on(), reserved for compensation." },
   { name: ".build()", type: "finalize", desc: "Produces the frozen SagaDefinition the runner executes. Requires at least one handler." }
 ] }) }}
 
@@ -88,7 +87,7 @@ definitions handle. It doesn't call a service, enqueue a worker job or run a tas
 needs no cascade: its trigger uses `enqueueJob(...)` for durable worker dispatch, and the worker
 publishes a typed result back to the saga.
 
-## Step 3 — Scaffold the checkout saga
+## Step 3: Scaffold the checkout saga
 
 Generate the saga definition and its config with the sagas CLI. The CLI's `add-saga` verb is written
 as `add saga` on the command line.
@@ -222,7 +221,7 @@ compensator by default; custom composition with lower-level <code>createSagaRunt
 must supply <code>native.compensator</code> explicitly.
 {{ /comp }}
 
-## Step 4 — Enqueue payment through the triggers API
+## Step 4: Enqueue payment through the triggers API
 
 A triggers action turns checkout ingress into durable background work. Reduce the generated
 `checkout-payment` webhook to this definition:
@@ -253,7 +252,7 @@ Post the same order payload to this webhook when you publish `OrderCreated`. The
 order as `payment_pending`, and the trigger independently and durably enqueues `process-payment`.
 A saga cascade is not a workers transport, so the trigger owns this step.
 
-## Step 5 — Author the payment worker job
+## Step 5: Author the payment worker job
 
 The trigger enqueues `process-payment`; the **worker job** does the work and reports back by
 publishing `PaymentCompleted` or `PaymentFailed` to the saga with `createSagaPublisher`.
@@ -329,10 +328,10 @@ identical on both sides.
   { name: "defineJobHandler(fn)", type: "define a job", desc: "Wraps an async handler that receives a typed ctx (payload, logging, tracing) and returns a result." },
   { name: "createSuccessResult(data)", type: "success", desc: "The handler's return for a completed job; carries result data." },
   { name: "createFailureResult(reason)", type: "failure", desc: "The handler's return for a failed job; the message string is recorded on the execution." },
-  { name: "createSagaPublisher<M>()", type: "from @netscript/plugin-sagas/runtime", desc: "Publishes typed messages onto the saga bus so a running saga can react — how the job reports back." }
+  { name: "createSagaPublisher<M>()", type: "from @netscript/plugin-sagas/runtime", desc: "Publishes typed messages onto the saga bus so a running saga can react. The job reports back this way." }
 ] }) }}
 
-## Step 6 — Type-check the workflow
+## Step 6: Type-check the workflow
 
 The Sagas API lists sagas from a KV-backed registry, and the scaffold's saga runtime registers your
 definition on startup. `aspire start` runs the sagas processor and API together, so your saga is
@@ -421,7 +420,8 @@ messages.
 
 ## What you built
 
-A durable checkout. A `CheckoutSaga` built with `defineSaga().state().correlate().on().build()` moves
-an order to payment and cancels it through a `PaymentFailed` compensation branch. A trigger enqueues
-the `process-payment` worker job, which reports back with `createSagaPublisher`, and every instance
-is visible on the Sagas API. Next, you accept events from outside providers with a verified webhook.
+The durable checkout uses a `CheckoutSaga` built with
+`defineSaga().state().correlate().on().build()` to move an order to payment and cancel it through a
+`PaymentFailed` compensation branch. A trigger enqueues the `process-payment` worker job, which
+reports back with `createSagaPublisher`, and every instance is visible on the Sagas API. The next
+step accepts external provider events through a verified webhook.

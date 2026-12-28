@@ -1,4 +1,8 @@
-import type { DatabaseProvider, IsolationLevel, TransactionOptions } from './database-client.ts';
+import type {
+  DatabaseProvider,
+  IsolationLevel,
+  TransactionOptions,
+} from './transaction-options.ts';
 
 /** Capabilities guaranteed by a provider's bound implementation, never weaker modes. */
 export type CommandStoreCapabilities = Readonly<{

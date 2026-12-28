@@ -7,11 +7,10 @@ order: 2
 
 # Pages and the define-page builder
 
-This page covers the `definePage()` builder from `@netscript/fresh/builders`: how the chain
-carries types forward, what `build()` returns, and every method you can chain. You start with
-`definePage()`, add resources, params, render layers, handlers and metadata, and finish with
-`build()` to get a Fresh-compatible page definition. The same module defines partial routes through
-`definePartial()` and `defineStatsPartial()`.
+`definePage()` from `@netscript/fresh/builders` carries state, resources, path and search schemas,
+layer data and route presence through each chained method. `build()` returns a Fresh-compatible page
+definition. The same module defines partial routes through `definePartial()` and
+`defineStatsPartial()`.
 
 Route contracts (the generated route references passed to `withRoute()`) live on
 `@netscript/fresh/route`; see [Routing and route contracts](/web-layer/route/). Layer data follows a
@@ -39,14 +38,14 @@ A `DefinePageDefinition` exposes a `page` renderer and a `default` export-compat
 > routed or unrouted return type from the arguments and the `THasRoute` flag. A page bound with
 > `withRoute()` always builds a `DefinePageRoutedDefinition`.
 >
-> Legacy `Page*` type aliases (such as `PageBuilder`, `PageRootBuilder`, `PageDefinition`, and
+> Legacy `Page*` type aliases (such as `PageBuilder`, `PageRootBuilder`, `PageDefinition` and
 > `RoutedPageDefinition`) remain exported from `@netscript/fresh/builders` with
-> `@deprecated{removal: 0.2}` through `0.1.0` and are scheduled for removal in `0.2.0`.
+> `@deprecated{removal: 0.2}` through `0.1.0` and are scheduled for removal in `0.2.0`. <!-- copy-ok: version quotes the upstream compatibility and removal policy -->
 
 ## Building a page
 
-This page declares a route contract, a resource, a defer policy, telemetry, a render layer with a
-partial, a route-bound form, layout slots and response shaping in one chain:
+This chain declares a route contract, resource, defer policy, telemetry, render layer with a partial,
+route-bound form, layout slots and response shaping:
 
 ```tsx
 import { definePage } from "@netscript/fresh/builders";

@@ -11,7 +11,7 @@
 
   &[data-form='arc'] [data-part='meter'] {
     --size: min(13rem, 100cqi);
-    --w: 1.375rem;
+    --w: min(1.375rem, 11cqi);
   }
 
   &:is([data-form='bar'], [data-form='ruler'], [data-form='figure']) [data-part='meter'] {

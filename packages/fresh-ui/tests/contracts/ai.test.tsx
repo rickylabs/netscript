@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.7.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Marker } from '../../registry/components/ui/marker.tsx';
 import { Trace } from '../../registry/components/ui/trace.tsx';
 import { Attachment } from '../../registry/components/ui/attachment.tsx';

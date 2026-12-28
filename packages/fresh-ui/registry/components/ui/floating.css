@@ -1,4 +1,4 @@
-:where([data-scope='popover'][data-part='content'], [data-scope='tooltip'][data-part='content'], [data-scope='menubar'][data-part='content'], [data-scope='hover-card'][data-part='content'], [data-scope='context-menu'][data-part='content']) {
+:where([data-scope='popover'], [data-scope='tooltip'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   position: fixed;
   inset: var(
     --ns-floating-fallback-inset,
@@ -6,31 +6,294 @@
   );
   z-index: var(--ns-z-dropdown);
   margin: 0;
-}
 
-:where([data-scope='popover'][data-part='content'], [data-scope='tooltip'][data-part='content'], [data-scope='menubar'][data-part='content'], [data-scope='hover-card'][data-part='content'], [data-scope='context-menu'][data-part='content'])[data-state='closed'] {
-  display: none;
-}
-
-:where([data-scope='popover'][data-part='content'], [data-scope='tooltip'][data-part='content'], [data-scope='menubar'][data-part='content'], [data-scope='hover-card'][data-part='content'], [data-scope='context-menu'][data-part='content']):popover-open {
-  display: block;
-}
-
-@supports (anchor-name: --ns-floating-anchor) and (position-area: bottom) {
-  :where([data-scope='popover'][data-part='trigger'], [data-scope='popover'][data-part='anchor'], [data-scope='tooltip'][data-part='trigger']) {
-    anchor-name: var(--ns-floating-anchor-name);
+  &[data-state='closed'] {
+    display: none;
   }
 
-  :where([data-scope='popover'][data-part='content'], [data-scope='tooltip'][data-part='content'], [data-scope='menubar'][data-part='content'], [data-scope='hover-card'][data-part='content'], [data-scope='context-menu'][data-part='content']) {
+  &:popover-open {
+    display: block;
+  }
+
+  @supports (anchor-name: --ns-floating-anchor) and (position-area: bottom) {
     inset: auto;
     position-anchor: var(--ns-floating-anchor-name);
     position-area: var(--ns-floating-position-area, bottom);
   }
 }
 
+@supports (anchor-name: --ns-floating-anchor) and (position-area: bottom) {
+  :where([data-scope='popover'][data-part='trigger'], [data-scope='popover'][data-part='anchor'], [data-scope='tooltip'][data-part='trigger']) {
+    anchor-name: var(--ns-floating-anchor-name);
+  }
+}
+
+/* One surface per theme for everything that floats: ground, line, radius, shadow and distance. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+  --ns-floating-gap: 8px;
+  --ns-floating-pad: min(var(--ns-card-padding), 1.25rem);
+  --ns-floating-title: var(--ns-weight-strong) var(--ns-text-strong) / 1.4 var(--ns-font-sans);
+  box-sizing: border-box;
+  /* The space beside it keeps it off the edge of a phone. */
+  margin: var(--ns-floating-gap) var(--ns-space-2);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  border: var(--ns-border-width) solid var(--ns-border);
+  border-radius: var(--ns-radius-card);
+  /* Some themes have a surface that lets light through, and the text behind it would too. */
+  background: linear-gradient(var(--ns-surface-raised), var(--ns-surface-raised)), var(--ns-bg);
+  color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-md);
+  /* It stands in a sentence, a heading or a table cell and looks the same in all of them. */
+  font-family: var(--ns-font-sans);
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  white-space: normal;
+
+  /* It comes in with the motion of the theme. */
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ns-floating-in var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  }
+
+  &:where([data-placement*='-']) {
+    margin-inline: 0;
+  }
+
+  &:where([data-placement^='left'], [data-placement^='right']) {
+    margin: 0 var(--ns-floating-gap);
+  }
+
+  /* The place is a point of the page. */
+  &:where([data-placement='none']) {
+    margin: 0;
+    position-try-fallbacks: none;
+  }
+
+  :root:where([data-theme='studio'][data-flavor='cloud']) & {
+    border: 0;
+  }
+
+  :root:where([data-theme='studio'][data-flavor='workshop']) & {
+    --ns-floating-gap: 11px;
+    --ns-floating-title: 800 17px / 22px var(--ns-font-heading);
+  }
+
+  :root:where([data-theme='studio'][data-flavor='playful']) & {
+    --ns-floating-title: 600 19px / 24px var(--ns-font-heading);
+    --ns-floating-ring: 5px;
+    border: 0;
+    box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
+  }
+
+  :root:where([data-theme='studio'][data-flavor='atelier']) & {
+    --ns-floating-title: 300 25px / 30px var(--ns-font-heading);
+    --ns-floating-tracking: -0.01em;
+    border-color: var(--ns-border) var(--ns-border-subtle) var(--ns-border-subtle);
+    background: var(--ns-bg);
+  }
+
+  /* A cell of a grid, with a tick at every corner. The line is a ground too, below the ticks. */
+  :root:where([data-theme='studio'][data-flavor='signal']) & {
+    --ns-tick: linear-gradient(var(--ns-studio-deco-tick) 0 0) no-repeat border-box;
+    border-color: transparent;
+    border-radius: 0;
+    background:
+      var(--ns-tick) 0 0 / 12px 1px, var(--ns-tick) 0 0 / 1px 12px,
+      var(--ns-tick) 100% 0 / 12px 1px, var(--ns-tick) 100% 0 / 1px 12px,
+      var(--ns-tick) 0 100% / 12px 1px, var(--ns-tick) 0 100% / 1px 12px,
+      var(--ns-tick) 100% 100% / 12px 1px, var(--ns-tick) 100% 100% / 1px 12px,
+      linear-gradient(var(--ns-surface-raised) 0 0) padding-box,
+      linear-gradient(var(--ns-border) 0 0) border-box, var(--ns-surface-raised);
+  }
+
+  :root:where([data-theme='glass'], [data-theme='apple-classic']) & {
+    border: 1px solid var(--ns-material-stroke);
+    background: var(--ns-material-fill-strong);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 0 0 0.5px var(--ns-shadow-color), 0 10px 28px var(--ns-shadow-color);
+  }
+
+  :root:where([data-theme='apple-classic']) & {
+    border-radius: min(14px, var(--ns-radius-card));
+  }
+
+  :root:where([data-theme='macos-27']) & {
+    border: 1px solid var(--ns-liquid-effect-specular-tint);
+    background: var(--ns-liquid-material-glass-sheet);
+    backdrop-filter: blur(28px) saturate(140%);
+    box-shadow: inset 0 1px var(--ns-liquid-effect-specular), inset 0 0 20px
+      var(--ns-liquid-effect-specular-low), 0 0 0 0.5px var(--ns-liquid-glass-edge), 0 16px 40px
+      var(--ns-liquid-effect-shadow);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :root:where([data-theme='glass'], [data-theme='apple-classic'], [data-theme='macos-27']) & {
+      background: var(--ns-card);
+      backdrop-filter: none;
+    }
+  }
+
+  :root:where([data-theme='fluent-2-web']) & {
+    --ns-floating-title: 600 14px / 20px var(--ns-font-sans);
+    border-color: transparent;
+    box-shadow: 0 0 2px var(--ns-shadow-color), 0 8px 16px var(--ns-shadow-color);
+  }
+
+  :root:where([data-theme='filigrane'], [data-theme='terminal']) & {
+    border-color: var(--ns-border-strong);
+    background: var(--ns-bg);
+  }
+
+  :root:where([data-theme='filigrane']) & {
+    --ns-floating-title: 300 23px / 28px var(--ns-font-heading);
+    --ns-floating-tracking: -0.01em;
+  }
+
+  :root:where([data-theme='terminal']) & {
+    --ns-floating-gap: 18px;
+    --ns-floating-title: 500 14px / 20px var(--ns-font-mono);
+    font-family: var(--ns-font-mono);
+    animation: none;
+  }
+
+  :root:where([data-theme='signal']) & {
+    --ns-floating-title: var(--ns-weight-strong) var(--ns-text-strong) / 1.4 var(--ns-font-mono);
+  }
+
+  /* A frame with stepped corners, and the lip of a key. */
+  :root:where([data-theme='pixel']) & {
+    --ns-floating-gap: 11px;
+    --ns-floating-title: 500 22px / 26px var(--ns-font-heading);
+    border: 0;
+    box-shadow: 0 -2px var(--ns-control-ink), 0 2px var(--ns-control-ink), -2px 0
+      var(--ns-control-ink), 2px 0 var(--ns-control-ink), inset 0 -4px
+      var(--ns-pixel-lip-secondary);
+    animation-timing-function: steps(2);
+  }
+
+  /* High contrast has no shadows and no see-through ground. */
+  @media (forced-colors: active) {
+    :root & {
+      border: 1px solid;
+      background: Canvas;
+    }
+  }
+}
+
+@keyframes ns-floating-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* Terminal is a pane with the title in its frame. */
+:root:where([data-theme='terminal']) :is(.ns-link-preview__place, .ns-menu-items__label:where(:first-child), :where([data-scope='popover'], [data-scope='hover-card'])[data-part='title']) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block: -29px 9px;
+  margin-inline: -4px 0;
+  padding: 0 6px;
+  background: var(--ns-bg);
+  color: var(--ns-primary-text);
+  font: var(--ns-floating-title);
+  letter-spacing: normal;
+  text-transform: lowercase;
+
+  /* The line of the frame ends here, and a letter further on the word starts. */
+  &::before,
+  &::after {
+    --ns-line: linear-gradient(var(--ns-border-strong) 0 0) no-repeat;
+    content: '';
+    display: inline-block;
+    inline-size: 2ch;
+    block-size: 20px;
+    vertical-align: top;
+    background: var(--ns-line) 0 10px / 0.5ch 1px, var(--ns-line) 0.5ch 1px / 1px 18px;
+  }
+  &::after {
+    scale: -1 1;
+  }
+}
+
+/* The inside of a popover. A menu brings its own. */
+:where([data-scope='popover'][data-part='content']:not([role='menu'])) {
+  inline-size: min(var(--ns-floating-width, 18rem), 100vw - 2rem);
+  min-inline-size: min-content;
+  padding: var(--ns-floating-pad);
+  overflow: visible;
+
+  :root:where([data-theme='studio'][data-flavor='playful']) & {
+    padding: 22px;
+  }
+
+  :root:where([data-theme='studio'][data-flavor='ledger']) & {
+    inline-size: min(var(--ns-floating-width, 16.5rem), 100vw - 2rem);
+  }
+
+  :root:where([data-theme='studio'][data-flavor='atelier']) & {
+    padding: 22px 24px 24px;
+  }
+
+  :root:where([data-theme='fluent-2-web']) & {
+    padding: 16px;
+  }
+
+  :root:where([data-theme='terminal']) & {
+    padding: 18px 16px 16px;
+  }
+
+  :root:where([data-theme='pixel']) & {
+    padding: 16px 18px 24px;
+  }
+
+  :root:where([data-theme='filigrane']) & {
+    padding: 20px 22px 22px;
+  }
+}
+
+:where([data-scope='popover'])[data-part='title'] {
+  margin: 0;
+  font: var(--ns-floating-title);
+  letter-spacing: var(--ns-floating-tracking, normal);
+
+  /* The title is the head of the tables. */
+  :root:where([data-theme='studio'][data-flavor='workshop'], [data-theme='studio'][data-flavor='ledger']) & {
+    margin: calc(-1 * var(--ns-floating-pad)) calc(-1 * var(--ns-floating-pad)) 14px;
+    padding: 9px var(--ns-floating-pad);
+    border-block-end: var(--ns-border-width) solid var(--ns-border);
+    border-radius: calc(var(--ns-radius-card) - 2px) calc(var(--ns-radius-card) - 2px) 0 0;
+    background: var(--ns-studio-table-head);
+  }
+
+  :root:where([data-theme='studio'][data-flavor='ledger']) & {
+    margin-block-end: 10px;
+    padding-block: 6px;
+    border-radius: 0;
+    font: 600 13px / 16px var(--ns-font-sans);
+  }
+}
+
+:where([data-scope='popover'])[data-part='description'] {
+  margin: 2px 0 0;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-small) / 1.5 var(--ns-font-sans);
+
+  :root:where([data-theme='terminal']) & {
+    margin: 0;
+    font: 400 14px / 22px var(--ns-font-mono);
+  }
+}
+
+:where([data-scope='popover'][data-part='description'] + *) {
+  margin-block-start: var(--ns-space-3);
+}
+
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & :is([data-scope='popover'], [data-scope='dialog'])[data-part='content'] {
+  & [data-scope='dialog'][data-part='content'] {
     border: var(--ns-border-width) solid var(--ns-border);
     border-radius: var(--ns-radius-card);
     background: var(--ns-surface-raised);
@@ -70,7 +333,7 @@
     box-shadow: none;
   }
 
-  & [data-scope='popover'][data-part='item'] {
+  & :where([data-scope='popover'][data-part='item']) {
     font-family: var(--ns-font-sans);
     font-size: var(--ns-text-body);
     font-weight: var(--ns-weight-body);
@@ -80,11 +343,17 @@
     border-radius: var(--ns-radius-control);
   }
 
-  & [data-scope='popover'][data-part='item']:is(:hover,[data-highlighted]) {
+  & :where([data-scope='popover'][data-part='item'])[data-highlighted] {
     background: var(--ns-selected);
   }
 
-  & [data-scope='popover'][data-part='item']:focus-visible {
+  @media (hover: hover) {
+    & :where([data-scope='popover'][data-part='item']):enabled:hover {
+      background: var(--ns-selected);
+    }
+  }
+
+  & :where([data-scope='popover'][data-part='item']):focus-visible {
     outline: var(--ns-focus-ring-width) solid var(--ns-ring);
     outline-offset: var(--ns-focus-ring-offset);
   }

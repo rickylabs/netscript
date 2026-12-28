@@ -9,7 +9,13 @@ export type { ScaffoldResult } from './core-types.ts';
 export type { PackageSourceMode } from './scaffold/scaffold-options.ts';
 
 /** Database engines that have scaffolded workspace support. */
-export type DbEngine = 'postgres' | 'mysql' | 'mssql' | 'sqlite';
+export type DbEngine = 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso';
+
+/** Database driver families supported by NetScript scaffolding. */
+export type DatabaseDriver = 'drizzle';
+
+/** Ordered database driver choices accepted by scaffold commands. */
+export const DB_DRIVERS: readonly DatabaseDriver[] = ['drizzle'] as const;
 
 /** Database engine selection accepted by init, including the no-database option. */
 export type DbEngineChoice = DbEngine | 'none';
@@ -20,30 +26,14 @@ export const DB_ENGINE_CHOICES: readonly DbEngineChoice[] = [
   'mysql',
   'mssql',
   'sqlite',
+  'turso',
   'none',
 ] as const;
-
-/** Prisma provider names corresponding to each supported database engine. */
-export type PrismaProvider = 'postgresql' | 'mysql' | 'sqlserver' | 'sqlite';
-
-/** Script and task capabilities that differ by database engine. */
-export interface EngineCapabilities {
-  /** Whether the engine workspace should run Zod schema generation. */
-  readonly hasZodGeneration: boolean;
-
-  /** Whether the engine workspace supports `prisma format`. */
-  readonly hasPrismaFormat: boolean;
-
-  /** Prisma-generated file that exports `PrismaClient`. */
-  readonly clientEntrypoint: 'client.server.ts';
-}
 
 /** Immutable per-engine knowledge used by scaffolding and command execution. */
 export interface DbEngineProvider {
   /** CLI engine identifier. */
   readonly engine: DbEngine;
-  /** Prisma schema provider identifier. */
-  readonly prismaProvider: PrismaProvider;
   /** Human-readable engine name. */
   readonly displayName: string;
   /** Directory name under `database/`. */
@@ -54,8 +44,6 @@ export interface DbEngineProvider {
   readonly supportsContainerMode: boolean;
   /** Default container image tag, or `null` when the engine has no container. */
   readonly defaultImageTag: string | null;
-  /** Engine-specific generated task/script capabilities. */
-  readonly capabilities: EngineCapabilities;
 }
 
 /** Options for creating a complete `database/<engine>/` workspace. */
@@ -66,9 +54,11 @@ export interface DatabaseScaffoldOptions {
   readonly targetPath: string;
   /** Database engine to scaffold. */
   readonly engine: DbEngine;
-  /** Config key under `NetScript.Databases`; defaults to the engine name. */
+  /** Database driver family (`drizzle` across postgres, mysql, mssql, sqlite, and turso). */
+  readonly driver?: DatabaseDriver;
+  /** Config key under `NetScript.Databases`; defaults to `'main'`. */
   readonly configKey?: string;
-  /** Prisma domain model name to emit in the base schema. */
+  /** Domain model name to emit in the base schema. */
   readonly modelName?: string;
   /** Import mode for generated package imports. */
   readonly importMode: PackageSourceMode;
@@ -96,8 +86,10 @@ export interface DiscoveredDatabase {
   readonly configKey: string;
   /** Resolved CLI engine identifier. */
   readonly engine: DbEngine;
-  /** Configured provisioning mode (`Container`, `External`, or `File`). */
-  readonly mode?: 'Container' | 'External' | 'File';
+  /** Configured provisioning mode (`Container`, `External`, `File`, `Local`, or `Sync`). */
+  readonly mode?: 'Container' | 'External' | 'File' | 'Local' | 'Sync';
+  /** Detected or configured database driver family. */
+  readonly driver?: DatabaseDriver;
   /** Concrete database resource name. */
   readonly databaseName: string;
   /** Workspace directory relative to the project root. */
@@ -113,9 +105,17 @@ export type ResolvedTarget =
 
 /** Database operations supported by the CLI command family. */
 export type DbOperation =
+  | 'plan'
   | 'generate'
   | 'init'
   | 'migrate'
+  | 'push'
+  | 'check'
+  | 'adopt'
+  | 'pull'
+  | 'sync'
+  | 'dto-emit'
+  | 'doctor'
   | 'seed'
   | 'studio'
   | 'introspect'
@@ -134,6 +134,8 @@ export interface DbOperationRequest {
   readonly target: ResolvedTarget;
   /** Optional migration name for migration creation. */
   readonly migrationName?: string;
+  /** Optional target Drizzle space identifier. */
+  readonly spaceId?: string;
   /** Whether the invoking CLI is attached to a terminal. */
   readonly interactive?: boolean;
   /** Absolute project root. */

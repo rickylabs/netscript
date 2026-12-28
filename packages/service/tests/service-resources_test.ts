@@ -8,13 +8,13 @@ import {
 Deno.test('database resource cleanup deduplicates aliases and repeated registration', async () => {
   const calls: string[] = [];
   const one = {
-    $disconnect() {
+    close() {
       calls.push('one');
       return Promise.resolve();
     },
   };
   const two = {
-    $disconnect() {
+    [Symbol.asyncDispose]() {
       calls.push('two');
       return Promise.resolve();
     },
@@ -36,12 +36,12 @@ Deno.test('database cleanup attempts every client after a failure and never reso
       resolved++;
     },
     failed: {
-      $disconnect() {
-        return Promise.reject(new Error('disconnect failed'));
+      close() {
+        return Promise.reject(new Error('close failed'));
       },
     },
     healthy: {
-      $disconnect() {
+      close() {
         closed++;
         return Promise.resolve();
       },
@@ -61,11 +61,11 @@ Deno.test({
         'eval',
         `
         import { createService } from '@netscript/service';
-        const db = { $disconnect: async () => { console.log('DATABASE_DISCONNECTED'); } };
+        const db = { close: async () => { console.log('DATABASE_DISCONNECTED'); } };
         await createService({}, { name: 'host-disposal' }).withDatabase(db).serve({
           port: 0,
           disposeDatabaseOnSignal: false,
-          onCleanup: [() => db.$disconnect()],
+          onCleanup: [() => db.close()],
         });
         setTimeout(() => Deno.kill(Deno.pid, 'SIGTERM'), 0);
         await new Promise(() => {});

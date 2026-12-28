@@ -16,7 +16,7 @@ const DEFAULT_INITIAL_DELAY_MS = 100;
 const DEFAULT_MAX_DELAY_MS = 5_000;
 const DEFAULT_FACTOR = 2;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
-const BUSY_HTTP_STATUSES = new Set([429, 503]);
+const BUSY_HTTP_STATUSES = new Set([429, 503, 529]);
 
 /** Opt-in bounded retry policy for AI provider calls. */
 export interface AiRetryPolicy {

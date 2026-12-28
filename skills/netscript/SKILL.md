@@ -1,6 +1,6 @@
 ---
 name: netscript
-description: 'Router for operating and building NetScript applications. USE FOR: scaffold a NetScript app, add services/plugins/UI, theme the app and its page chrome, route renaming/moving and router.ts reconciliation, run the database lifecycle, monitor services/jobs/sagas/triggers/streams, debug a failing run, analyze service or database performance, search NetScript documentation. DO NOT USE FOR: generic Deno language/tooling questions (use the deno skill); Aspire orchestration, dashboards, or resource graph specifics (use the aspire skill); non-NetScript projects. INVOKES: the `netscript` CLI and the NetScript MCP tools (get_app_status, list_runs, get_run, doctor, search_docs, list_commands, execute_command, ...).'
+description: 'Router for operating and building NetScript applications. USE FOR: scaffold a NetScript app, add services/plugins/UI, theme the app and its page chrome, route renaming/moving and router.ts reconciliation, run the Drizzle database lifecycle and db doctor, monitor services/jobs/sagas/triggers/streams, debug a failing run, analyze service or database performance, search NetScript documentation. DO NOT USE FOR: generic Deno language/tooling questions (use the deno skill); Aspire orchestration, dashboards, or resource graph specifics (use the aspire skill); non-NetScript projects. INVOKES: the `netscript` CLI and the NetScript MCP tools (get_app_status, list_runs, get_run, doctor, db_inspect_spaces, db_plan, db_check, search_docs, list_commands, execute_command, ...).'
 ---
 
 # NetScript Skill (router)
@@ -26,10 +26,12 @@ task. Use `search_docs` for literal lookup and `get_doc` for exact retrieval.
 
 ## CLI vs MCP
 
-- **Prefer the CLI** when a CLI verb covers the task (scaffold, add, generate, migrate, seed).
-  Mutations must behave exactly like a user-run command.
+- **Prefer the CLI** when a CLI verb covers the task (scaffold, add, generate, migrate, seed,
+  `netscript db doctor`, `netscript plugin doctor`). Mutations must behave exactly like a user-run
+  command.
 - **Use MCP tools** for telemetry-heavy or interactive loops: monitoring, debugging, performance
-  analysis, and documentation search, where one bounded call replaces many token-heavy queries.
+  analysis, governed DB inspection (`db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`),
+  and documentation search, where one bounded call replaces many token-heavy queries.
 - Discover the real verb surface at runtime with the `list_commands` MCP tool rather than guessing
   flags; run allowlisted verbs through `execute_command`.
 

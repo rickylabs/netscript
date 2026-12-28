@@ -1,52 +1,81 @@
 /** What a Mermaid source means, before anything has a position. */
 
-/** A raised step, a recessed store, a question, or the start and end of a state diagram. */
-export type Shape = 'step' | 'store' | 'choice' | 'start' | 'end' | 'note';
+/** One line of a label. Names from code are set in the code font. */
+export interface Line {
+  text: string;
+  code: boolean;
+}
+
+/**
+ * `run` is a process or a state, `store` keeps data, `part` is something you write or receive,
+ * `choice` is a question, `outside` does not belong to the system. `start` and `end` belong to state diagrams.
+ */
+export type Shape = 'run' | 'store' | 'part' | 'choice' | 'outside' | 'start' | 'end';
 
 export interface FlowNode {
   id: string;
-  title: string;
-  /** Lines after the first `<br/>`. Drawn smaller, below the title. */
-  detail: string[];
+  title: Line;
+  /** Lines after the first `<br/>`. The overview leaves them out. */
+  detail: Line[];
   shape: Shape;
   group?: string;
-  /** Set by `:::strong`. At most one per diagram. */
+  /** Set by `:::strong`. Marks the subject of the page. */
   strong: boolean;
 }
 
 export interface FlowEdge {
   from: string;
   to: string;
-  label: string;
+  label: Line;
   dotted: boolean;
   arrow: boolean;
 }
 
 export interface FlowGroup {
   id: string;
-  title: string;
+  title: Line;
   parent?: string;
 }
 
-export interface Flow {
+interface Named {
+  /** The name of the diagram, from `accTitle:` in the source. */
+  name: string;
+  /** What the diagram shows, from `accDescr:` in the source. */
+  description: string;
+}
+
+export interface Flow extends Named {
   kind: 'flow';
-  direction: 'RIGHT' | 'DOWN';
+  /** Written as `stateDiagram-v2`. */
+  states: boolean;
+  direction: Direction;
   nodes: FlowNode[];
   edges: FlowEdge[];
   groups: FlowGroup[];
+  /** What the two kinds of arrows mean, from `%% solid:` and `%% dotted:`. Needed where an arrow has no words. */
+  meaning: { solid?: string; dotted?: string };
 }
+
+export type Direction = 'RIGHT' | 'DOWN';
 
 export interface Message {
   from: string;
   to: string;
-  label: string;
+  label: Line;
   /** Written as `-->>`. Drawn as a dotted line. */
   reply: boolean;
 }
 
-export interface Sequence {
+export interface Actor {
+  id: string;
+  title: Line;
+  detail: Line[];
+  shape: 'run' | 'store' | 'part' | 'outside';
+}
+
+export interface Sequence extends Named {
   kind: 'sequence';
-  actors: { id: string; title: string }[];
+  actors: Actor[];
   messages: Message[];
 }
 
@@ -56,30 +85,53 @@ export interface Column {
   key: string;
 }
 
-export interface Model {
+export interface Link {
+  from: string;
+  to: string;
+  fromEnd: string;
+  toEnd: string;
+  label: string;
+}
+
+export interface Model extends Named {
   kind: 'model';
   tables: { name: string; columns: Column[] }[];
-  links: { from: string; to: string; fromEnd: string; toEnd: string; label: string }[];
+  links: Link[];
 }
 
 export type Diagram = Flow | Sequence | Model;
 
-/** One drawing instruction. Colours are token names, so light and dark share a drawing. */
+/** One shape of a drawing. `c` is a role, so light and dark share a drawing. */
 export type Mark =
-  | { t: 'rect'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string }
-  | { t: 'fill'; d: string; c: string }
-  | { t: 'line'; d: string; c: string; w: number; dash?: string }
-  | { t: 'text'; x: number; y: number; s: string; size: number } & TextStyle;
+  | { t: 'rect'; x: number; y: number; w: number; h: number; r?: number; c: string }
+  | { t: 'path'; d: string; c: string }
+  | { t: 'dot'; x: number; y: number; r: number; c: string }
+  | {
+    t: 'text';
+    x: number;
+    y: number;
+    s: string;
+    c: string;
+    code?: boolean;
+    anchor?: 'middle' | 'end';
+  };
 
-export interface TextStyle {
-  c?: string;
-  bold?: boolean;
-  mono?: boolean;
-  anchor?: 'start' | 'middle' | 'end';
+/** The marks of one part of the diagram, so that a reader can follow it. */
+export interface Part {
+  kind: 'group' | 'link' | 'node' | 'lane';
+  id: string;
+  from?: string;
+  to?: string;
+  dotted?: boolean;
+  /** Moves the part. Used where a drawing is put together from several. */
+  at?: { x: number; y: number };
+  marks: Mark[];
 }
 
 export interface Drawing {
   w: number;
   h: number;
-  marks: Mark[];
+  parts: Part[];
+  /** How restless it is: its arrows turn, or they pass a shape closely. Dotted turns count half. */
+  cost?: number;
 }

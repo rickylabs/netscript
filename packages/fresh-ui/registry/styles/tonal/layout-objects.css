@@ -94,6 +94,7 @@
     }
 
     & .ns-dashboard__sidebar-footer > :has(> .ns-avatar) {
+      display: flex;
       flex-direction: column;
       gap: var(--ns-space-1);
       text-align: center;

@@ -3,7 +3,9 @@
 Quick evaluator reference. Doctrine source:
 `docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md#anti-pattern-catalog`.
 
-Reference trust note: this catalog follows the current doctrine range `AP-1` through `AP-27`.
+Reference trust note: this catalog follows the current doctrine range `AP-1` through `AP-35`
+(`AP-1`..`AP-27` in `09-anti-patterns-and-fitness-functions.md`; `AP-28`..`AP-35` in
+`13-testing-ci-and-hygiene.md`).
 Historical checker refs such as `F-DOCT-*`, `A8/AP-9` for file size, or `AP-19` for default exports
 must be translated through
 `docs/architecture/doctrine/ref-migration-map.md` before an evaluator treats them as trusted refs.
@@ -37,6 +39,14 @@ must be translated through
 | AP-25 | Side effect in non-edge file                         | `Deno.*`/`console.*`/`fetch`/`Date.now`/`setTimeout` in a non-edge file instead of injected port |
 | AP-26 | Downstream or private consumer references in framework artifacts | real downstream/private repo, app, issue, path, or vendor key instead of generic `acme` placeholder |
 | AP-27 | Public text that advertises, invents or fills        | `deno task docs:copy` above its baseline, a claim without a source, or a sentence that fits any framework |
+| AP-28 | Workflow-YAML string-grep test                       | regex/substring grep over `.github/workflows/*.yml` instead of F-23 YAML policy or executable contract test |
+| AP-29 | Cross-workflow test duplication                      | same unit/contract test suite run in both required `ci.yml` and an advisory workflow |
+| AP-30 | Unbounded one-off / migration test                   | transitional shim/migration test lacking `@sunset <semver|#issue>` or left past its sunset version |
+| AP-31 | Stale shard manifest & unsafe in-process parallelism | `ci-test-shards.json` drift > 15%, or in-process `deno test --parallel` across `Deno.env`/`Deno.chdir` tests |
+| AP-32 | Ungated / uncached workflow                          | workflow missing from `ci-workflow-policy.json`, lacking concurrency/draft guards/Playwright cache, or fail-open classify |
+| AP-33 | Classifier gate-baseline bypass                      | gate-owned JSON baseline routed to `NONE` or away from its owning required gate in `ci-classify-changes.ts` |
+| AP-34 | Code/test dependency on `.llm/runs/**`               | non-comment `.llm/runs/` import or read in executable `.ts`/`.tsx`/`.js`/`.mjs` under `packages/`, `plugins/`, `apps/`, `tools/` |
+| AP-35 | Stale or process-leaking README                      | publishable README failing `F-25` (missing Install/Quick example/Permissions/Docs, `#NNN` leaks, broken tables/links, or `docs:copy` debt) |
 
 ## Evaluator Use
 

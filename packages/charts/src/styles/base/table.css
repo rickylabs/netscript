@@ -37,7 +37,7 @@
       text-align: start;
     }
     [data-part='sum'] > * {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
     thead th {
       position: sticky;

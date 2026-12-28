@@ -1,6 +1,7 @@
 import type {
   AreaProps,
   BarProps,
+  BetweenProps,
   GroupsProps,
   LineProps,
   RuleProps,
@@ -23,6 +24,7 @@ export interface ModelMark {
 /** The properties of each kind of mark that the model reads. */
 interface MarkProps {
   readonly rule: RuleProps;
+  readonly between: BetweenProps<LooseRow>;
   readonly groups: GroupsProps<LooseRow>;
   readonly strip: StripProps<LooseRow>;
   readonly total: TotalProps<LooseRow>;

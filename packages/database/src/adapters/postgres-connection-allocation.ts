@@ -37,11 +37,11 @@ function split(slots: number, owners: number): readonly number[] {
  * This calculation opens no connections and does not coordinate other processes.
  *
  * @param plan - Shared topology and connection limits in whole slots.
- * @returns Frozen maxima for use with PostgresConnectionOptions.poolSize.
+ * @returns Frozen maxima for use with PostgreSQL pool sizing (`max`).
  * @throws {RangeError} If a count is invalid or the budget cannot satisfy the plan.
  * @example
  * ```ts
- * import { allocateConnections } from '@netscript/database/adapters/postgres';
+ * import { allocateConnections } from '@netscript/database';
  * const limits = allocateConnections({ total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 1 });
  * const poolSize = limits.limitFor('web', 0); // 8
  * ```

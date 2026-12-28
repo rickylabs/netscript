@@ -1,0 +1,8 @@
+/** Versions of the finance API. */
+import { createFinanceV1, type FinanceV1Dependencies } from './routers/v1.ts';
+
+export function createRouter(dependencies: FinanceV1Dependencies) {
+  return { v1: { finance: createFinanceV1(dependencies) } };
+}
+
+export type Router = ReturnType<typeof createRouter>;

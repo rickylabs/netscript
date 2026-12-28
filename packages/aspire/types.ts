@@ -20,14 +20,20 @@
 
 import type {
   AppEntry as AppEntryConfig,
+  ApprovedExtensionEntry as ApprovedExtensionEntryConfig,
   AppSettings as AppSettingsConfig,
   AppType as AppTypeConfig,
   BackgroundProcessorEntry as BackgroundProcessorEntryConfig,
   CacheEngine as CacheEngineConfig,
   CacheEntry as CacheEntryConfig,
   CacheMode as CacheModeConfig,
+  DatabaseAutoMigratePolicy as DatabaseAutoMigratePolicyConfig,
+  DatabaseAutoSeedPolicy as DatabaseAutoSeedPolicyConfig,
   DatabaseEngine as DatabaseEngineConfig,
   DatabaseEntry as DatabaseEntryConfig,
+  DatabaseMode as DatabaseModeConfig,
+  DatabaseStudioTool as DatabaseStudioToolConfig,
+  DatabaseSyncConfig as DatabaseSyncConfigValue,
   DenoDefaults as DenoDefaultsConfig,
   HostPortEntry as HostPortEntryConfig,
   NetScriptConfig as NetScriptConfigValue,
@@ -80,6 +86,24 @@ export type DenoDefaults = DenoDefaultsConfig;
 
 /** Supported database engine types. */
 export type DatabaseEngine = DatabaseEngineConfig;
+
+/** Database provisioning mode variants. */
+export type DatabaseMode = DatabaseModeConfig;
+
+/** Automatic migration policy for a database resource. */
+export type DatabaseAutoMigratePolicy = DatabaseAutoMigratePolicyConfig;
+
+/** Automatic seed policy for a database resource. */
+export type DatabaseAutoSeedPolicy = DatabaseAutoSeedPolicyConfig;
+
+/** Explicit-start Studio tool override for PostgreSQL targets. */
+export type DatabaseStudioTool = DatabaseStudioToolConfig;
+
+/** Allowlisted PostgreSQL extension entry. */
+export type ApprovedExtensionEntry = ApprovedExtensionEntryConfig;
+
+/** Synchronization policy for Turso embedded replicas. */
+export type DatabaseSyncConfig = DatabaseSyncConfigValue;
 
 /** Supported cache engine types. */
 export type CacheEngine = CacheEngineConfig;

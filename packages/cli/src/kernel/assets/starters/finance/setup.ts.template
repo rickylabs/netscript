@@ -1,0 +1,48 @@
+/** Install plugins, copy finance background workers/sagas/triggers, generate registries, and prepare the database. */
+import {
+  changeJson,
+  copyResources,
+  installPlugin,
+  merged,
+  netscript,
+  prepareDatabase,
+} from './steps.ts';
+
+await installPlugin('streams');
+await installPlugin('workers', '--plugin-refs', 'streams,sagas-api', '--service-refs', 'finance');
+await installPlugin(
+  'sagas',
+  '--plugin-refs',
+  'streams',
+  '--service-refs',
+  'finance',
+  '--saga-store-backend',
+  'kv',
+);
+await installPlugin('triggers', '--plugin-refs', 'workers-api,streams');
+
+await copyResources({
+  'workers/services.ts': 'workers/services.ts',
+  'workers/jobs/expense-approval.ts': 'workers/jobs/expense-approval.ts',
+  'workers/jobs/import-records.ts': 'workers/jobs/import-records.ts',
+  'workers/jobs/export-records.ts': 'workers/jobs/export-records.ts',
+  'workers/jobs/deliver-webhook.ts': 'workers/jobs/deliver-webhook.ts',
+  'sagas/expense-approval/expense-approval-saga.ts':
+    'sagas/expense-approval/expense-approval-saga.ts',
+  'sagas/expense-approval/expense-approval.config.ts':
+    'sagas/expense-approval/expense-approval.config.ts',
+  'triggers/unfinished-approvals-schedule.ts': 'triggers/unfinished-approvals-schedule.ts',
+  'triggers/retry-webhooks-schedule.ts': 'triggers/retry-webhooks-schedule.ts',
+});
+
+// The finance service enqueues background jobs directly through workers-api.
+await changeJson('appsettings.json', ({ NetScript: { Services: { finance } } }) => {
+  finance.PluginReferences = merged(finance.PluginReferences, 'workers-api');
+});
+
+await netscript('generate', 'plugins');
+await netscript('generate', 'aspire');
+await prepareDatabase();
+console.log(
+  '\nThe finance app is ready. Run deno task aspire:start, then open the web app URL shown by Aspire.',
+);

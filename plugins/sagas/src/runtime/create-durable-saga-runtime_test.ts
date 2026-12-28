@@ -18,13 +18,9 @@ import {
   SagaSpanNames,
   type SagaTelemetrySpan,
 } from '@netscript/plugin-sagas-core/telemetry';
+import { KvSagaStore } from '@netscript/plugin-sagas-core/stores';
 
 import { createDurableSagaRuntime } from './create-durable-saga-runtime.ts';
-import {
-  KvSagaStore,
-  PrismaSagaStore,
-  type PrismaSagaStoreClient,
-} from '@netscript/plugin-sagas-core/stores';
 
 Deno.test('createDurableSagaRuntime injects a KvSagaStore by default', async () => {
   const kv = new MemoryKvAdapter();
@@ -53,25 +49,24 @@ Deno.test('createDurableSagaRuntime honors injected store and kv', async () => {
   }
 });
 
-Deno.test('createDurableSagaRuntime creates Prisma store without opening KV', async () => {
-  const prisma = createUnusedPrismaClient();
-  const durable = await createDurableSagaRuntime({ backend: 'prisma', prisma });
+Deno.test('createDurableSagaRuntime honors injected database store without opening KV', async () => {
+  const store = new RecordingSagaStore();
+  const durable = await createDurableSagaRuntime({ backend: 'database', store });
   try {
-    assert(durable.store instanceof PrismaSagaStore);
+    assertStrictEquals(durable.store, store);
     assertEquals(durable.kv, undefined);
     assertEquals(durable.runtime.adapter, 'native');
   } finally {
-    await durable.runtime.stop('durable runtime prisma store test complete');
+    await durable.runtime.stop('durable runtime database store test complete');
     await durable.dispose();
   }
 });
 
-Deno.test('createDurableSagaRuntime explicit KV wins over a supplied Prisma client', async () => {
+Deno.test('createDurableSagaRuntime explicit KV uses supplied KV store', async () => {
   const kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
   const durable = await createDurableSagaRuntime({
     backend: 'kv',
     kv,
-    prisma: createUnusedPrismaClient(),
   });
   try {
     assert(durable.store instanceof KvSagaStore);
@@ -82,11 +77,11 @@ Deno.test('createDurableSagaRuntime explicit KV wins over a supplied Prisma clie
   }
 });
 
-Deno.test('createDurableSagaRuntime rejects Prisma backend without client', async () => {
+Deno.test('createDurableSagaRuntime rejects database backend without an injected Drizzle store', async () => {
   await assertRejects(
-    () => createDurableSagaRuntime({ backend: 'prisma' }),
+    () => createDurableSagaRuntime({ backend: 'database' }),
     Error,
-    'Prisma saga store backend requires a Prisma client.',
+    'Database saga store backend requires an injected Drizzle store',
   );
 });
 
@@ -222,32 +217,4 @@ class RecordingSagaStore implements SagaStorePort {
   delete(_instanceId: SagaInstanceId): Promise<void> {
     return Promise.resolve();
   }
-}
-
-function createUnusedPrismaClient(): PrismaSagaStoreClient {
-  const fail = (): never => {
-    throw new Error('Prisma client delegate should not be called during runtime construction.');
-  };
-  return {
-    sagaRuntimeCommandAppliedKey: { findUnique: fail, createMany: fail },
-    sagaRuntimeState: {
-      findUnique: fail,
-      findMany: fail,
-      create: fail,
-      upsert: fail,
-      updateMany: fail,
-      deleteMany: fail,
-    },
-    sagaRuntimeTransition: {
-      findMany: fail,
-      create: fail,
-      deleteMany: fail,
-    },
-    sagaRuntimeCorrelation: {
-      findUnique: fail,
-      upsert: fail,
-      deleteMany: fail,
-    },
-    $transaction: fail,
-  };
 }

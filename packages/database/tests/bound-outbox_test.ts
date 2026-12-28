@@ -18,5 +18,41 @@ Deno.test('bound outbox rejects lifecycle and root clients before any write', ()
   };
   if (typeof factory !== 'function') throw new Error('missing binding');
   assertThrows(() => factory(root), TypeError, 'callback');
+  for (
+    const driverRoot of [
+      {
+        begin() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+      {
+        end() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+      {
+        close() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+      {
+        reserve() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+      {
+        listen() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+      {
+        [Symbol.asyncDispose]() {},
+        $queryRawUnsafe: root.$queryRawUnsafe,
+        $executeRawUnsafe: root.$executeRawUnsafe,
+      },
+    ]
+  ) {
+    assertThrows(() => factory(driverRoot), TypeError, 'callback');
+  }
   assertEquals(writes, 0);
 });

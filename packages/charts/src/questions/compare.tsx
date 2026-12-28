@@ -88,7 +88,9 @@ export interface CompareProps<Row> extends ChartProps {
   readonly labels?: readonly [before: string, now: string];
   /** Where the name of a row leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'compare'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'compare'>;
 }
 
@@ -150,7 +152,7 @@ const wayOf = (before: Value, now: Value) =>
  */
 export function Compare<Row>(props: CompareProps<Row>): ChartContent {
   const { title, data, href } = props;
-  const form = useForm('compare', FORMS, props.form);
+  const form = useForm('compare', FORMS, props.form, props.suggest);
   const texts = useTexts(props);
   const amounts = amountsOf(
     texts,

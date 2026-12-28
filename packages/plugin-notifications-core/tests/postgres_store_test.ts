@@ -3,7 +3,6 @@ import { z } from 'zod';
 import {
   adaptPgFastClient,
   adaptPgPoolClient,
-  adaptPrismaSqlClient,
   buildNotificationsPostgresSchemaSql,
   buildNotificationsPostgresSchemaStatements,
   createPostgresNotificationStores,
@@ -1474,7 +1473,7 @@ Deno.test('#2902: withTransactionClient joins an active host transaction atomica
   assertEquals(harness.state.operations.size, 1);
 });
 
-Deno.test('#2902: adaptPgFastClient, adaptPrismaSqlClient, and adaptPgPoolClient adapt structural clients & tx handles', async () => {
+Deno.test('#2902: adaptPgFastClient and adaptPgPoolClient adapt structural clients & tx handles', async () => {
   const seen: string[] = [];
   const pgFast = adaptPgFastClient({
     unsafe: <T extends NotificationsSqlRow>(stmt: string) => {
@@ -1490,21 +1489,6 @@ Deno.test('#2902: adaptPgFastClient, adaptPrismaSqlClient, and adaptPgPoolClient
       }),
   });
   await pgFast.begin!((tx) => tx.query('SELECT 1'));
-
-  const prisma = adaptPrismaSqlClient({
-    $queryRawUnsafe: <T>(q: string) => {
-      seen.push(`prisma:${q}`);
-      return Promise.resolve([] as T);
-    },
-    $transaction: (fn) =>
-      fn({
-        $queryRawUnsafe: <T>(q: string) => {
-          seen.push(`prisma-tx:${q}`);
-          return Promise.resolve([] as T);
-        },
-      }),
-  });
-  await prisma.begin!((tx) => tx.query('SELECT 2'));
 
   const pgPool = adaptPgPoolClient({
     query: (text) => {
@@ -1526,7 +1510,6 @@ Deno.test('#2902: adaptPgFastClient, adaptPrismaSqlClient, and adaptPgPoolClient
 
   assertEquals(seen, [
     'pgfast-tx:SELECT 1',
-    'prisma-tx:SELECT 2',
     'pool-conn:BEGIN',
     'pool-conn:SELECT 3',
     'pool-conn:COMMIT',

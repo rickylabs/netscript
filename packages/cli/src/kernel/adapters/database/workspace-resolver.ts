@@ -42,12 +42,14 @@ export class DbWorkspaceResolver {
       const entry = asRecord(value);
       const engine = mapEngine(entry.Engine);
       const provider = this.registry.get(engine);
+      const workspaceDir = join('database', provider.dirName);
       discovered.push({
         configKey,
         engine,
         mode: mapDatabaseMode(entry.Mode, engine),
+        driver: 'drizzle',
         databaseName: typeof entry.DatabaseName === 'string' ? entry.DatabaseName : configKey,
-        workspaceDir: join('database', provider.dirName),
+        workspaceDir,
         enabled: entry.Enabled !== false,
       });
     }
@@ -79,8 +81,7 @@ export class DbWorkspaceResolver {
       return { kind: 'single', database: enabled[0] };
     }
 
-    const match = enabled.find((database) => database.configKey === dbFlag) ??
-      enabled.find((database) => database.databaseName === dbFlag);
+    const match = dbFlag ? findConfiguredDatabase(enabled, dbFlag) : undefined;
     if (!match) {
       throw new ScaffoldValidationError(`Unknown database target: ${dbFlag ?? '(default)'}`, {
         target: dbFlag,
@@ -90,6 +91,26 @@ export class DbWorkspaceResolver {
 
     return { kind: 'single', database: match };
   }
+}
+
+/**
+ * Find one configured database matching `targetArg` by `configKey`, then `databaseName`,
+ * then an unambiguous unique `engine` match (allowing `--db postgres` to resolve `main`
+ * while preserving strict disambiguation when multiple databases share an engine).
+ */
+export function findConfiguredDatabase(
+  databases: readonly DiscoveredDatabase[],
+  targetArg: string,
+): DiscoveredDatabase | undefined {
+  const byKey = databases.find((database) => database.configKey === targetArg);
+  if (byKey) return byKey;
+
+  const byName = databases.find((database) => database.databaseName === targetArg);
+  if (byName) return byName;
+
+  const normalized = targetArg.trim().toLowerCase();
+  const byEngine = databases.filter((database) => database.engine === normalized);
+  return byEngine.length === 1 ? byEngine[0] : undefined;
 }
 
 /** Map config-schema engine names to CLI engine identifiers. */
@@ -107,6 +128,9 @@ export function mapEngine(engine: unknown): DbEngine {
     case 'Sqlite':
     case 'sqlite':
       return 'sqlite';
+    case 'Turso':
+    case 'turso':
+      return 'turso';
     default:
       throw new ScaffoldValidationError(`Unsupported database engine: ${String(engine)}`, {
         engine,
@@ -114,9 +138,15 @@ export function mapEngine(engine: unknown): DbEngine {
   }
 }
 
-function mapDatabaseMode(mode: unknown, engine: DbEngine): 'Container' | 'External' | 'File' {
+function mapDatabaseMode(
+  mode: unknown,
+  engine: DbEngine,
+): 'Container' | 'External' | 'File' | 'Local' | 'Sync' {
   if (mode === 'External' || mode === 'external') return 'External';
+  if (mode === 'Local' || mode === 'local') return 'Local';
+  if (mode === 'Sync' || mode === 'sync') return 'Sync';
   if (mode === 'File' || mode === 'file' || engine === 'sqlite') return 'File';
+  if (engine === 'turso') return 'Local';
   return 'Container';
 }
 

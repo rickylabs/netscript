@@ -2,7 +2,6 @@ import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { FORM_NAMES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { CHART_RULES } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { findSettings } from './builder-search.ts';
 import { shuffle } from './builder-shuffle.ts';
 import {
   changeSetting,
@@ -22,9 +21,13 @@ import {
   FONT_SETTINGS,
   fontInUse,
   type FontSettingName,
-  sameFonts,
+  type FontSettings,
 } from './font-choices.ts';
 import { SHAPE_SETTINGS } from './shape-choices.ts';
+
+/** True when both have the same font, or none, in every setting. */
+const sameFonts = (a: FontSettings, b: FontSettings): boolean =>
+  FONT_SETTINGS.every((name) => a[name] === b[name]);
 
 const utility: Look = { theme: 'studio-utility', settings: {} };
 const cloud: Look = { theme: 'studio-cloud', settings: {} };
@@ -367,34 +370,4 @@ Deno.test('shuffle changes the shape of some looks, and corners of one part only
   for (const [name, count] of Object.entries(counts)) {
     assert(count > 20 && count < 200, `${name} ${count}`);
   }
-});
-
-Deno.test('search finds settings and values by the beginning of a word', () => {
-  const entries = [
-    { name: 'primary', words: 'Brand color', values: [{ value: '#00f', words: 'Blue' }] },
-    { name: 'theme', words: 'Theme', values: [{ value: 'cloud', words: 'Studio Cloud Blue' }] },
-    { name: 'radius', words: 'Corners', values: [{ value: '999px', words: 'Pill' }] },
-  ];
-  assertEquals([...findSettings('', entries)], []);
-  assertEquals([...findSettings('  ', entries)], []);
-  assertEquals([...findSettings('corner', entries)], [['radius', 'all']]);
-  assertEquals([...findSettings('pill', entries)], [['radius', new Set(['999px'])]]);
-  assertEquals([...findSettings('BLUE', entries)], [
-    ['primary', new Set(['#00f'])],
-    ['theme', new Set(['cloud'])],
-  ]);
-  // Both spellings, accents and the name of the setting together with a value.
-  assertEquals([...findSettings('colour blue', entries)], [['primary', new Set(['#00f'])]]);
-  assertEquals([...findSettings('cörners', entries)], [['radius', 'all']]);
-  // Letters inside a word do not count: "oud" is not a way to look for Cloud.
-  assertEquals([...findSettings('oud', entries)], []);
-  // "Sans serif" is one name, so "serif" does not find it.
-  const fonts = [{
-    name: 'body',
-    words: 'Text font',
-    values: [{ value: 'inter', words: 'Inter Sans serif' }, { value: 'lora', words: 'Lora Serif' }],
-  }];
-  assertEquals([...findSettings('serif', fonts)], [['body', new Set(['lora'])]]);
-  assertEquals([...findSettings('sans-serif', fonts)], [['body', new Set(['inter'])]]);
-  assert(!findSettings('zebra', entries).size);
 });

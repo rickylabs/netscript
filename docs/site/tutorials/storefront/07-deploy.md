@@ -8,20 +8,19 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the storefront under Aspire
 
-In this chapter you run the **entire** `my-shop/` as one system under a single `aspire start`: the
-products service, the storefront page, the checkout saga, the shipping webhook, Postgres and the
-cache, all visible from one dashboard. Everything you added chapter by chapter (a service, the
-runtime plugins, a webhook, a Fresh page) joined one resource graph as you added it, so you never
-edit an orchestrator by hand: `netscript init` scaffolded the graph and `aspire start` runs it.
+Run the entire `my-shop/` as one system under a single `aspire start`: the products service,
+storefront page, checkout saga, shipping webhook, Postgres and cache are visible in one dashboard. The
+service, runtime plugins, webhook and Fresh page joined one resource graph chapter by chapter.
+`netscript init` scaffolded the graph, so no orchestrator editing is needed.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -59,7 +58,7 @@ netscript plugin list
 The list shows `workers`, `sagas`, `streams` and `triggers`. If `aspire start` from earlier chapters
 is still up, stop it: this chapter starts the whole graph fresh.
 
-## Step 1 — Confirm the AppHost was scaffolded
+## Step 1: Confirm the AppHost was scaffolded
 
 The orchestrator's entry point is a native **Deno TypeScript** program (not C#) at
 `aspire/apphost.mts`, configured by `aspire/aspire.config.json` and `aspire/deno.json`.
@@ -81,7 +80,7 @@ When you change services, plugins, or resource settings in <code>appsettings.jso
 your scaffold.
 {{ /comp }}
 
-## Step 2 — Restore the AppHost SDK (once)
+## Step 2: Restore the AppHost SDK (once)
 
 The AppHost runs natively on Deno through `aspire/deno.json`. You restored the Aspire 17
 TypeScript SDK modules in chapter 1; the command is idempotent:
@@ -91,7 +90,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 3 — Start the whole resource graph
+## Step 3: Start the whole resource graph
 
 `aspire start` turns `appsettings.json` and the plugin contributions into a resource graph and boots
 all of it: infrastructure first, then services, plugin APIs and background processors, with
@@ -108,14 +107,14 @@ it brings up for the storefront:
 {{ comp.apiTable({ caption: "What `aspire start` brings up for my-shop/", rows: [
   { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
   { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-  { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your products handlers and saga store target — reachable only while Aspire is up." },
-  { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
+  { name: "postgres", type: "Container", desc: "Provisioned via Docker for the products handlers and saga store; reachable while Aspire is up." },
+  { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
   { name: "products (service)", type: "allocated endpoint", desc: "Your catalog service. OpenAPI at /api/products/* and RPC at /api/rpc/*." },
-  { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances — where you watched CheckoutSaga in chapter 4." },
-  { name: "triggers API", type: "allocated port", desc: "The Hono webhook ingress from chapter 5 — /api/v1/webhooks/shipping/status." },
-  { name: "workers API", type: "allocated port", desc: "Lists job executions — where the enqueued shipping and payment jobs run." },
+  { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances. You watched CheckoutSaga here in chapter 4." },
+  { name: "triggers API", type: "allocated port", desc: "The Hono webhook ingress from chapter 5: /api/v1/webhooks/shipping/status." },
+  { name: "workers API", type: "allocated port", desc: "Lists job executions, including the enqueued shipping and payment jobs." },
   { name: "streams", type: "allocated port", desc: "The durable streams transport that carries cross-plugin messages between the saga and the workers." },
-  { name: "background processors", type: "executables (no port)", desc: "Each plugin's isolated runners (workers, sagas, triggers) — separate processes, not threads inside the API." }
+  { name: "background processors", type: "executables (no port)", desc: "Each plugin's isolated runners (workers, sagas, triggers). They are separate processes, not threads inside the API." }
 ] }) }}
 
 {{ comp callout { type: "note", title: "Read allocated endpoints" } }}
@@ -123,13 +122,13 @@ Read the service, plugin and app endpoints from the Aspire resource list or
 <code>aspire describe</code>. The CLI commands in this track do not pin host ports.
 {{ /comp }}
 
-## Step 4 — Use the dashboard
+## Step 4: Use the dashboard
 
 Open the URL Aspire prints (the generated local profile allows anonymous access):
 
 {{ comp.apiTable({ caption: "Aspire dashboard surfaces", rows: [
   { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and resolved environment. The authority for which port each resource bound." },
-  { name: "Console logs", type: "tab", desc: "stdout/stderr per resource — a failing background processor is one click away, not buried in a terminal." },
+  { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when a background processor fails to start." },
   { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs your handlers emit, correlated by traceparent across services. Collected via the OTLP endpoint at the OTLP URL Aspire prints." }
 ] }) }}
 
@@ -173,11 +172,11 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The entire `my-shop/` storefront running as one resource graph under a single `aspire start`:
-Postgres, Redis, the `products` service, the streams transport, and the workers, sagas and triggers
-plugin APIs with their background processors. The dashboard at the URL Aspire prints shows the
-live port map, per-resource console logs and correlated traces. This is the local development
-topology; for production, start from the Deploy guide below.
+The entire `my-shop/` storefront runs as one resource graph under a single `aspire start`: Postgres,
+Redis, the `products` service, the streams transport, and the workers, sagas and triggers plugin
+APIs with their background processors. The dashboard at the URL Aspire prints shows the live port
+map, per-resource console logs and correlated traces. This is the local development topology; for
+production, start from the Deploy guide below.
 
 ## Next steps
 

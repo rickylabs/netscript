@@ -1,46 +1,68 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { toFileUrl } from '@std/path/to-file-url';
+import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
 import { DenoKvAdapter, getKv, resetKv } from '@netscript/kv';
 import { defineSaga } from '@netscript/plugin-sagas-core';
 import type { SagaCorrelationKey, SagaInstanceId } from '@netscript/plugin-sagas-core/domain';
 import type { SagaRuntime } from '@netscript/plugin-sagas-core/runtime';
-import { PrismaSagaStore, resolveSagaProjectionBackend } from '@netscript/plugin-sagas-core/stores';
+import { resolveSagaProjectionBackend } from '@netscript/plugin-sagas-core/stores';
 import { MemoryQueueAdapter } from '@netscript/queue/testing';
+import {
+  createDrizzleSqliteSagaTransitionStore,
+  nsSagasSpace as sqliteSpace,
+} from '../../database/sqlite/mod.ts';
 import { startSagaRunner } from '../../src/runtime/saga-runner.ts';
 import createSagasService from '../../services/src/main.ts';
-import type { RunnerPrismaClient } from './fixtures/runner-prisma-client.ts';
 
-for (const backend of ['kv', 'prisma'] as const) {
+for (const backend of ['kv', 'database'] as const) {
   for (const source of ['env', 'appsettings'] as const) {
     Deno.test(`canonical runner ${backend} from ${source} matches API selection and persists replay`, async () => {
       await resetKv();
       const kv = await getKv({ provider: 'deno-kv', path: ':memory:', skipServiceDiscovery: true });
       assert(kv instanceof DenoKvAdapter);
       const rawKv = await kv.getRawKv();
+      await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
       const directory = await Deno.makeTempDir();
-      const fixtureUrl = new URL('./fixtures/runner-prisma-client.ts', import.meta.url).href;
       const bootstrap = toFileUrl(`${directory}/bootstrap.ts`).href;
-      // A capable Prisma client must not determine the backend: the selector does.
+      // A capable Drizzle handle must not determine the backend: the selector does.
       const env: Record<string, string> = source === 'env' ? { NETSCRIPT_SAGA_STORE: backend } : {};
-      const opposite = backend === 'kv' ? 'prisma' : 'kv';
+      const opposite = backend === 'kv' ? 'database' : 'kv';
       const appsettings = { Sagas: { Store: { Backend: source === 'env' ? opposite : backend } } };
       await Deno.writeTextFile(
         `${directory}/bootstrap.ts`,
         `
-        import { RunnerPrismaClient } from ${JSON.stringify(fixtureUrl)};
-        export const client = new RunnerPrismaClient();
+        let handle;
+        export function setHandle(next) { handle = next; }
         export const calls = { context: 0, db: 0 };
         export async function createPluginServiceContext() {
           calls.context++;
           return { env: ${JSON.stringify(env)}, appsettings: ${JSON.stringify(appsettings)},
-            db: { getClient() { calls.db++; return Promise.resolve(client); } } };
+            db: { getClient() { calls.db++; return Promise.resolve(handle); } } };
         }
       `,
       );
-      const { client, calls } = await import(bootstrap) as {
-        client: RunnerPrismaClient;
+      const { setHandle, calls } = await import(bootstrap) as {
+        setHandle: (handle: unknown) => void;
         calls: { context: number; db: number };
       };
+      let queryReads = 0;
+      const wrappedHandle = {
+        spaces: {
+          ns_sagas: {
+            descriptor: testDb.db.spaces.ns_sagas.descriptor,
+            execute<T>(
+              work: (db: unknown) => Promise<T>,
+              options?: { readonly signal?: AbortSignal; readonly operationName?: string },
+            ): Promise<T> {
+              queryReads++;
+              return testDb.db.spaces.ns_sagas.execute(work as never, options);
+            },
+          },
+        },
+        withSpaces: testDb.db.withSpaces.bind(testDb.db),
+      };
+      setHandle(wrappedHandle);
+
       let running: SagaRuntime | undefined;
       const listener = Promise.withResolvers<void>();
       const definition = defineSaga('backend-counter').state({ count: 0 })
@@ -61,7 +83,7 @@ for (const backend of ['kv', 'prisma'] as const) {
           readEnv: (name) =>
             name === 'NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE'
               ? bootstrap
-              : name === 'NETSCRIPT_SAGA_PROJECTION' && backend === 'prisma'
+              : name === 'NETSCRIPT_SAGA_PROJECTION' && backend === 'database'
               ? 'none'
               : undefined,
           importer: () => Promise.resolve({ definitions: [definition] }),
@@ -82,7 +104,7 @@ for (const backend of ['kv', 'prisma'] as const) {
         // This is the exact selector used by createSagasService for its default query backend.
         assertEquals(resolveSagaProjectionBackend({ env, appsettings }), backend);
         assertEquals(calls.context, 1);
-        assertEquals(calls.db, backend === 'prisma' ? 1 : 0);
+        assertEquals(calls.db, backend === 'database' ? 1 : 0);
         assertEquals(supervisor.snapshot().childHealth.state, 'ready');
         assert(running);
         const message = {
@@ -95,18 +117,14 @@ for (const backend of ['kv', 'prisma'] as const) {
         await running.publish(message);
         const instanceId = 'backend-counter:one' as SagaInstanceId;
         const kvState = await kv.get<{ state: { count: number } }>(['sagas', 'state', instanceId]);
-        const prismaState = await new PrismaSagaStore({ prisma: client }).load(instanceId);
+        const dbStore = createDrizzleSqliteSagaTransitionStore(testDb.db as never);
+        const dbState = await dbStore.load<{ count: number }>(instanceId);
         assertEquals(kvState?.value.state.count, backend === 'kv' ? 1 : undefined);
-        assertEquals(prismaState?.state.count, backend === 'prisma' ? 1 : undefined);
-        assertEquals(prismaState?.metadata.version, backend === 'prisma' ? 1 : undefined);
+        assertEquals(dbState?.state.count, backend === 'database' ? 1 : undefined);
+        assertEquals(dbState?.metadata.version, backend === 'database' ? 1 : undefined);
         assertEquals(calls.context, 1);
-        assertEquals(
-          (await client.sagaRuntimeTransition.findMany({
-            where: { instanceId },
-            orderBy: { version: 'asc' },
-          })).length,
-          backend === 'prisma' ? 1 : 0,
-        );
+
+        queryReads = 0;
         let apiDbCalls = 0;
         api = await createSagasService({
           env: { ...env, PORT: '0' },
@@ -114,7 +132,7 @@ for (const backend of ['kv', 'prisma'] as const) {
           db: {
             getClient: () => {
               apiDbCalls++;
-              return Promise.resolve(client);
+              return Promise.resolve(wrappedHandle);
             },
           },
           contracts: undefined,
@@ -124,8 +142,8 @@ for (const backend of ['kv', 'prisma'] as const) {
         const response = await api.app.request('/api/v1/sagas/instances');
         assertEquals(response.status, 200);
         await response.json();
-        assertEquals(apiDbCalls, backend === 'prisma' ? 1 : 0);
-        assertEquals(client.queryReads > 0, backend === 'prisma');
+        assertEquals(apiDbCalls, backend === 'database' ? 1 : 0);
+        assertEquals(queryReads > 0, backend === 'database');
       } finally {
         await api?.stop();
         await supervisor?.stop();
@@ -150,13 +168,14 @@ for (const backend of ['kv', 'prisma'] as const) {
 for (
   const { value, error } of [
     { value: 'sqlite', error: 'Invalid saga store backend' },
+    { value: 'prisma', error: 'nextAction' },
     {
-      value: 'prisma',
-      error: 'Prisma saga store backend requires a plugin service bootstrap module.',
+      value: 'database',
+      error: 'Drizzle saga store backend requires a database handle with the ns_sagas space.',
     },
   ]
 ) {
-  Deno.test(`canonical runner rejects ${value ?? 'missing'} selector before delivery`, async () => {
+  Deno.test(`canonical runner rejects ${value} selector before delivery`, async () => {
     let started = false;
     await assertRejects(
       () =>
@@ -183,12 +202,12 @@ for (
   });
 }
 
-Deno.test('canonical Prisma rejects missing runtime delegates despite projection none', async () => {
+Deno.test('canonical database backend rejects missing ns_sagas space despite projection none', async () => {
   const bootstrap = `data:application/typescript,${
     encodeURIComponent(`
     export function createPluginServiceContext() {
-      return Promise.resolve({ env: { NETSCRIPT_SAGA_STORE: 'prisma', NETSCRIPT_SAGA_PROJECTION: 'none' },
-        db: { getClient: () => Promise.resolve({ sagaInstance: { upsert() {} } }) } });
+      return Promise.resolve({ env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'none' },
+        db: { getClient: () => Promise.resolve({ spaces: {} }) } });
     }
   `)
   }`;
@@ -201,7 +220,7 @@ Deno.test('canonical Prisma rejects missing runtime delegates despite projection
         importer: () => Promise.resolve({ definitions: [] }),
       }),
     Error,
-    'Sagas database client is missing required Prisma runtime delegates.',
+    'Drizzle saga store backend requires a database handle with the ns_sagas space.',
   );
 });
 
@@ -213,7 +232,7 @@ for (const source of ['unconfigured', 'project', 'processor', 'env overrides pro
     const directory = await Deno.makeTempDir();
     const settings = {
       Sagas: {
-        Store: { Backend: source === 'env overrides project' ? 'prisma' : 'kv' },
+        Store: { Backend: source === 'env overrides project' ? 'database' : 'kv' },
         Projection: { Backend: 'none' },
       },
     };
@@ -286,7 +305,7 @@ for (const source of ['unconfigured', 'project', 'processor', 'env overrides pro
   });
 }
 
-for (const backend of ['prisma', 'sqlite'] as const) {
+for (const backend of ['database', 'prisma', 'sqlite'] as const) {
   Deno.test(`direct runner honors project ${backend} selection before delivery`, async () => {
     const directory = await Deno.makeTempDir();
     await Deno.writeTextFile(
@@ -295,7 +314,6 @@ for (const backend of ['prisma', 'sqlite'] as const) {
     );
     let started = false;
     let supervisor: Awaited<ReturnType<typeof startSagaRunner>> | undefined;
-    // Also arrange/clean KV so this test remains safe when main incorrectly starts a KV runner.
     await resetKv();
     await getKv({ provider: 'deno-kv', path: ':memory:', skipServiceDiscovery: true });
     const listener = Promise.withResolvers<void>();
@@ -324,8 +342,10 @@ for (const backend of ['prisma', 'sqlite'] as const) {
           });
         },
         Error,
-        backend === 'prisma'
-          ? 'Prisma saga store backend requires a plugin service bootstrap module.'
+        backend === 'database'
+          ? 'Drizzle saga store backend requires a database handle with the ns_sagas space.'
+          : backend === 'prisma'
+          ? 'nextAction'
           : 'Invalid saga store backend',
       );
       assertEquals(started, false);

@@ -7,11 +7,8 @@ templateEngine: [vento, md]
 
 # Observability
 
-This section covers tracing, logging and reading telemetry back across every process in a NetScript
-app.
-
-The runtimes emit OpenTelemetry spans, a single W3C `traceparent` groups a cross-process flow into one
-distributed trace, and structured logs ride the same OTLP export. The Aspire dashboard and a typed
+The NetScript runtimes emit OpenTelemetry spans, a single W3C `traceparent` groups a cross-process
+flow into one distributed trace, and structured logs ride the same OTLP export. The Aspire dashboard and a typed
 query port both read it back, so you, a test or an agent can check that a change worked across every
 process it touched.
 

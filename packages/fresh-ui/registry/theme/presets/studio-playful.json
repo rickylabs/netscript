@@ -4,5 +4,18 @@
   "language": "studio",
   "flavor": "playful",
   "density": "comfortable",
-  "sourceDensity": "Chunky"
+  "sourceDensity": "Chunky",
+  "charts": {
+    "marks": "solid",
+    "axis": "inside",
+    "grid": "none",
+    "readout": "flag",
+    "curve": "smooth",
+    "forms": {
+      "time": "pills",
+      "share": "bubbles",
+      "ranking": "units",
+      "spread": "dots"
+    }
+  }
 }

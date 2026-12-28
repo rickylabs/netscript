@@ -12,28 +12,28 @@ In NetScript the contract comes first: services implement it, the SDK generates 
 it, and both sides stay in sync because they share one definition. This package is that shared
 definition's toolkit. `baseContract` carries the framework-wide oRPC error map so every procedure
 starts from the same error vocabulary; the pagination and value schemas cover the recurring shapes;
-and the subpath builders emit whole CRUD contracts, Prisma-ready query conditions, and typed
+and the subpath builders emit whole CRUD contracts, structured query conditions, and typed
 projections from a single entity schema.
 
 ## Why teams use it
 
-- **Base contract** — `baseContract` carries NetScript's common oRPC error map (`NOT_FOUND`,
+- **Base contract**: `baseContract` carries NetScript's common oRPC error map (`NOT_FOUND`,
   `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`), so every
   service starts from one shared error vocabulary.
-- **Procedure metadata** — `NetScriptProcedureMeta.access` declares authentication/authorization,
+- **Procedure metadata**: `NetScriptProcedureMeta.access` declares authentication/authorization,
   while `policy.cache` supplies advisory SDK cache intent, without exposing oRPC's metadata types
   or maintaining a second route-policy map.
-- **Pagination schemas** — offset and cursor query/input/meta schemas
+- **Pagination schemas**: offset and cursor query/input/meta schemas
   (`OffsetPaginationQuerySchema`, `CursorPaginationMetaSchema`, and friends) with shared
   limit/offset defaults and string-to-number coercion for query parameters.
-- **Schema factories** — `boundedString`, `positiveInt`, `paginationLimit`, `stringToInt`, and
+- **Schema factories**: `boundedString`, `positiveInt`, `paginationLimit`, `stringToInt`, and
   related helpers build reusable, validated contract values.
-- **CRUD generators** (`./crud`) — `createCrudContract`, `createReadOnlyContract`, and
+- **CRUD generators** (`./crud`): `createCrudContract`, `createReadOnlyContract`, and
   `createListOnlyContract` emit full list/get/create/update/delete oRPC contracts from an entity
   schema.
-- **Query and transform helpers** (`./query`, `./transform`) — `buildPrismaWhere`,
+- **Query and transform helpers** (`./query`, `./transform`): `buildFilterWhere`,
   `createPaginatedOutput`, and `createTransformer` / `composeTransformers` bridge contracts to
-  Prisma queries and typed projections.
+  structured queries and typed projections.
 
 ## Install
 
@@ -114,18 +114,23 @@ during construction, before the first request.
 | `./commands`  | Opt-in command error schemas/map, `commandBaseContract`, typed routes and safe error mapping |
 | `./streams`   | Runtime-free SSE stream endpoint contracts (`defineStreamEndpoint`, `buildStreamEndpointUrl`, `isValidStreamOffset`) |
 | `./crud`      | `createCrudContract`, `createReadOnlyContract`, `createListOnlyContract`              |
-| `./query`     | Filter/search schemas, `buildPrismaWhere`, `createPaginatedOutput`, cursor pagination |
+| `./query`     | Filter/search schemas, `buildFilterWhere`, `createPaginatedOutput`, cursor pagination |
 | `./transform` | `createTransformer`, `composeTransformers`, pick/omit transformer factories           |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/contracts@<version>`](https://jsr.io/@netscript/contracts/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+Requires no Deno permissions. Every export is a pure schema, contract, or type helper that runs in
+memory.
+
 ## Docs
 
-- **Reference — base contract, schemas, and builders**:
+- **Reference** (base contract, schemas, and builders):
   [rickylabs.github.io/netscript/reference/contracts/](https://rickylabs.github.io/netscript/reference/contracts/)
-- **Services & SDK — the contract-to-client pipeline**:
+- **Services & SDK** (the contract-to-client pipeline):
   [rickylabs.github.io/netscript/services-sdk/](https://rickylabs.github.io/netscript/services-sdk/)
 - **Explanation: contracts to service to client**:
   [rickylabs.github.io/netscript/explanation/contracts/](https://rickylabs.github.io/netscript/explanation/contracts/)
@@ -133,7 +138,7 @@ The always-current symbol list is
 
 ## Compatibility
 
-Runs on Deno, Node.js, and Bun — the package is pure schema and contract definitions with no runtime
+Runs on Deno, Node.js, and Bun; the package is pure schema and contract definitions with no runtime
 APIs and no permissions. Contracts are built on [oRPC](https://orpc.unnoq.com/) (`@orpc/contract`)
 and [Zod](https://zod.dev/) 4; any oRPC server/client stack can implement and consume them.
 
@@ -147,7 +152,7 @@ new field name with deprecation guidance or a semver-major release.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Opt-in command contracts

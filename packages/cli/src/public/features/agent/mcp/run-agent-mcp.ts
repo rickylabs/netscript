@@ -1,4 +1,4 @@
-import { SpawnCommandExecutor } from '@netscript/mcp';
+import { DEFAULT_COMMAND_POLICY, SpawnCommandExecutor } from '@netscript/mcp';
 import { type McpCliOptions, runMcpStdioServer } from '@netscript/mcp/cli';
 import { resolve } from '@std/path';
 import type { PublicCommandDependencies } from '../../root/public-command-dependencies.ts';
@@ -70,6 +70,7 @@ export function createAgentMcpOptions(
     endpoint: input.endpoint,
     projectRoot: input.projectRoot,
     docsRoot: input.docsRoot,
+    commandPolicy: DEFAULT_COMMAND_POLICY,
     uiRegistryCatalog: createCliUiRegistryCatalog(
       input.projectRoot,
       dependencies.fs,
@@ -80,6 +81,7 @@ export function createAgentMcpOptions(
       cliCommand: resolveHostCliCommand(host),
       mode: 'host',
       version: host.version,
+      cwd: input.projectRoot,
     }),
     projectDoctor: new CliProjectDoctor(
       dependencies.pluginDoctorDependencies.doctor,

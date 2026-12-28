@@ -4,6 +4,8 @@ import type { Renderable } from '../../lib/public-types.ts';
 
 export type ResponsiveTableAlign = 'start' | 'center' | 'end';
 export type ResponsiveTablePriority = 'primary' | 'secondary' | 'tertiary';
+/** Place of a value in a narrow table that shows its rows as a short list. */
+export type ResponsiveTableCompact = 'start' | 'end' | 'hidden';
 
 export interface ResponsiveTableColumn<Row> {
   key: string;
@@ -12,6 +14,12 @@ export interface ResponsiveTableColumn<Row> {
   cell: (row: Row, index: number) => Renderable;
   align?: ResponsiveTableAlign;
   priority?: ResponsiveTablePriority;
+  /**
+   * Turns the narrow table into a list with two sides: values at the start, values at the end, and
+   * values that only the wide table shows. A table without it lists every value with its label.
+   * The values must explain themselves, because the labels are only read by screen readers.
+   */
+  compact?: ResponsiveTableCompact;
   class?: string;
   headerClass?: string;
 }
@@ -63,6 +71,7 @@ export function ResponsiveTable<Row>(
       data-part='root'
       data-scope='table'
       data-layout={layout === 'row' ? 'row' : undefined}
+      data-compact={columns.some((column) => column.compact) ? 'true' : undefined}
       data-empty={rows.length === 0 ? 'true' : undefined}
     >
       <div class='ns-responsive-table__scroller' data-part='scroller' data-scope='table'>
@@ -129,6 +138,7 @@ export function ResponsiveTable<Row>(
                       data-align={column.align ?? 'start'}
                       data-label={column.label}
                       data-priority={column.priority ?? 'secondary'}
+                      data-compact={column.compact}
                     >
                       <span
                         class='ns-responsive-table__cell-value'

@@ -1,10 +1,6 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import {
-  allocateConnections,
-  type Allocation,
-  type ConnectionPlan,
-} from '@netscript/database/adapters/postgres';
-import { buildPostgresPoolConfig } from '../src/adapters/postgres-driver-factory.ts';
+import { allocateConnections, type Allocation, type ConnectionPlan } from '../mod.ts';
+import { resolvePgFastConfig } from '../pg-fast.ts';
 
 Deno.test('listener and relay slots come out of one shared budget before splitting web pools', () => {
   const plan = { total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 1 };
@@ -25,8 +21,9 @@ Deno.test('listener and relay slots come out of one shared budget before splitti
   assertEquals(limitFor.call({ web: [99] }, 'web', 0), 8);
   for (const [role, slots] of [['web', limits.web], ['relay', limits.relays]] as const) {
     slots.forEach((expected, index) => {
-      const config = buildPostgresPoolConfig('postgresql://localhost/app', {
-        poolSize: limitFor(role, index),
+      const config = resolvePgFastConfig({
+        connectionString: 'postgresql://localhost/app',
+        max: limitFor(role, index),
       });
       assertEquals(config.max, expected);
     });

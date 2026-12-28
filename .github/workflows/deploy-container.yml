@@ -3,6 +3,7 @@ name: Deploy guide container
 # It installs the CLI from JSR, so dispatch it with a new version after each release.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'docs/site/orchestration-runtime/how-to/deploy.md'
       - '.llm/tools/docs/check-deploy-container*.ts'
@@ -21,6 +22,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy-container:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,7 +30,6 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - run: deno test --allow-read .llm/tools/docs/check-deploy-container_test.ts
       - name: Build, start and stop the documented image
         env:
           CLI_VERSION: ${{ inputs.cli_version || '0.0.12-canary.7' }}

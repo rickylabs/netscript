@@ -1,14 +1,21 @@
 import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
-import { SheetDisclosure } from '@netscript/fresh-ui/interactive';
-import { type SidebarNavEntry, SidebarShell } from '@registry/components/ui/sidebar-shell.tsx';
-import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
 import type { VNode } from 'preact';
-import type { ManifestNode, ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
+import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type { Site } from '../site.ts';
-import { Logo } from './logo.tsx';
-import { ThemeButton } from './theme-switch.tsx';
+import { Channels, ReleaseNote } from './channels.tsx';
+import { Contents } from './contents.tsx';
+import { Footer } from './footer.tsx';
+import { Header } from './header.tsx';
+import { DOCS_ICONS } from './icons.ts';
+import { sectionsOf } from './page.ts';
+import { Sections } from './sections.tsx';
 
+/** Brings the current page into the view of a long list before the first paint. */
+const SHOW_CURRENT =
+  `(function(){var n=document.querySelector('.docs-nav'),c=n.querySelector('[aria-current]');if(c&&c.offsetTop>n.clientHeight-96)n.scrollTop=c.offsetTop-n.clientHeight/2})()`;
+
+/** The frame of every page: header, pages of the section, article, sections of the page, footer. */
 export function Layout(
   { site, page, path, children }: {
     site: Site;
@@ -18,107 +25,74 @@ export function Layout(
   },
 ): VNode {
   const url = (to: string) => resolveDocsUrl(site.baseUrl, to);
-  const lane = site.navigation.navLanes.find((l) => l.id === page?.lane);
-  const wide = !page || path === '/' || path === '/create/' ||
-    path === '/comparisons/benchmarks/' || page.articleHtml.includes('assets/docs/pg18.css');
-  const brand = (
-    <a href={url('/')} aria-label='NetScript documentation'>
-      <Logo />
-    </a>
-  );
-  const lanes = (
-    <nav class='docs-lanes' aria-label='Documentation lanes'>
-      {site.navigation.navLanes.map((l) => (
-        <a key={l.id} href={url(l.href)} aria-current={lane === l ? 'true' : undefined}>
-          {l.label}
-        </a>
-      ))}
-      <a href={url('/explore/')}>Explore</a>
-      <a href={url('/benchmarks/')}>Benchmarks</a>
-    </nav>
-  );
-  function entries(nodes: ManifestNode[]): SidebarNavEntry[] {
-    return nodes.map((node) => {
-      const link = node.href ? { href: url(node.href), label: node.label } : undefined;
-      if (!node.children.length && link) return link;
-      return {
-        label: node.label,
-        children: [...(link ? [{ ...link, label: 'Overview' }] : []), ...entries(node.children)],
-      };
-    });
-  }
-  const items = entries(lane?.children ?? []);
-  function current(entry: SidebarNavEntry): boolean {
-    return 'href' in entry ? entry.href === url(path) : entry.children.some(current);
-  }
-  function menu(items: readonly SidebarNavEntry[]): VNode {
-    return (
-      <ul>
-        {items.map((item) => (
-          <li key={item.label}>
-            {'children' in item
-              ? (
-                <details open={current(item)}>
-                  <summary>{item.label}</summary>
-                  {menu(item.children)}
-                </details>
-              )
-              : (
-                <a href={item.href} aria-current={item.href === url(path) ? 'page' : undefined}>
-                  {item.label}
-                </a>
-              )}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  const start = (
-    <>
-      <div class='docs-mobile'>
-        <SheetDisclosure label='Menu' side='bottom'>
-          <div class='docs-menu'>{lanes}{menu(items)}</div>
-        </SheetDisclosure>
-      </div>
-      {lanes}
-    </>
-  );
-  const end = (
-    <div class='docs-tools'>
-      <button class='docs-search' type='button' aria-label='Search documentation'>
-        <Icon name='search' size={16} />
-        <span>Search</span>
-        <kbd>Ctrl K</kbd>
-      </button>
-      <ThemeButton />
-    </div>
+  const lane = page && site.navigation.navLanes.find(({ id }) => id === page.lane);
+  const rootOnly = !page;
+  const hasSections = sectionsOf(page).length > 0;
+  // The page itself has its name in the title below, so the visible line shows only the way to it,
+  // while keeping direct children (including Home and current page) for screen readers and previews.
+  const [home, ...rest] = page?.breadcrumbs ?? [];
+  const here = rest.pop();
+  const trail = rest.filter(({ label }) => label !== lane!.label);
+  if (lane) trail.unshift({ label: lane.label, href: lane.href });
+  const sections = page && (
+    <aside class='docs-toc' aria-label='Sections and tools of this page'>
+      {hasSections && <b>On this page</b>}
+      <Sections page={page} url={url} />
+    </aside>
   );
   return (
-    <IconProvider iconSet={NETSCRIPT_ICONS}>
+    <IconProvider iconSet={DOCS_ICONS}>
       <a href='#main-content' class='docs-skip'>Skip to content</a>
-      {wide
-        ? (
-          <div class='docs-wide' data-base={url('/')}>
-            <header class='docs-bar'>{brand}{start}{end}</header>
-            <main id='main-content'>{children}</main>
-          </div>
-        )
-        : (
-          <SidebarShell
-            layout='docs'
-            class='manifest-shell'
-            data-base={url('/')}
-            pathname={url(path)}
-            navigation={[{ items }]}
-            navLabel={lane!.label + ' navigation'}
-            topbarBrand={brand}
-            brand={<strong>{lane!.label}</strong>}
-            topbarStart={start}
-            topbarEnd={end}
-          >
-            {children}
-          </SidebarShell>
+      <Header {...{ site, lane, path, rootOnly, hasSections, url }} />
+      <div class={rootOnly ? 'docs-wrap docs-page docs-page--wide' : 'docs-wrap docs-page'}>
+        {!rootOnly && (
+          <>
+            <aside class='docs-nav'>
+              <nav aria-label={lane!.label + ' navigation'}>
+                <Contents lane={lane!} path={path} url={url} />
+              </nav>
+            </aside>
+            <script
+              // deno-lint-ignore react-no-danger -- static script that runs before the first paint
+              dangerouslySetInnerHTML={{ __html: SHOW_CURRENT }}
+            />
+          </>
         )}
+        <main id='main-content' data-base={url('/')}>
+          {hasSections && (
+            <div class='docs-mobile-toc'>
+              <details data-ns-disclosure='sheet' data-side='bottom' data-close-label='Close'>
+                <summary title='On this page'>
+                  <Icon name='contents' size={18} />
+                  <span data-current-section>On this page</span>
+                  <Icon name='chevron-down' size={18} />
+                </summary>
+                <div class='ns-sheet__body'>
+                  <Sections page={page!} url={url} />
+                </div>
+              </details>
+            </div>
+          )}
+          <div class='docs-trail'>
+            {!rootOnly && (
+              <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
+                {home && <span class='docs-sr'>{home.label}</span>}
+                {trail.map(({ href, label }) =>
+                  href
+                    ? <a key={label} href={url(href)}>{label}</a>
+                    : <span key={label}>{label}</span>
+                )}
+                {here && <span class='docs-sr' aria-current='page'>{here.label}</span>}
+              </nav>
+            )}
+            <ReleaseNote site={site} rootOnly={rootOnly} />
+            <Channels site={site} rootOnly={rootOnly} place='page' />
+          </div>
+          {children}
+          <Footer url={url} />
+        </main>
+        {!rootOnly && sections}
+      </div>
     </IconProvider>
   );
 }

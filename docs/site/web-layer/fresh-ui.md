@@ -16,7 +16,7 @@ into `apps/dashboard/components/ui/`, wired to the design tokens in `assets/toke
 variant is an edit to a file already in your repo, and the `(design)` route group renders it next
 to every other primitive with the same tokens.
 
-## Two layers, one design grammar
+## The package and the scaffolded app {#two-layers-one-design-grammar}
 
 The package and the app are easy to conflate. `@netscript/fresh` is the reusable package you import
 into any Fresh app. `apps/dashboard` is one app that consumes it. On this page, "the dashboard"
@@ -41,10 +41,10 @@ the [`@netscript/fresh` reference](/reference/fresh/) holds the full API.
 {{ comp.apiTable({
   caption: "@netscript/fresh subpath exports (the meta-framework surface)",
   rows: [
-    { name: "@netscript/fresh/server", type: "bootstrap", desc: "defineFreshApp<State>(...) — the baseline app bootstrap (static files, file-system routes) so every NetScript Fresh app boots identically." },
+    { name: "@netscript/fresh/server", type: "bootstrap", desc: "defineFreshApp<State>(...): the baseline app bootstrap (static files, file-system routes) so every NetScript Fresh app boots identically." },
     { name: "@netscript/fresh/builders", type: "page builder", desc: "The definePage() / route-reference builders that bind a typed route, declare server-loaded layers, and wire telemetry." },
     { name: "@netscript/fresh/route", type: "route contracts", desc: "Route-reference primitives (createRouteReference) for typed, generated route patterns consumed via router.ts." },
-    { name: "@netscript/fresh/query", type: "TanStack bridge", desc: "QueryIsland, useQuery, useMutation, useQueryClient — the TanStack-Query hydration bridge over your contract-derived query factories." },
+    { name: "@netscript/fresh/query", type: "TanStack bridge", desc: "QueryIsland, useQuery, useMutation, useQueryClient: the TanStack-Query hydration bridge over your contract-derived query factories." },
     { name: "@netscript/fresh/form", type: "forms", desc: "Typed form primitives for server-validated, contract-aware form handling." },
     { name: "@netscript/fresh/defer", type: "streaming defer", desc: "Defer primitives for streaming/deferred server rendering of slower layers." },
     { name: "@netscript/fresh/streams", type: "streams client", desc: "The Fresh-side durable-stream client for consuming HTTP/SSE durable streams in the browser (the producer runtime lives in @netscript/plugin-streams-core)." },
@@ -88,10 +88,10 @@ same `users` service the back end implements.
   ]
 }) }}
 
-{{ comp callout { type: "note", title: "Two ports, one app" } }}
+{{ comp callout { type: "note", title: "App port and Aspire dashboard port" } }}
 The app's dev server reads <code>PORT</code> and binds to its assigned port, with health at
 <code>/health</code>. The <strong>Aspire dashboard</strong> at
-the dashboard at the URL Aspire prints is separate: it orchestrates the whole
+the URL Aspire prints is separate: it shows the whole
 resource graph. Start the platform with <code>cd aspire &amp;&amp; aspire start</code> (Postgres,
 Redis and every service), or run the app on its own with
 <code>deno task --cwd apps/dashboard dev</code>.
@@ -130,12 +130,12 @@ invalidation on the client.
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Route — routes/examples/service/index.tsx",
+    label: "Route: routes/examples/service/index.tsx",
     lang: "tsx",
     code: "// definePage() declares a typed page: route + server-loaded layers + telemetry.\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\nimport { ServiceExampleLabPanel } from './(_components)/lab-panel.tsx';\nimport { loadServiceShowcaseData } from './(_shared)/service-showcase.ts';\n\nexport const serviceExamplePage = definePage()\n  .withRoute(appRoutes.serviceExample)\n  .withPolicy('balanced')\n  .withTelemetry({ enabled: true, spanName: 'scaffold.examples.users' })\n  .withMeta(() => ({ title: 'users example', description: 'Backed by the users service.' }))\n  .withLayer('lab', ServiceExampleLabPanel, { loader: loadServiceShowcaseData })\n  .build();\n\nexport const { default: page } = serviceExamplePage;\nexport { page as default };"
   },
   {
-    label: "Island — (_islands)/ServiceShowcaseLab.tsx",
+    label: "Island: (_islands)/ServiceShowcaseLab.tsx",
     lang: "tsx",
     code: "// Client-hydrated island: typed query + optimistic mutation over the contract.\nimport { QueryIsland, useMutation, useQuery, useQueryClient } from '@netscript/fresh/query';\nimport { exampleServiceQueries, exampleServiceListInvalidation } from '@app/lib/example-service.ts';\n\nconst Lab = (props: { input: { status?: string } }) => {\n  const queryClient = useQueryClient();\n  const { data, refetch, isRefetching } = useQuery({\n    ...exampleServiceQueries.list.queryOptions(props.input),\n    staleTime: 15_000,\n  });\n  const advance = useMutation({\n    ...exampleServiceQueries.updateStatus.mutationOptions(),\n    onSettled: () => queryClient.invalidateQueries(exampleServiceListInvalidation),\n  });\n  return <button type='button' onClick={() => void refetch()}>{isRefetching ? '…' : 'Refresh'}</button>;\n};\n\nexport default (props: { input: { status?: string } }) => (\n  <QueryIsland><Lab {...props} /></QueryIsland>\n);"
   }

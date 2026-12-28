@@ -3,10 +3,14 @@ import {
   DEFAULT_TRIGGER_DURABILITY_TIER,
   type EnqueueJobAction,
   type EnqueueJobOptions,
+  type TriggerCircuitBreakerSpec,
+  type TriggerConcurrencySpec,
   type TriggerContext,
+  type TriggerDeduplicationSpec,
   type TriggerEvent,
   type TriggerHandler,
   type TriggerId,
+  type TriggerRetryPolicy,
   TriggersError,
   type WebhookDefinition,
   type WebhookId,
@@ -28,6 +32,10 @@ export type WebhookSpec<TId extends string = string> = Readonly<{
   secretEnv?: string;
   name?: string;
   enabled?: boolean;
+  retry?: TriggerRetryPolicy;
+  concurrency?: TriggerConcurrencySpec;
+  circuitBreaker?: TriggerCircuitBreakerSpec;
+  deduplication?: TriggerDeduplicationSpec;
   description?: string;
   tags?: readonly string[];
   metadata?: Readonly<Record<string, unknown>>;
@@ -51,6 +59,7 @@ export function defineWebhook<TId extends string, TPayload = unknown>(
   assertNonEmpty(spec.id, 'Webhook trigger id is required.');
   assertNonEmpty(spec.path, 'Webhook trigger path is required.');
   assertNonEmpty(spec.verifier, 'Webhook verifier is required.');
+  assertValidConcurrency(spec.concurrency);
 
   return Object.freeze({
     id: spec.id as TriggerId<TId>,
@@ -63,6 +72,10 @@ export function defineWebhook<TId extends string, TPayload = unknown>(
     path: spec.path,
     verifier: spec.verifier,
     secretEnv: spec.secretEnv,
+    retry: spec.retry ? Object.freeze({ ...spec.retry }) : undefined,
+    concurrency: spec.concurrency ? Object.freeze({ ...spec.concurrency }) : undefined,
+    circuitBreaker: spec.circuitBreaker ? Object.freeze({ ...spec.circuitBreaker }) : undefined,
+    deduplication: spec.deduplication ? Object.freeze({ ...spec.deduplication }) : undefined,
     description: spec.description,
     tags: spec.tags ? Object.freeze([...spec.tags]) : undefined,
     metadata: spec.metadata ? Object.freeze({ ...spec.metadata }) : undefined,
@@ -91,5 +104,12 @@ export function enqueueJob<TJobId extends string, TPayload = unknown>(
 function assertNonEmpty(value: string, message: string): void {
   if (value.trim().length === 0) {
     throw TriggersError.validationFailed(message);
+  }
+}
+
+function assertValidConcurrency(spec: TriggerConcurrencySpec | undefined): void {
+  if (spec === undefined) return;
+  if (!Number.isInteger(spec.limit) || spec.limit < 1) {
+    throw TriggersError.validationFailed('Trigger concurrency limit must be a positive integer.');
   }
 }

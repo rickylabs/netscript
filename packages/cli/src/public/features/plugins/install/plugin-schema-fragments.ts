@@ -1,4 +1,5 @@
 import { join, relative } from '@std/path';
+import type { DbEngine } from '../../../../kernel/domain/db-engine.ts';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ResolvedPluginSchemaFragment } from '../../../../kernel/adapters/plugin/db-integration.ts';
 import {
@@ -7,32 +8,40 @@ import {
 } from '../../../infra/jsr/verify-jsr-package-integrity.ts';
 import type { ResolvedPluginBeforePlanning } from './install-plugin.ts';
 
-/** Ordinary local plugins select SQL through their scaffold, not all package files. */
+const DRIZZLE_SPACE_FILES = [
+  'dto.ts',
+  'migrations.generated.ts',
+  'schema.ts',
+  'space.generated.ts',
+] as const;
+
+/** Determine whether a plugin declares database space contributions for installation. */
 export function requiresPackageSchemaFragments(plugin: ResolvedPluginBeforePlanning): boolean {
-  return plugin.source.kind === 'jsr' ||
-    plugin.descriptor.manifest.databaseRequirement !== undefined;
+  return plugin.descriptor.manifest.capabilities.hasDatabaseMigrations === true;
 }
 
-/** Read selected source-package schemas, retaining integrity verification for JSR packages. */
+/** Read dialect-matched Drizzle space files from local source or SHA-256 verified JSR package metadata. */
 export async function resolvePluginSchemaFragments(
   plugin: ResolvedPluginBeforePlanning,
+  targetEngine: DbEngine,
   fs: FileSystemPort,
   fetcher?: JsrPackageFileFetcher,
 ): Promise<readonly ResolvedPluginSchemaFragment[]> {
   if (!requiresPackageSchemaFragments(plugin)) return [];
   if (plugin.source.kind === 'jsr') {
-    return await fetchJsrPackageSchemaFragments(plugin.descriptor, fetcher);
+    return await fetchJsrPackageSchemaFragments(plugin.descriptor, targetEngine, fetcher);
   }
-  const root = join(plugin.source.path, 'database');
-  if (!await fs.exists(root)) return [];
+  const dialectDir = targetEngine === 'turso' ? 'sqlite' : targetEngine;
+  const spaceDir = join(plugin.source.path, 'database', dialectDir);
+  if (!await fs.exists(spaceDir)) return [];
   const fragments: ResolvedPluginSchemaFragment[] = [];
-  for await (const entry of fs.walk(root)) {
-    if (entry.isFile && /\.(?:prisma|migration\.sql)$/.test(entry.path)) {
-      fragments.push({
-        path: relative(plugin.source.path, entry.path).replaceAll('\\', '/'),
-        content: await fs.readFile(entry.path),
-      });
-    }
+  for (const fileName of DRIZZLE_SPACE_FILES) {
+    const fullPath = join(spaceDir, fileName);
+    if (!await fs.exists(fullPath)) continue;
+    fragments.push({
+      path: relative(plugin.source.path, fullPath).replaceAll('\\', '/'),
+      content: await fs.readFile(fullPath),
+    });
   }
   return fragments.sort((left, right) => left.path.localeCompare(right.path));
 }

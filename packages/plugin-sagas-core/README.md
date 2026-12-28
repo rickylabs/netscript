@@ -9,8 +9,8 @@ ports, a native engine, durable transports, and deterministic testing primitives
 
 Sagas are the honest answer to distributed transactions: a sequence of steps, each with a
 compensation, driven by messages that may arrive twice or out of order. This package gives you the
-whole discipline as code. `defineSaga` builds a frozen, typed definition — state, handlers,
-compensations, signals, queries — and `createSagaRuntime` drives it through explicit ports for
+whole discipline as code. `defineSaga` builds a frozen, typed definition (state, handlers,
+compensations, signals, queries), and `createSagaRuntime` drives it through explicit ports for
 storage, transport, clock, and idempotency. Nothing is global: applications inject their own
 durability, and tests inject deterministic in-memory doubles.
 
@@ -19,20 +19,20 @@ plugin binds to a NetScript host; use it directly for custom hosts, libraries, a
 
 ## Why teams use it
 
-- **A fluent, typed saga DSL** — `defineSaga(id).state().on().build()` produces a frozen
+- **A fluent, typed saga DSL**: `defineSaga(id).state().on().build()` produces a frozen
   `SagaDefinition`; handlers return cascaded effects via `send`, `schedule`, `sagaComplete`,
   `sagaFail`, and `sagaCompensate`.
-- **At-least-once, exactly-applied** — idempotency keys reserve a message target before delivery and
+- **At-least-once, exactly-applied**: idempotency keys reserve a message target before delivery and
   record applied `(instanceId, key)` pairs, so duplicates return `alreadyApplied` instead of
   re-running effects.
-- **Compensation as a first-class handler** — `.compensate()` registers the unwind path next to the
+- **Compensation as a first-class handler**: `.compensate()` registers the unwind path next to the
   forward path, and `sagaCompensate` triggers it from any handler.
-- **Signals and queries** — `defineSignal` and `defineQuery` give running instances a typed
+- **Signals and queries**: `defineSignal` and `defineQuery` give running instances a typed
   interaction surface beyond their event stream.
-- **Durable transports and stores included** — `./transports` ships Redis Streams and Garnet LIST
+- **Durable transports and stores included**: `./transports` ships Redis Streams and Garnet LIST
   delivery adapters; `./stores` exposes the store port behind a stable subpath so persistent
   backends stay out of the root barrel.
-- **Deterministic testing** — `./testing` ships in-memory stores, a controllable clock, and a
+- **Deterministic testing**: `./testing` ships in-memory stores, a controllable clock, and a
   runtime helper, so saga logic is unit-testable with no infrastructure.
 
 ## Architecture
@@ -171,7 +171,7 @@ to the engine separately. A rule-less downstream saga therefore retains its exis
 `<sagaId>:<type>` domain identity while its spans remain joined to the upstream operation.
 
 `saga.cascade.complete` is emitted whenever a handler returns a complete effect, including a
-storeless runtime. Its `netscript.saga.status` is the resolved persisted status—not a success flag.
+storeless runtime. Its `netscript.saga.status` is the resolved persisted status, not a success flag.
 For mixed terminal effects it can be `failed` or `compensating`; the span also records whether the
 complete effect supplied a result.
 
@@ -189,7 +189,7 @@ exists, the compensation handler still sees the handled message's existing
 | Entry                     | What it gives you                                                                                          |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `.`                       | The saga DSL: `defineSaga`, `defineSignal`, `defineQuery`, and the cascaded-effect helpers                 |
-| `./runtime`               | `createSagaRuntime` — engine, scheduler, and compensator                                                   |
+| `./runtime`               | `createSagaRuntime`: engine, scheduler, and compensator                                                   |
 | `./ports`                 | `SagaStorePort`, `SagaBusPort`, `SagaClockPort`, `SagaIdempotencyPort`, and siblings                       |
 | `./transports`            | Redis Streams and Garnet LIST delivery adapters                                                            |
 | `./stores`                | The durable store port behind a stable subpath                                                             |
@@ -204,13 +204,21 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-sagas-core@<version>`](https://jsr.io/@netscript/plugin-sagas-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **DSL, domain, ports, contracts, in-memory stores, and `./testing`:** run in memory and require no
+  Deno permissions.
+- **Durable stores and transports (`./stores`, `./stores/backends`, `./transports`, `./discovery`):**
+  require `--allow-net` for Redis/Garnet or database hosts, `--allow-env` for Aspire discovery and
+  connection variables, and `--unstable-kv` when using Deno KV stores.
+
 ## Docs
 
-- **Sagas reference — the sagas family surface**:
+- **Sagas reference** (the sagas family surface):
   [rickylabs.github.io/netscript/reference/sagas/](https://rickylabs.github.io/netscript/reference/sagas/)
-- **Durable Workflows — durability, retries, and DLQ behavior**:
+- **Durable Workflows** (durability, retries, and DLQ behavior):
   [rickylabs.github.io/netscript/durable-workflows/](https://rickylabs.github.io/netscript/durable-workflows/)
-- **Checkout saga tutorial — build a multi-step saga end to end**:
+- **Checkout saga tutorial** (build a multi-step saga end to end):
   [rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/](https://rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-sagas-core/doc](https://jsr.io/@netscript/plugin-sagas-core/doc)
@@ -218,12 +226,14 @@ The always-current symbol list is
 ## Compatibility
 
 The DSL and definitions are plain TypeScript, importable anywhere. The durable transports require
-their backing infrastructure (Redis or Garnet) and a Deno 2.9+ runtime; the in-memory defaults and
+their backing infrastructure (Redis or Garnet) and
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env);
+the in-memory defaults and
 testing surface run with zero permissions.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Checked command relay sink
@@ -263,21 +273,18 @@ and W3C context into the existing command outbox. Configure C5's worker sink top
 selected job/task id as the effect; destination/topic are host-owned routing policy.
 
 `MemorySagaStore` supplies the atomic transition/replay contract for deterministic tests.
-`createPrismaSagaTransitionStore(root, { transactionTimeoutMs: 5000 })` from `./stores` supplies
-physical PostgreSQL persistence. The root must preserve the actual generated interactive callback
-type, excluding root/lifecycle operations from that callback. The database-owned bound writer
-appends outbox rows on that same callback. State, correlation, history, command intents and the
-hashed inbound marker commit or roll back together. A failed transition can retry its inbound key; a
-committed replay writes nothing. Existing KV and unbound `PrismaSagaStore` refuse this opt-in before
-handler or store work; they retain their ordinary saga behavior.
+`createDrizzlePostgresSagaTransitionStore` (and the multi-dialect Drizzle store dispatchers in
+`@netscript/plugin-sagas`) supply SQL persistence across the compiled `ns_sagas` Drizzle space.
+State, correlation, history, command intents and the hashed inbound marker commit or roll back
+together. A failed transition can retry its inbound key; a committed replay writes nothing.
+Existing KV stores refuse durable worker commands before handler or store work; they retain their
+ordinary saga behavior.
 
-Migrate the shipped `plugins/sagas/database/sagas.prisma` runtime models, including
-`SagaRuntimeCommandAppliedKey`, and the command outbox schema before selecting this adapter. The
-reviewed PostgreSQL fixture migrations under `tests/fixtures/transition-store/` show the incremental
-replay addition and existing runtime layout; production construction performs no DDL. The marker
-covers canonical saga transitions and does not implement general transport idempotency
-parity. Deleting a saga instance retains committed outbox commands and replay markers for their
-independent delivery lifetime. The host owns provider connections and shutdown.
+Migrate the shipped `ns_sagas` Drizzle space from `@netscript/plugin-sagas/database/<dialect>`
+before selecting the SQL backend; production construction performs no DDL. The marker covers
+canonical saga transitions and does not implement general transport idempotency parity. Deleting a
+saga instance retains committed outbox commands and replay markers for their independent delivery
+lifetime. The host owns provider connections and shutdown.
 
 Use the C5 command relay and its checked worker receipt sink for delivery. Delivery is at least
 once; exactly once effective application additionally requires durable downstream idempotency. The
@@ -286,14 +293,14 @@ through the native durable execution stream; worker completion uses `publishSaga
 
 ## PostgreSQL command retention
 
-The sagas plugin contributes `NetScriptCommandOutbox` and `SagaRuntimeCommandAppliedKey` through
-its installed Prisma schema. SQL sidecars supply the reviewed outbox CHECK constraints; the normal
-application migration command appends pending contributions before deployment. Existing equivalent
-copied models are deduplicated without dropping their tables.
+The sagas plugin contributes the `ns_sagas` Drizzle space (including `netscript_command_outbox` and
+`saga_runtime_command_applied_key`) with native PostgreSQL CHECK constraints and partial due-work
+index predicates.
 
-Use `createPrismaSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the existing
-background retention job. Pass the saga groups' completed-days policy as
-`completedRetentionDaysBySaga` (seven-day default), and persist `nextCursor` between invocations.
+Use `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the
+background retention job. Pass `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`,
+a finite `transactionTimeoutMs`, and the saga groups' completed-days policy as
+`completedRetentionDaysBySaga` (seven-day default), persisting `nextCursor` between invocations.
 Each page examines/deletes at most 100 rows per family. Pending/leased outbox records and active
 saga markers survive; terminal marker age starts at completion, and deletion rechecks fresh state.
 Keep canonical state until replay markers are gone. The shared outbox window defaults to the
@@ -323,10 +330,11 @@ is guaranteed only after their terminal deadline has been assigned. No API read 
 drives cleanup.
 
 Transport reservations already use their separate deduplication TTL. With a KV query projection,
-`archiveToDb: true` explicitly enables the optional Prisma archive for that saga group and requires
-a host Prisma client. The default `archiveToDb: false` skips it, keeping KV-only installs DB-free.
-With `Sagas.Projection.Backend: prisma`, the Prisma query model remains required runtime state so
-`listInstances`, `getInstance`, and stream hydration stay populated independently of archival.
+`archiveToDb: true` explicitly enables the optional Drizzle database archive for that saga group
+and requires a host Drizzle `ns_sagas` space. The default `archiveToDb: false` skips it, keeping
+KV-only installs DB-free. With `Sagas.Projection.Backend: database`, the SQL query projection
+remains required runtime state so `listInstances`, `getInstance`, and stream hydration stay
+populated independently of archival.
 
 Migration: `KvSagaAppliedKeyStore.activeTtlMs` is deprecated and no longer expires open replay
 markers. Configure `completedRetentionDays` to match the canonical terminal window instead. Markers
@@ -373,9 +381,10 @@ await scheduler.stop();
 Custom scheduler stores retain their existing API; binding canonical retention requires their
 optional `cancel` and `cleanupRetention` capabilities. All core schedulers, including unbound ones,
 use content-hashed replay identities; unbound schedulers do not enforce originating-instance
-retention. This core store does not archive to a database. New and legacy unscoped schedules,
-native-provider delayed entries, and terminal-family migration evidence remain acceptance scope for
-issue #2109.
+retention. This core store does not archive to a database. Retention does not cover unscoped
+schedules or delayed entries held by a native queue provider. To assign deadlines to terminal
+records written before retention was enabled, follow
+[Backfill legacy KV runtime retention](https://github.com/rickylabs/netscript/blob/main/docs/operations/kv-runtime-retention-backfill.md).
 
 ## Discovery metadata
 
@@ -399,21 +408,15 @@ under a separate nested namespace within the existing `applied` retention family
 reservations and raw applied-key records are ignored by stored sagas, including after an upgrade.
 Open-instance digests remain durable; terminal digests follow the configured completed retention.
 
-`PrismaSagaStore` requires the shipped `SagaRuntimeCommandAppliedKey` model and its generated
-`findUnique`/`createMany` delegates. It uses one interactive transaction and conflict-ignore inserts
-for replay. Hosts own Prisma marker/history retention through `createPrismaSagaCommandRetention`;
-the ordinary durable runtime does not start that retention loop automatically. Existing hosts must
-apply the shipped replay-marker migration and regenerate their Prisma client before upgrading.
+KV stores advertise `transitionOutbox: 'unsupported'` and reject worker-command intents before
+writing any rows. `isSagaTransitionStore` remains the stricter worker-command capability; use the
+Drizzle `ns_sagas` transition store in `@netscript/plugin-sagas` for atomic worker commands. Custom
+stores must migrate to the atomic commit contract before registration. Projection and recording
+decorators preserve their delegate's exact guarantees.
 
-KV and ordinary Prisma advertise `transitionOutbox: 'unsupported'` and reject worker-command intents
-before writing any rows. `isSagaTransitionStore` remains the stricter worker-command capability;
-use `createPrismaSagaTransitionStore` for atomic worker commands. Custom stores must migrate to the
-atomic commit contract before registration. Projection and recording decorators preserve their
-delegate's exact guarantees.
-
-Scheduled and cascaded effects still dispatch after the transition commit. Recovery across a crash
-in that later window requires the separate `SagaOutboxPort` dispatcher follow-up tracked by #2159.
-This state/replay change does not claim recoverable delivery of those effects.
+Scheduled and cascaded effects dispatch after the transition commit. A crash between the commit and
+the dispatch can lose them, because redelivery of a committed message does not run its cascades
+again. `SagaOutboxPort` is the reserved port for committing those effects with the state.
 
 ## Ordered observation feed
 

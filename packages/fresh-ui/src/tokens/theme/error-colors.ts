@@ -1,7 +1,7 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { TEXT_CONTRAST_MINIMUM } from '../domain/contrast-contract.ts';
 import { parseBrandColor } from './brand-inputs.ts';
-import { hexAlphaOf, oklchCssOf, toSrgb } from './color-math.ts';
+import { hexAlphaOf, oklabDistance, oklchCssOf, toSrgb } from './color-math.ts';
 import { closestShade, oklchOf, ROUNDING_LOSS } from './contrast-shades.ts';
 import { isRampStep } from './gray-roles.ts';
 import {
@@ -130,12 +130,6 @@ function simulateDichromacy(color: Color, matrix: Matrix3x3): Color {
     clamp(matrix[1][0] * r + matrix[1][1] * g + matrix[1][2] * b),
     clamp(matrix[2][0] * r + matrix[2][1] * g + matrix[2][2] * b),
   ]);
-}
-
-function oklabDistance(left: Color, right: Color): number {
-  const [al, aa, ab] = left.to('oklab').coords.map(Number);
-  const [bl, ba, bb] = right.to('oklab').coords.map(Number);
-  return Math.hypot(al - bl, aa - ba, ab - bb);
 }
 
 function colorSeparation(primary: Color, error: Color): number {

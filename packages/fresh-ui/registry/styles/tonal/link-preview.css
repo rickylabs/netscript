@@ -1,0 +1,15 @@
+/* What the preview of a link looks like inside. */
+.ns-link-preview.ns-link-preview {
+  --ns-link-preview-gap: 5px;
+  /* The colours of the code are made for the ground of a code block. */
+  --ns-link-preview-hue: 76%;
+}
+
+.ns-link-preview .ns-link-preview__box {
+  padding: 20px 24px 24px;
+}
+
+.ns-link-preview .ns-link-preview__title {
+  font: 500 18px / 24px var(--ns-font-sans);
+  letter-spacing: 0;
+}

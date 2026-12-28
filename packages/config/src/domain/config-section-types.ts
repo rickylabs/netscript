@@ -152,7 +152,8 @@ export type DatabaseProvider =
   | 'mysql'
   | 'sqlite'
   | 'mssql'
-  | 'sqlserver';
+  | 'sqlserver'
+  | 'turso';
 
 /** Database configuration definition. */
 export interface DatabaseConfig {
@@ -166,13 +167,6 @@ export interface DatabaseConfig {
   schema: string;
   /** Generated output directory. */
   output?: string;
-  /** Zod generator configuration. */
-  zodGenerator?: {
-    /** Output directory for generated schemas. */
-    output: string;
-    /** Generation mode. */
-    mode: 'minimal' | 'full';
-  };
 }
 
 /** Database section with optional active provider selector. */

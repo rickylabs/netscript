@@ -43,8 +43,8 @@ export interface VerifiableContributions {
   readonly telemetry?: readonly VerifiableNamedContribution[];
   /** Runtime config topic contributions. */
   readonly runtimeConfigTopics?: readonly VerifiableRuntimeConfigContribution[];
-  /** Database schema contributions. */
-  readonly databaseSchemas?: readonly VerifiableDbSchemaContribution[];
+  /** Compiled Drizzle database space contributions. */
+  readonly databaseSpaces?: readonly VerifiableDatabaseSpaceContribution[];
   /** Contract version contributions. */
   readonly contractVersions?: readonly VerifiableContractContribution[];
   /** End-to-end gate contributions. */
@@ -77,12 +77,23 @@ export interface VerifiableRuntimeConfigContribution {
   readonly schemaPath?: string;
 }
 
-/** Database schema contribution (fields optional for structural assignability). */
-export interface VerifiableDbSchemaContribution {
-  /** Schema file path. */
-  readonly path?: string;
-  /** Database engine identifier. */
-  readonly engine?: string;
+/** Database space contribution (fields optional for structural assignability). */
+export interface VerifiableDatabaseSpaceContribution {
+  /** Unique space identifier. */
+  readonly id?: string;
+  /** Target dialect identifier. */
+  readonly dialect?: string;
+  /** Package subpath exporting the compiled space descriptor. */
+  readonly module?: string;
+  /** Exported symbol name inside `module`. */
+  readonly export?: string;
+  /** Optional per-dialect compiled space bindings. */
+  readonly dialectModules?: Readonly<
+    Record<
+      string,
+      Readonly<{ readonly module?: string; readonly export?: string }> | undefined
+    >
+  >;
 }
 
 /** Contract version contribution (fields optional for structural assignability). */
@@ -121,13 +132,19 @@ export interface ExpectedNamed {
   readonly message: string;
 }
 
-/** Expected database schema contribution, matched by path and engine. */
-export interface ExpectedDbSchema {
-  /** Expected schema file path. */
-  readonly path: string;
-  /** Expected database engine identifier. */
-  readonly engine: string;
-  /** Finding emitted when no matching schema contribution is found. */
+/** Expected compiled Drizzle database space contribution. */
+export interface ExpectedDatabaseSpace {
+  /** Expected space identifier. */
+  readonly id: string;
+  /** Expected default database dialect. */
+  readonly dialect?: string;
+  /** Expected package subpath module specifier. */
+  readonly module?: string;
+  /** Expected exported symbol name. */
+  readonly export?: string;
+  /** Expected supported dialects (satisfied via `dialect` or `dialectModules`). */
+  readonly dialects?: readonly string[];
+  /** Finding emitted when no matching space contribution is found. */
   readonly message: string;
 }
 
@@ -211,8 +228,8 @@ export interface PluginExpectations {
   readonly telemetry?: readonly ExpectedNamed[];
   /** Expected runtime config topic contributions. */
   readonly runtimeConfigTopics?: readonly ExpectedRuntimeConfigTopic[];
-  /** Expected database schema contributions. */
-  readonly databaseSchemas?: readonly ExpectedDbSchema[];
+  /** Expected database space contributions. */
+  readonly databaseSpaces?: readonly ExpectedDatabaseSpace[];
   /** Expected contract version contributions. */
   readonly contractVersions?: readonly ExpectedContractVersion[];
   /** Expected end-to-end gate contributions. */
@@ -331,11 +348,22 @@ export function verifyPlugin(
     if (!matched) findings.push(expected.message);
   }
 
-  for (const expected of expectations.databaseSchemas ?? []) {
-    const schemas = contributions.databaseSchemas ?? [];
-    const matched = schemas.some(
-      (schema) => schema.path === expected.path && schema.engine === expected.engine,
-    );
+  for (const expected of expectations.databaseSpaces ?? []) {
+    const spaces = contributions.databaseSpaces ?? [];
+    const matched = spaces.some((space) => {
+      if (space.id !== expected.id) return false;
+      if (expected.dialect !== undefined && space.dialect !== expected.dialect) return false;
+      if (expected.module !== undefined && space.module !== expected.module) return false;
+      if (expected.export !== undefined && space.export !== expected.export) return false;
+      if (expected.dialects !== undefined) {
+        for (const dialect of expected.dialects) {
+          const binding = space.dialectModules?.[dialect];
+          const hasBinding = Boolean(binding?.module && binding?.export);
+          if (!hasBinding && space.dialect !== dialect) return false;
+        }
+      }
+      return true;
+    });
     if (!matched) findings.push(expected.message);
   }
 

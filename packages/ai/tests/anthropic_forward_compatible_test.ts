@@ -228,10 +228,10 @@ Deno.test({
         }).createChatClient(model);
         const events = await collect(client, {
           messages: [{ role: 'user', content: 'hello' }],
-          options: { reasoningEffort: 'medium', maxOutputTokens: 4096 },
+          options: { reasoningEffort: 'high', maxOutputTokens: 4096 },
         }, {
           connection: { apiKey: 'test-request-key', baseURL: 'https://request.example.test' },
-          modelOptions: { output_config: { effort: 'high' }, tool_choice: { type: 'auto' } },
+          modelOptions: { tool_choice: { type: 'auto' } },
         });
         const wire = requests.at(-1)!;
         const url = new URL(wire.url);
@@ -242,7 +242,11 @@ Deno.test({
         assertEquals(wire.body.max_tokens, 4096);
         assertEquals(wire.body.output_config, { effort: 'high' });
         assertEquals(wire.body.tool_choice, { type: 'auto' });
-        assertEquals(wire.body.thinking, undefined);
+        if (model === FUTURE_MODEL) {
+          assertEquals(wire.body.thinking, undefined);
+        } else {
+          assertEquals((wire.body.thinking as { type?: string } | undefined)?.type, 'adaptive');
+        }
         assertEquals(wire.body.stream, true);
         assert(events.some((event) => event.type === 'reasoning' && event.delta === 'consider'));
         assert(events.some((event) => event.type === 'text' && event.delta === 'answer'));
@@ -390,7 +394,7 @@ Deno.test({
 
 Deno.test({
   name:
-    'anthropic: off follows exact model thinking semantics and native effort levels are retained',
+    'anthropic: off follows exact model thinking semantics, native effort levels and promptCache reach Messages',
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
@@ -402,34 +406,37 @@ Deno.test({
           .createChatClient(model);
         await collect(client, {
           messages: [{ role: 'user', content: 'hello' }],
-          options: { reasoningEffort: 'off' },
+          options: { reasoningEffort: 'off', promptCache: 'none' },
         });
-        assertEquals(
-          requests.at(-1)!.body.thinking,
-          model === 'claude-sonnet-5-5'
-            ? { type: 'between_tools' }
-            : model === FUTURE_MODEL
-            ? { type: 'disabled' }
-            : undefined,
-        );
-        if (model !== FUTURE_MODEL) {
-          for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', null]) {
-            await collect(client, undefined, {
-              modelOptions: {
-                thinking: { type: 'adaptive' },
-                output_config: { effort },
-                tool_choice: 'none',
-              },
-            });
-            assertEquals(requests.at(-1)!.body.output_config, { effort });
-            assertEquals(requests.at(-1)!.body.thinking, { type: 'adaptive' });
-            assertEquals(requests.at(-1)!.body.tool_choice, { type: 'none' });
-            await collect(client, {
-              messages: [{ role: 'user', content: 'hello' }],
-              options: { providerOptions: { output_config: { effort } } },
-            });
-            assertEquals(requests.at(-1)!.body.output_config, { effort });
+        const offBody = requests.at(-1)!.body;
+        if (model === 'claude-sonnet-5-5') {
+          assertEquals(offBody.thinking, { type: 'between_tools' });
+        } else if (model === FUTURE_MODEL) {
+          assertEquals(offBody.thinking, { type: 'disabled' });
+        } else {
+          // Mandatory-thinking models clamp `'off'` up to `'low'` natively in 1.x.
+          assertEquals((offBody.thinking as { type?: string } | undefined)?.type, 'adaptive');
+          assertEquals(offBody.output_config, { effort: 'low' });
+        }
+        assert(!JSON.stringify(offBody.messages).includes('cache_control'));
+
+        for (const effort of ['low', 'medium', 'high', 'xhigh', 'max'] as const) {
+          await collect(client, {
+            messages: [{ role: 'user', content: 'hello' }],
+            options: { reasoningEffort: effort, promptCache: 'long' },
+          }, {
+            modelOptions: { tool_choice: 'none' },
+          });
+          const body = requests.at(-1)!.body;
+          assertEquals(body.output_config, { effort });
+          if (model !== FUTURE_MODEL) {
+            assertEquals((body.thinking as { type?: string } | undefined)?.type, 'adaptive');
           }
+          assertEquals(body.tool_choice, { type: 'none' });
+          assert(
+            JSON.stringify(body.messages).includes('"ttl":"1h"'),
+            `expected 1h cache_control marker for promptCache: 'long' on ${model}`,
+          );
         }
       }
     });
@@ -441,11 +448,12 @@ Deno.test('anthropic: effective options reject incompatible current-model settin
     const invalid = [
       { thinking: { type: 'disabled' } },
       { thinking: { type: 'enabled', budget_tokens: 2048 } },
-      { thinking: { type: 'adaptive', budget_tokens: 2048 } },
+      { thinking: { type: 'adaptive' } },
+      { thinking: { type: 'between_tools' } },
+      { output_config: { effort: 'high' } },
       { tool_choice: { type: 'any' } },
       { tool_choice: { type: 'tool', name: 'lookup' } },
       { tool_choice: 'any' },
-      { output_config: { effort: 'invented' } },
       { temperature: 0.5 },
       { top_p: 0.5 },
       { top_k: 3 },
@@ -466,19 +474,6 @@ Deno.test('anthropic: effective options reject incompatible current-model settin
           }), InvalidModelOptionsError);
       }
     }
-    const sonnet = new AnthropicModelProvider({ apiKey: 'test-static-key' })
-      .createChatClient('claude-sonnet-5-5');
-    for (
-      const modelOptions of [
-        { thinking: { type: 'between_tools' }, output_config: { effort: 'xhigh' } },
-        { thinking: { type: 'between_tools', display: 'summarized' } },
-      ]
-    ) {
-      await assertRejects(
-        () => collect(sonnet, undefined, { modelOptions }),
-        InvalidModelOptionsError,
-      );
-    }
     assertEquals(requests.length, 0);
   });
 });
@@ -497,9 +492,17 @@ Deno.test({
         .createChatClient('claude-opus-5-5');
       await collect(client, {
         messages: [{ role: 'user', content: 'hello' }],
-        options: { providerOptions: { thinking: { type: 'disabled' } } },
-      }, { modelOptions: { thinking: { type: 'adaptive' } } });
-      assertEquals(requests.at(-1)!.body.thinking, { type: 'adaptive' });
+        options: {
+          reasoningEffort: 'high',
+          providerOptions: { tool_choice: 'any' },
+        },
+      }, { modelOptions: { tool_choice: 'auto' } });
+      assertEquals(requests.at(-1)!.body.tool_choice, { type: 'auto' });
+      assertEquals(
+        (requests.at(-1)!.body.thinking as { type?: string } | undefined)?.type,
+        'adaptive',
+      );
+      assertEquals(requests.at(-1)!.body.output_config, { effort: 'high' });
       await collect(
         new AnthropicModelProvider({ apiKey: 'test-static-key' })
           .createChatClient('claude-sonnet-4-5'),

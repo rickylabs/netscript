@@ -110,8 +110,8 @@ after losing the reply because it may have consumed a slot.
 
 ## `@netscript/kv/redis`
 
-Use `RedisKvAdapter.openFixedWindow(options)` to verify Redis 7 support and obtain a
-`WindowKv`. Quota reservations do not publish watch events. For ordinary writes, use
+Use `RedisKvAdapter.openFixedWindow(options)` to probe Lua execution and expiry inspection
+(Redis 6.2+ or Garnet with `--lua`) and obtain a `WindowKv`. Quota reservations do not publish watch events. For ordinary writes, use
 `watch: false` only with a dedicated non-default namespace. That adapter reports
 `supportsWatch === false` and rejects both fixed-key and prefix subscriptions.
 
@@ -138,7 +138,7 @@ and Deno-KV-compatible types.
 | `WatchableKvBridge`        | class      | `class WatchableKvBridge`                                                                                        | Adapts a `WatchableKv` to the `DenoKv` interface kvdex expects.                 |
 | `KvdexSchema`              | type alias | `type KvdexSchema = Record<string, any>`                                                                         | Accepted schema shape, structurally compatible with kvdex's `SchemaDefinition`. |
 | `kvdex`                    | function   | `function kvdex<TSchema>(options: KvdexOptions<TSchema>): Database<TSchema>`                                     | Re-exported kvdex database factory.                                             |
-| `collection`               | function   | `function collection<TInput, TOutput, TOptions>(model, options?): BuilderFn`                                     | Re-exported kvdex collection builder.                                           |
+| `collection`               | function   | `function collection(options?): BuilderFn`                                                                       | Re-exported kvdex collection builder.                                           |
 | `model`                    | function   | `function model<TOutput, TInput>(transform?): Model<TInput, TOutput>`                                            | Re-exported kvdex model factory.                                                |
 
 This entrypoint also re-exports the kvdex Deno-KV compatibility types: `KvProvider`, `KvObject`,

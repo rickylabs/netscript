@@ -57,8 +57,8 @@ Deno.test('non-CI init replaces the app placeholder directly without running an 
     const { name, imports, tasks } = JSON.parse(await Deno.readTextFile(manifest));
     assertEquals(name, '@sample/portal');
     assertEquals(imports[runtime], netscriptJsrSpecifier('fresh-runtime'));
-    assertEquals(imports.preact, 'npm:preact@^11.2.0');
-    assertEquals(imports.vite, 'npm:vite@8.4.1');
+    assertEquals(imports.preact, 'npm:preact@^11.3.0');
+    assertEquals(imports.vite, 'npm:vite@8.4.4');
     assertEquals(imports.fresh, undefined);
     assertEquals(imports['@fresh/plugin-vite'], undefined);
     assert(tasks.build.includes('vite build'));

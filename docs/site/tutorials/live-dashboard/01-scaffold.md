@@ -8,17 +8,17 @@ next: { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-c
 
 # Scaffold the dashboard
 
-In this chapter you create `my-dashboard/`, the workspace that grows into the order-queue dashboard
-from the [track index](/tutorials/live-dashboard/): a Fresh frontend, an `orders` service and a
-Postgres database. Then you boot it under Aspire so the rest of the track has a running system.
+Create `my-dashboard/`, the workspace that grows into the order-queue dashboard from the
+[track index](/tutorials/live-dashboard/): a Fresh frontend, an `orders` service and a Postgres
+database. Then boot it under Aspire so the rest of the track has a running system.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -40,7 +40,7 @@ netscript --help
 
 The public command groups are `agent`, `config`, `contract`, `db`, `deploy`, `generate`, `init`, `marketplace`, `plugin`, `service`, `tokens`, `ui:add`, `ui:init`, `ui:list`, `ui:remove` and `ui:update`. If `netscript` is not found, add Deno's install directory to your `PATH` and open a new terminal.
 
-## Step 1 — Preview the scaffold with a dry run
+## Step 1: Preview the scaffold with a dry run
 
 `--dry-run` plans the scaffold and prints totals without writing to disk:
 
@@ -54,7 +54,7 @@ database workspace and an example service. The dry run reports file and director
 It also confirms your flags are valid: the CLI rejects bad combinations, such as an unknown `--db`
 engine, before any file exists.
 
-## Step 2 — Create the workspace
+## Step 2: Create the workspace
 
 Scaffold for real, with an example service named `orders` at its allocated endpoint and a Postgres database
 for the dashboard to read:
@@ -76,25 +76,25 @@ running a health probe; no fixed service port is required.
 {{ comp.apiTable({
   caption: "init options this track uses (run netscript init --help for the full list)",
   rows: [
-    { name: "--service --service-name orders", type: "flags", desc: "Include an example oRPC service named orders — the read-model the dashboard consumes." },
+    { name: "--service --service-name orders", type: "flags", desc: "Include an example oRPC service named orders: the read-model the dashboard consumes." },
     { name: "--db postgres", type: "flag", desc: "Scaffold a Postgres database workspace. The orders read-model is persisted here. Postgres is this track's stack; swap --db postgres for mysql, mssql, or sqlite for a different engine." },
     { name: "--dry-run", type: "flag", desc: "Plan the scaffold and print totals without writing any files (Step 1)." }
   ]
 }) }}
 
-## Step 3 — Tour what you got
+## Step 3: Tour what you got
 
 The parts of `my-dashboard/` this track uses:
 
 {{ comp.fileTree({ items: [
   { name: "apps/", children: [
-    { name: "dashboard/", comment: "The Fresh frontend — defineFreshApp, your dashboard UI lives here" }
+    { name: "dashboard/", comment: "The Fresh frontend (defineFreshApp), where your dashboard UI lives" }
   ] },
   { name: "contracts/", comment: "Shared oRPC + Zod contracts, versioned under versions/v1/" },
   { name: "services/", children: [
     { name: "orders/", comment: "The example oRPC service (src/main.ts, router.ts, routers/)" }
   ] },
-  { name: "plugins/", comment: "Plugin registry + manifests — empty until you add one" },
+  { name: "plugins/", comment: "Plugin registry and manifests (empty until you add one)" },
   { name: "aspire/", children: [
     { name: "apphost.mts", comment: "Entry point for aspire start (native Deno TypeScript, not C#)" }
   ] },
@@ -105,16 +105,16 @@ The parts of `my-dashboard/` this track uses:
 
 The two directories this track lives in:
 
-- **`apps/dashboard/`** — your Fresh app. Its entry point is `main.ts`, which calls
+- **`apps/dashboard/`**: your Fresh app. Its entry point is `main.ts`, which calls
   [`defineFreshApp`](/web-layer/server/#composing-the-runtime-server), and `vite.config.ts`
   configures its build. Chapters 4 and 5 add routes and islands here.
-- **`services/orders/`** and **`contracts/`** — the typed read-model your dashboard reads. You read
+- **`services/orders/`** and **`contracts/`**: the typed read-model your dashboard reads. You read
   them in chapter 2 and consume them from the Fresh app in chapters 3–5.
 
 The [Storefront scaffold chapter](/tutorials/storefront/01-scaffold/) describes every generated
 directory.
 
-## Step 4 — Look at the Fresh app entry point
+## Step 4: Look at the Fresh app entry point
 
 Two files define how the Fresh app starts. You don't edit them yet; read them as orientation for
 chapters 4 and 5.
@@ -166,7 +166,7 @@ The Vite config registers <code>@app</code>, <code>@app/lib</code>, <code>@app/c
 file at <code>apps/dashboard/lib/orders.ts</code>.
 {{ /comp }}
 
-## Step 5 — Bring up orchestration
+## Step 5: Bring up orchestration
 
 Aspire provisions your database and cache, and you start it before any `netscript db` command. Run
 it from the `aspire/` folder so the CLI finds `apphost.mts`:
@@ -215,7 +215,7 @@ A clean check confirms the scaffold, contracts, and service line up.
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
 <code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
 (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it
@@ -225,6 +225,6 @@ starting: wait a few seconds and retry.
 
 ## What you built
 
-A NetScript workspace, `my-dashboard/`, with a Fresh app, an `orders` service at its allocated endpoint and a
-Postgres database, all orchestrated by Aspire and visible at the URL Aspire prints. Next, you shape the `orders`
-read-model that the dashboard displays.
+`my-dashboard/` is a NetScript workspace with a Fresh app, an `orders` service at its allocated
+endpoint and a Postgres database, all orchestrated by Aspire and visible at the URL Aspire prints.
+The next step shapes the `orders` read-model that the dashboard displays.

@@ -1,0 +1,59 @@
+/* The last words of the page. The full stop is the signal of the first screen. */
+.close {
+  overflow: clip;
+  padding-top: clamp(136px, 17vw, 280px);
+  padding-bottom: clamp(40px, 5vw, 88px);
+}
+
+.close__say {
+  margin-left: -.045em;
+  font-weight: 500;
+  font-size: calc(var(--wide) / 10.85);
+  line-height: .98;
+  letter-spacing: -.05em;
+  white-space: nowrap;
+}
+
+.close__dot {
+  display: inline-block;
+  width: .155em;
+  height: .155em;
+  margin-left: .06em;
+  border-radius: 50%;
+  background: var(--sig);
+}
+
+.close .btn {
+  margin-top: clamp(40px, 4.4vw, 72px);
+  padding-inline: 36px;
+}
+
+.close .cs {
+  display: none;
+}
+
+/* Without a script the full stop is already there. */
+@media (prefers-reduced-motion: no-preference) {
+  .enhanced .close:not([data-in]) .close__dot {
+    transform: translateX(100vw);
+  }
+
+  .close[data-in] .close__dot {
+    transition: transform 1.5s cubic-bezier(.12, .72, .12, 1);
+  }
+}
+
+@media (max-width: 759px) {
+  .close__say {
+    font-size: clamp(38px, 13.4vw, 92px);
+    line-height: 1;
+  }
+
+  .close .cs {
+    display: inline;
+  }
+
+  .close .btn {
+    width: calc(100% - 7px);
+  }
+}

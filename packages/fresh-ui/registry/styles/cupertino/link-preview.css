@@ -1,0 +1,17 @@
+/* What the preview of a link looks like inside. */
+/* A plane with an inset group. */
+.ns-link-preview .ns-link-preview__box {
+  gap: 0;
+  padding: var(--ns-space-2);
+}
+
+.ns-link-preview .ns-link-preview__place {
+  padding: 2px var(--ns-space-3) 6px;
+}
+
+.ns-link-preview .ns-link-preview__in {
+  gap: 2px;
+  padding: var(--ns-space-3);
+  border-radius: 14px;
+  background: var(--ns-card);
+}

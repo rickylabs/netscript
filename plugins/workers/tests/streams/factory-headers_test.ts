@@ -183,7 +183,6 @@ test('U3 workers empty headers replace ambient auth and omission preserves legac
 
 test('U3 workers public compiler target accepts headers and rejects three invalid shapes', async () => {
   const tempDir = await Deno.makeTempDir({
-    dir: fromFileUrl(new URL('./', import.meta.url)),
     prefix: 'u3-headers-',
   });
   try {

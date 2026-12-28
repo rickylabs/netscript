@@ -1,20 +1,18 @@
-%% auth-flow — auth request flow (offline Mermaid source for auth-flow.svg)
 flowchart LR
-  Client["Client<br/>browser / SDK"]
-  Auth["Auth service<br/>plugins/auth oRPC"]
-  Sel["Adapter selector<br/>backend select"]
-  IdP["Identity provider<br/>OIDC / OAuth"]
-
-  Client -->|sign-in request| Auth
-  Auth --> Sel
-  Sel --> IdP
-
-  subgraph Adapters["one adapter wins"]
-    WorkOS["WorkOS"]
-    BetterAuth["Better-Auth"]
-    KVOAuth["KV-OAuth"]
+  accTitle: Sign-in flow
+  client["Client<br/>browser or SDK"]:::outside
+  auth(["Auth service<br/>plugins/auth, oRPC"]):::strong
+  select{"Adapter selector<br/>backend select"}
+  subgraph adapters["One adapter wins"]
+    kv["KV-OAuth"]
+    workos["WorkOS"]
+    better["Better-Auth"]
   end
-  Sel --> Adapters
-
-  IdP -.->|issued session / Principal| Auth
-  Auth -.->|Principal| Down["Downstream<br/>withAuthn / withAuthz"]
+  idp["Identity provider<br/>OIDC / OAuth"]:::outside
+  down(["Downstream<br/>withAuthn / withAuthz"])
+  client -->|sign-in request| auth
+  auth -.->|Principal| down
+  auth --> select
+  select --> adapters
+  kv -->|redirect| idp
+  idp -.->|callback| auth

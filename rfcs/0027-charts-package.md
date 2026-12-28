@@ -108,13 +108,15 @@ same in both places.
 | `Rows`     | What is each row made of?                 | `stack` `share` `steps`                                                                   |
 
 `fit` takes the form that the component around the chart suggests, or `line`. `Scatter`, `Radar`,
-`Flow` and `Swarm` have one form each.
+`Flow`, `Swarm` and `Spans` have one form each. `Spans` shows how long each row runs, until when,
+and how large it is, such as the open invoices of a company.
 
 ### Let the theme choose the form
 
-`ui:theme` and `ui:apply` write the settings that an app reads at run time to one file. The app
-shell gives the chart settings to every chart, together with the language and the time zone of the
-reader:
+Each theme has its own chart settings, which stand in `assets/theme-preset.json` of the app.
+`ui:theme --chart` and a theme code change some of them. `ui:theme` and `ui:apply` write these
+choices to one file that the app reads at run time. The app shell gives the chart settings to every
+chart, together with the language and the time zone of the reader:
 
 ```tsx
 // lib/theme/settings.ts
@@ -137,8 +139,10 @@ export const charts = {
 ```
 
 A chart uses the first form that it finds in this order: its `form` property, the settings of the
-theme, the form that fits the data, the first form of its question. A form can need more than the
-app has. `weeks` needs `groups`, for example, and without them `OverTime` draws `bars`. An unknown
+theme, the form that fits the data, the first form of its question. `suggest` names the form that
+fits the data, so a chart with `suggest` still changes with the theme. A form can need more than the
+app has. `weeks` needs `groups`, for example. When the theme names a form that lacks its data, the
+chart takes the one of `suggest`, and without `suggest` a simple form such as `bars`. An unknown
 name falls through to the next step, so a code from a newer theme builder still gives a working
 page.
 
@@ -229,7 +233,7 @@ packages/charts/
   src/model/        rows to axis units, ticks, paths, tiles, spring
   src/axis/         root, marks, readout, legend, table
   src/questions/    one file for each question
-  src/plots/        scatter, radar, flow, swarm
+  src/plots/        scatter, radar, flow, swarm, spans
   src/styles/       CSS sources and the modules generated from them
   src/a2ui/         catalog entries and renderers
   tests/
@@ -243,32 +247,34 @@ packages/charts/
 | `./questions`                                                                | `CHART_QUESTIONS`, `CHART_SETTINGS`, `FormOf`, the state machine                           | No             |
 | `./a2ui`                                                                     | Catalog entries and renderers for the components                                           | Yes            |
 
-The root export does not contain the sixteen components. An import of one of them never loads
+The root export does not contain the seventeen components. An import of one of them never loads
 another one, also in tools that do not remove unused code. `./questions` is data without Preact. The
 theme builder, the CLI and the tests read their lists from it.
 
 ### Properties
 
 Every component except `Trend` accepts `title`, `id`, `description`, `figure`, `note`, `actions`,
-`footer`, `status`, `message`, `locale`, `format` and `messages`. `title` is required.
+`footer`, `status`, `message`, `locale`, `format` and `messages`. `title` is required. Every
+component with `form` also takes `suggest`.
 
-| Component         | Required                                | Optional                                                                                                                   |
-| ----------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `OverTime`        | `data` `x` `y` `label`                  | `before` `goal` `parts` `count` `groups` `view` `onView` `live` `link` `scale` `curve` `rest` `timeZone` `form` `children` |
-| `Trend`           | `values`                                | `before` `suggest` `part` `was` `label` `tone` `curve` `form`                                                              |
-| `Share`           | `data` `name` `value`                   | `unit` `total` `href` `form`                                                                                               |
-| `Goal`            | `value` `goal`                          | `max` `pace` `form`                                                                                                        |
-| `Hours`, `Cohort` | `data` `row` `column` `value`           | `values` `every` `from` `form`                                                                                             |
-| `Days`            | `data` `day` `value`                    | `focus` `href` `timeZone` `form`                                                                                           |
-| `Funnel`          | `data` `name` `value`                   | `href` `form`                                                                                                              |
-| `Ranking`         | `data` `name` `value`                   | `before` `history` `sure` `keys` `labels` `focus` `replay` `href` `form`                                                   |
-| `Spread`          | `data` `label`                          | `form`                                                                                                                     |
-| `Compare`         | `data` `name` `value` `before`          | `labels` `href` `form`                                                                                                     |
-| `Rows`            | `data` `name` `parts`                   | `shown` `max` `ticks` `scale` `focus` `href` `form`                                                                        |
-| `Scatter`         | `data` `name` `x` `y` `xLabel` `yLabel` | `scale` `sign` `focus` `ratios` `href`                                                                                     |
-| `Radar`           | `measures` `series`                     |                                                                                                                            |
-| `Flow`            | `links`                                 | `tone`                                                                                                                     |
-| `Swarm`           | `groups`                                | `max`                                                                                                                      |
+| Component         | Required                                | Optional                                                                                                                                    |
+| ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OverTime`        | `data` `x` `y` `label`                  | `before` `against` `goal` `parts` `count` `groups` `view` `onView` `live` `link` `scale` `curve` `rest` `timeZone` `name` `form` `children` |
+| `Trend`           | `values`                                | `before` `part` `was` `label` `tone` `curve` `form`                                                                                         |
+| `Share`           | `data` `name` `value`                   | `unit` `total` `href` `form`                                                                                                                |
+| `Goal`            | `value` `goal`                          | `max` `pace` `form`                                                                                                                         |
+| `Hours`, `Cohort` | `data` `row` `column` `value`           | `values` `every` `from` `form`                                                                                                              |
+| `Days`            | `data` `day` `value`                    | `focus` `href` `timeZone` `form`                                                                                                            |
+| `Funnel`          | `data` `name` `value`                   | `href` `form`                                                                                                                               |
+| `Ranking`         | `data` `name` `value`                   | `before` `history` `sure` `keys` `labels` `focus` `replay` `href` `form`                                                                    |
+| `Spread`          | `data` `label`                          | `form`                                                                                                                                      |
+| `Compare`         | `data` `name` `value` `before`          | `labels` `href` `form`                                                                                                                      |
+| `Rows`            | `data` `name` `parts`                   | `shown` `max` `ticks` `scale` `focus` `href` `form`                                                                                         |
+| `Scatter`         | `data` `name` `x` `y` `xLabel` `yLabel` | `scale` `sign` `focus` `ratios` `href`                                                                                                      |
+| `Radar`           | `measures` `series`                     |                                                                                                                                             |
+| `Flow`            | `links`                                 | `tone`                                                                                                                                      |
+| `Swarm`           | `groups`                                | `max`                                                                                                                                       |
+| `Spans`           | `data` `name` `start` `end` `value`     | `now` `from` `detail` `tone` `href` `timeZone`                                                                                              |
 
 A property that reads a row takes the name of a column. Charts without a value axis also accept a
 function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,
@@ -486,7 +492,7 @@ children. A chart in an island reads the context of the island first, then this 
 - A deferred part is rendered without the app shell, so the server does not know the settings there.
   Its charts need a `ChartScope` with the same values. The browser reads the JSON of the shell, and
   without the scope the form changes after the island loads.
-- For a single chart, `form` is enough.
+- For a single chart, `form` is enough. It keeps that form in every theme.
 
 In development, a chart compares its form with the HTML of the server after hydration and names the
 cause in the console when they differ.
@@ -499,6 +505,7 @@ its defaults, and a theme can set a `--ns-chart-*` variable to change only the c
 | `--ns-chart-1` to `--ns-chart-8`, `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track` | Exist today in every theme                                      |
 | `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label`                                 | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`                    |
 | `--ns-chart-up`, `--ns-chart-down`                                                         | `--ns-success-text`, `--ns-destructive-text`                    |
+| `--ns-chart-late`, for the marks of late rows                                              | `--ns-destructive`                                              |
 | `--ns-chart-bar-radius`, `--ns-chart-gap`                                                  | `--ns-radius-sm`, `--ns-space-3`                                |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure`                                 | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`      |
 | `--ns-chart-spring`                                                                        | `--ns-motion-easing-settle`                                     |
@@ -580,8 +587,8 @@ Compressed with gzip, without Preact, measured in the package as Vite builds it 
 | Import                       | Script  | Limit in CI |
 | ---------------------------- | ------- | ----------- |
 | `createChart`                | 15.1 KB | 15.5 KB     |
-| `./over-time`                | 17.0 KB | 17 KB       |
-| `./spread`                   | 16.3 KB | 16.5 KB     |
+| `./over-time`                | 17.0 KB | 17.5 KB     |
+| `./spread`                   | 16.5 KB | 16.5 KB     |
 | `./trend`                    | 1.7 KB  | 4.5 KB      |
 | `./share`                    | 3.7 KB  | 4.5 KB      |
 | `./goal`                     | 3.6 KB  | 4.5 KB      |
@@ -596,13 +603,14 @@ Compressed with gzip, without Preact, measured in the package as Vite builds it 
 | `./radar`                    | 2.9 KB  | 4.5 KB      |
 | `./flow`                     | 3.5 KB  | 4.5 KB      |
 | `./swarm`                    | 3.5 KB  | 4.5 KB      |
-| Every stylesheet             | 28.6 KB | 29 KB       |
+| `./spans`                    | 3.9 KB  | 4.5 KB      |
+| Every stylesheet             | 31.1 KB | 31.5 KB     |
 
 `Hours` and `Cohort` have higher limits than the other components without axis marks. Each of them
 has six forms, and the forms with a drawing load the code for lines and for names along an edge.
 
-The stylesheets cover narrow charts, forced colors and print for all sixteen components. Rules that
-several components use stand once in `styles/figure`.
+The stylesheets cover narrow charts, forced colors and print for all seventeen components. Rules
+that several components use stand once in `styles/figure`.
 
 A page that uses no island sends no script for its charts.
 

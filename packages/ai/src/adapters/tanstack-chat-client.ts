@@ -23,13 +23,16 @@
  */
 
 import { chat, EventType, fromSpecTokenUsage, maxIterations } from '@tanstack/ai';
+import { REDACTED_THINKING_ID_PREFIX } from '@tanstack/ai/adapter-internals';
 import type {
   AnyTextAdapter,
   AnyTool,
   ChatMiddleware,
   ContentPart as TanstackContentPart,
+  FetchWrapper,
   JSONSchema as TanstackJsonSchema,
   ModelMessage,
+  ReasoningOption,
   SpecTokenUsage,
   StreamChunk,
   TokenUsage as TanstackTokenUsage,
@@ -54,7 +57,9 @@ import type {
 const BUSY_PROVIDER_STATUSES = new Map<string, number>([
   ['429', 429],
   ['503', 503],
+  ['529', 529],
   ['rate_limit_exceeded', 429],
+  ['overloaded_error', 529],
 ]);
 
 /** Build the provider SDK adapter for one call's connection values. */
@@ -89,19 +94,40 @@ export interface ChatClientMeta {
   /**
    * Provider-native mapper for per-turn {@linkcode GenerationOptions}. Each E2
    * adapter supplies the pure function that maps the owned neutral options
-   * (reasoning effort, output-token cap) to that provider's request-body keys
-   * (Anthropic `output_config.effort`/`thinking`, OpenAI `reasoning_effort`,
-   * OpenRouter `reasoning:{effort}`; Ollama maps only `max_tokens`). The result
-   * is merged over the static {@linkcode ChatClientMeta.modelOptions}, followed
-   * by the request escape hatch and the call's `modelOptions` (highest priority).
+   * (output-token cap, reasoning on OpenAI/OpenRouter, opt-in prompt-cache key
+   * on OpenAI-compatible) to that provider's `modelOptions` keys. The result is
+   * merged over the static {@linkcode ChatClientMeta.modelOptions}, followed by
+   * the request escape hatch and the call's `modelOptions` (highest priority).
    * Omit for providers that ignore per-turn options entirely.
    */
   readonly mapModelOptions?: (
     options: GenerationOptions,
+    context?: { readonly threadId: string },
   ) => Readonly<Record<string, unknown>> | undefined;
-  /** Validate provider-native per-call options before starting transport IO. */
+  /**
+   * Provider-native mapper for `@tanstack/ai` 1.x's top-level `chat({ reasoning })`
+   * option. Adapters whose upstream TanStack adapter consumes `options.reasoning`
+   * natively (such as Anthropic) supply this instead of writing `thinking` or
+   * `output_config` into `modelOptions`. Receives the effective resolved
+   * `max_tokens` cap so budget-thinking models never silently exceed it.
+   */
+  readonly mapReasoning?: (
+    options: GenerationOptions,
+    context?: { readonly maxTokens?: number },
+  ) => ReasoningOption | undefined;
+  /**
+   * Optional per-turn fetch wrapper forwarded to `@tanstack/ai` 1.x's
+   * `chat({ wrapFetch })` seam (for example, forwarding reasoning overrides for
+   * day-0 additive or dated model IDs outside the bundled upstream table).
+   */
+  readonly createWrapFetch?: (
+    request: ChatClientRequest,
+    context?: { readonly maxTokens?: number },
+  ) => FetchWrapper | undefined;
+  /** Validate provider-native per-call options and neutral request options before transport IO. */
   readonly validateModelOptions?: (
     options: Readonly<Record<string, unknown>>,
+    request?: ChatClientRequest,
   ) => void;
   /** Preserve raw reported usage when the SDK drops fields during normalization. */
   readonly createUsageObserver?: () => ProviderUsageObserver;
@@ -137,17 +163,21 @@ export function resolveModelOptions(
   meta: ChatClientMeta,
   request: ChatClientRequest,
   options?: ChatClientCallOptions,
+  threadId?: string,
 ): Readonly<Record<string, unknown>> | undefined {
-  const perTurn = request.options !== undefined
-    ? meta.mapModelOptions?.(request.options)
-    : undefined;
+  const perTurn = meta.mapModelOptions?.(
+    request.options ?? {},
+    threadId !== undefined ? { threadId } : undefined,
+  );
   const merged = mergeModelOptions(
     meta.modelOptions,
     perTurn,
     request.options?.providerOptions,
     options?.modelOptions,
   );
-  if (merged !== undefined) meta.validateModelOptions?.(merged);
+  if (merged !== undefined || request.options !== undefined) {
+    meta.validateModelOptions?.(merged ?? {}, request);
+  }
   return merged;
 }
 
@@ -173,7 +203,11 @@ export function toTanstackChatClient(
       if (external?.aborted) {
         return;
       }
-      const modelOptions = resolveModelOptions(meta, request, options);
+      const threadId = request.threadId !== undefined && request.threadId.trim().length > 0
+        ? request.threadId
+        : crypto.randomUUID();
+      const modelOptions = resolveModelOptions(meta, request, options, threadId);
+      const effectiveMaxTokens = readEffectiveMaxTokens(modelOptions, request.options);
       const controller = new AbortController();
       const forwardAbort = () => controller.abort();
       external?.addEventListener('abort', forwardAbort, { once: true });
@@ -185,10 +219,10 @@ export function toTanstackChatClient(
       const pending = new Map<string, { name: string; args: string }>();
       const rawUsageByRunId = new Map<string, TanstackTokenUsage>();
       const usageObserver = meta.createUsageObserver?.();
-      const preserveUsageIdentity: ChatMiddleware<Readonly<Record<string, unknown>>> = {
+      const preserveUsageIdentity: ChatMiddleware = {
         name: 'netscript-preserve-usage-identity',
         onChunk(_context, chunk) {
-          // TanStack 0.52 normalizes canonical usage through AG-UI and rebuilds
+          // TanStack AI normalizes canonical usage through AG-UI and rebuilds
           // it before yielding; retain the adapter's original owned-compatible
           // object at the last raw-chunk seam.
           if (
@@ -205,11 +239,27 @@ export function toTanstackChatClient(
         const resolvedAdapter = typeof adapter === 'function'
           ? adapter(options?.connection)
           : adapter;
-        const streamed = chat({
+        const reasoning = request.options !== undefined
+          ? meta.mapReasoning?.(request.options, { maxTokens: effectiveMaxTokens })
+          : undefined;
+        const wrapFetch = meta.createWrapFetch?.(request, { maxTokens: effectiveMaxTokens });
+        const chatOptions = {
           adapter: resolvedAdapter,
           messages,
           systemPrompts,
           tools,
+          // `@tanstack/ai` 1.x requires a non-empty AG-UI threadId per `chat()` call.
+          // Reuse caller-supplied `request.threadId`, or mint a fresh opaque UUID
+          // so `request.context` never reaches the wire.
+          threadId,
+          ...(reasoning !== undefined ? { reasoning } : {}),
+          ...(request.options?.toolChoice !== undefined
+            ? { toolChoice: request.options.toolChoice }
+            : {}),
+          ...(request.options?.promptCache !== undefined
+            ? { promptCache: request.options.promptCache }
+            : {}),
+          ...(wrapFetch !== undefined ? { wrapFetch } : {}),
           abortController: controller,
           // This port owns one model turn; the NetScript agent loop executes
           // tools and supplies their results in the next call. TanStack's
@@ -218,18 +268,6 @@ export function toTanstackChatClient(
           // `AnyTextAdapter` erases the provider-options type to `any`, so this
           // owned `Record` threads into `modelOptions` without a cast (D3-safe).
           modelOptions,
-          // The owned `RequestContext` reaches TanStack's two provider-invisible
-          // seams and nothing else: `context` is handed to middleware hooks and
-          // server tools, `metadata` to middleware/devtools/the event client —
-          // documented on `TextOptions.metadata` as "Adapters never forward this
-          // field onto the provider wire request". It is deliberately *not*
-          // folded into `messages`, `systemPrompts`, `tools`, or `modelOptions`,
-          // which are the four keys that do reach the provider.
-          // TanStack 0.52 requires a non-null activity context even when the
-          // caller has no application metadata. Keep the owned optional
-          // contract by supplying an empty, provider-invisible context.
-          context: request.context ?? {},
-          metadata: request.context,
           middleware: [preserveUsageIdentity],
           // The public Logger seam exposes provider frames before adapter
           // normalization. Keep this observer silent and enable only that
@@ -245,22 +283,36 @@ export function toTanstackChatClient(
             request: false,
             sandbox: false,
             logger: {
-              debug: (_message, data) => usageObserver.observe(data?.chunk),
+              debug: (_message: string, data?: Readonly<Record<string, unknown>>) =>
+                usageObserver.observe(data?.chunk),
               info: () => {},
               warn: () => {},
               error: () => {},
             },
           },
-        });
+        };
+        // The owned `RequestContext` reaches ONLY `chat({ context })` (handing
+        // it to local middleware and server tools). Do NOT forward it to
+        // `metadata` — `@tanstack/openai-base` serializes `options.metadata`
+        // onto OpenAI Responses wire requests (`responses-text.js`), which
+        // would violate the "never reaches the model" guarantee.
+        const streamed = request.context !== undefined
+          ? chat({ ...chatOptions, context: request.context })
+          : chat(chatOptions);
         for await (const chunk of streamed) {
           if (external?.aborted) {
             return;
           }
           const event = translateChunk(chunk, pending, rawUsageByRunId);
           if (event) {
-            yield event.type === 'finish' && usageObserver !== undefined
-              ? { ...event, usage: usageObserver.read() ?? event.usage }
-              : event;
+            if (event.type === 'finish' && usageObserver !== undefined) {
+              yield { ...event, usage: usageObserver.read() ?? event.usage };
+            } else if (event.type === 'error' && usageObserver !== undefined) {
+              const observedUsage = usageObserver.read() ?? event.usage;
+              yield observedUsage !== undefined ? { ...event, usage: observedUsage } : event;
+            } else {
+              yield event;
+            }
           }
         }
       } catch (cause) {
@@ -286,13 +338,35 @@ function translateChunk(
       return { type: 'text', delta: chunk.delta };
     }
     case EventType.REASONING_MESSAGE_CONTENT: {
-      // The ag-ui reasoning-content event (the current, non-deprecated
-      // chain-of-thought delta) becomes the owned reasoning event.
+      // The AG-UI reasoning-content event becomes the owned reasoning event.
       return { type: 'reasoning', delta: chunk.delta };
+    }
+    case EventType.REASONING_ENCRYPTED_VALUE: {
+      // Only message-level thinking signatures belong on assistant `thinking`
+      // blocks; ignore `subtype: 'tool-call'` (tool-call thought signatures).
+      if (
+        chunk.subtype !== 'message' ||
+        typeof chunk.encryptedValue !== 'string' ||
+        chunk.encryptedValue.length === 0
+      ) {
+        return null;
+      }
+      // Upstream AG-UI marks Anthropic `redacted_thinking` blocks via the
+      // canonical `REDACTED_THINKING_ID_PREFIX` (`'redacted_thinking-'`),
+      // distinguishing them from omitted-summary (`summary: false`) thinking
+      // blocks that emit a signature with zero `thinking_delta` chunks.
+      const isRedacted = typeof chunk.entityId === 'string' &&
+        chunk.entityId.startsWith(REDACTED_THINKING_ID_PREFIX);
+      return {
+        type: 'reasoning',
+        delta: '',
+        signature: chunk.encryptedValue,
+        ...(isRedacted ? { redacted: true } : {}),
+      };
     }
     case EventType.TOOL_CALL_START: {
       pending.set(chunk.toolCallId, {
-        name: chunk.toolCallName ?? chunk.toolName ?? '',
+        name: chunk.toolCallName ?? '',
         args: '',
       });
       return null;
@@ -307,8 +381,8 @@ function translateChunk(
     case EventType.TOOL_CALL_END: {
       const entry = pending.get(chunk.toolCallId);
       pending.delete(chunk.toolCallId);
-      // Since 0.52, TOOL_CALL_END carries only the id and parsed input; the
-      // name is owned by the preceding TOOL_CALL_START event.
+      // TOOL_CALL_END carries id and parsed input; the name is owned by the
+      // preceding TOOL_CALL_START event.
       const name = entry?.name ?? '';
       const args = entry && entry.args.length > 0
         ? entry.args
@@ -324,22 +398,33 @@ function translateChunk(
       return {
         type: 'finish',
         usage: rawUsage ?? toOwnedUsage(chunk.usage),
-        // TanStack 0.52 moved the server-side finish reason into
-        // `metadata.tanstack`; keep the top-level field authoritative when set.
+        // Prefer the top-level finishReason, falling back to `metadata.tanstack`.
         finishReason: toFinishReason(
           chunk.finishReason ?? chunk.metadata?.tanstack?.finishReason,
         ),
       };
     }
     case EventType.RUN_ERROR: {
-      const status = chunk.code === undefined ? undefined : BUSY_PROVIDER_STATUSES.get(chunk.code);
+      const errorUsage = toOwnedUsage(chunk.usage);
+      // `@tanstack/ai-anthropic` emits `RUN_ERROR` with `code: 'max_tokens'`
+      // when a response truncates at the output token limit; normalize it to a
+      // terminal `finish` event with `finishReason: 'length'` and preserved usage.
+      if (chunk.code === 'max_tokens') {
+        return {
+          type: 'finish',
+          finishReason: 'length',
+          ...(errorUsage !== undefined ? { usage: errorUsage } : {}),
+        };
+      }
+      const busy = resolveBusyError(chunk);
       const retryAfterMs = chunk.metadata?.tanstack?.retryAfterMs ?? chunk.retryAfterMs;
       return {
         type: 'error',
         message: chunk.message,
-        cause: status === undefined ? chunk.code : new AiRateLimitError(chunk.message, {
-          status,
-          cause: chunk.code,
+        ...(errorUsage !== undefined ? { usage: errorUsage } : {}),
+        cause: busy === undefined ? chunk.code : new AiRateLimitError(chunk.message, {
+          status: busy.status,
+          cause: busy.safeCode,
           retryAfterMs: typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) &&
               retryAfterMs >= 0
             ? retryAfterMs
@@ -351,6 +436,43 @@ function translateChunk(
       return null;
     }
   }
+}
+
+function resolveBusyError(
+  chunk: Extract<StreamChunk, { type: typeof EventType.RUN_ERROR }>,
+): { readonly status: number; readonly safeCode: string } | undefined {
+  if (chunk.code !== undefined) {
+    const status = BUSY_PROVIDER_STATUSES.get(chunk.code);
+    if (status !== undefined) return { status, safeCode: chunk.code };
+  }
+  if (isOverloadedRawEvent(chunk.rawEvent)) {
+    return { status: 529, safeCode: 'overloaded_error' };
+  }
+  if (
+    (chunk.code === undefined || chunk.code === 'undefined') &&
+    /\boverloaded(?:_error)?\b/i.test(chunk.message)
+  ) {
+    return { status: 529, safeCode: 'overloaded_error' };
+  }
+  return undefined;
+}
+
+function isOverloadedRawEvent(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return false;
+  const record = raw as Readonly<Record<string, unknown>>;
+  if (record.type === 'overloaded_error') return true;
+  const nested = record.error;
+  return typeof nested === 'object' && nested !== null &&
+    (nested as Readonly<Record<string, unknown>>).type === 'overloaded_error';
+}
+
+function readEffectiveMaxTokens(
+  modelOptions: Readonly<Record<string, unknown>> | undefined,
+  options: GenerationOptions | undefined,
+): number | undefined {
+  const fromModel = modelOptions?.max_tokens ?? modelOptions?.max_output_tokens;
+  if (typeof fromModel === 'number' && Number.isFinite(fromModel)) return fromModel;
+  return options?.maxOutputTokens;
 }
 
 /** Split owned messages into TanStack system prompts + model messages. */
@@ -373,6 +495,18 @@ function toTanstackMessages(
       name: message.name,
       toolCallId: message.toolCallId,
       toolCalls: message.toolCalls?.map(toTanstackToolCall),
+      ...(message.thinking && message.thinking.length > 0
+        ? {
+          thinking: message.thinking.map((block) => ({
+            content: block.content,
+            ...(block.signature !== undefined ? { signature: block.signature } : {}),
+            ...(block.redacted !== undefined ? { redacted: block.redacted } : {}),
+          })),
+        }
+        : {}),
+      ...(message.role === 'tool' && message.isError
+        ? { error: extractText(message.content) || 'Tool execution failed' }
+        : {}),
     });
   }
   return { systemPrompts, messages };
@@ -450,10 +584,9 @@ function toFinishReason(
 function toOwnedUsage(
   usage: Array<SpecTokenUsage> | TanstackTokenUsage | undefined,
 ): Usage | undefined {
-  // TanStack 0.52 may expose AG-UI's per-provider/model usage array. Its own
-  // converter preserves the canonical selection rules and any explicit
-  // provider totals. Canonical TokenUsage objects already satisfy the owned
-  // structural contract and must retain their nested detail and identity.
+  // AG-UI may expose per-provider/model usage arrays. TanStack's own converter
+  // preserves canonical selection rules and explicit provider totals, while
+  // canonical TokenUsage objects already satisfy the owned structural contract.
   return Array.isArray(usage) ? fromSpecTokenUsage(usage) : usage;
 }
 

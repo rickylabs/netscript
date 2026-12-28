@@ -1,78 +1,36 @@
 /**
- * Typed error hierarchy for `@netscript/ai/a2ui/express`.
+ * Error classes of `@netscript/ai/a2ui/express`.
  *
- * Every error exposes a uniform `category` (`'parse' | 'validation' | 'catalog'`) and stable
- * machine-readable `code` so callers can handle failures across Express and Direct JSON formats
- * without brittle class-hierarchy assumptions.
+ * Every class extends {@link A2uiInferenceError} directly. Test `category` or `code` rather than the
+ * class to handle a failure of any format.
  *
  * @module
  */
 
-import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import {
+  A2uiInferenceError,
+  type A2uiInferenceErrorCategory,
+  type A2uiInferenceErrorDetails,
+  type A2uiInferenceErrorFactory,
+  type A2uiInferencePartialPart,
+} from '../../inference/domain/errors.ts';
+
+export {
+  A2uiInferenceError as A2uiExpressError,
+  isA2uiInferenceError as isA2uiExpressError,
+} from '../../inference/domain/errors.ts';
 
 /** Coarse error category shared across A2UI inference formats. */
-export type A2uiExpressErrorCategory = 'parse' | 'validation' | 'catalog';
+export type A2uiExpressErrorCategory = A2uiInferenceErrorCategory;
 
 /** Partial stream output emitted prior to a parse or validation failure. */
-export interface A2uiExpressPartialPart {
-  /** Discriminant for text or A2UI message batches emitted before the error. */
-  readonly type: 'text' | 'a2ui';
-  /** Prose fragment when `type === 'text'`. */
-  readonly text?: string;
-  /** Validated A2UI messages when `type === 'a2ui'`. */
-  readonly messages?: readonly AgentToRendererMessage[];
-  /** Whether the part was finalized before failure. */
-  readonly isFinal: boolean;
-}
+export type A2uiExpressPartialPart = A2uiInferencePartialPart;
 
 /** Optional structured metadata attached to an {@link A2uiExpressError}. */
-export interface A2uiExpressErrorDetails {
-  /** Stable machine-readable error code. */
-  readonly code: string;
-  /** 1-based line number in the input source when known. */
-  readonly line?: number;
-  /** 1-based column number in the input source when known. */
-  readonly column?: number;
-  /** Whether the failure represents an unclosed/truncated stream block. */
-  readonly truncated?: boolean;
-  /** Valid parts produced before the error occurred. */
-  readonly partialResults?: readonly A2uiExpressPartialPart[];
-}
-
-/** Base error class for A2UI Express lexing, parsing, compilation, and streaming failures. */
-export class A2uiExpressError extends Error {
-  /** Coarse error category for cross-format error handling. */
-  readonly category: A2uiExpressErrorCategory;
-  /** Stable machine-readable error code. */
-  readonly code: string;
-  /** 1-based source line when available. */
-  readonly line?: number;
-  /** 1-based source column when available. */
-  readonly column?: number;
-  /** `true` when raised due to stream truncation before block termination. */
-  readonly truncated: boolean;
-  /** Valid parts already materialized before the error was raised. */
-  readonly partialResults: readonly A2uiExpressPartialPart[];
-
-  /** Create a typed Express error with category and optional source location. */
-  constructor(
-    category: A2uiExpressErrorCategory,
-    message: string,
-    details: A2uiExpressErrorDetails,
-  ) {
-    super(message);
-    this.name = 'A2uiExpressError';
-    this.category = category;
-    this.code = details.code;
-    if (details.line !== undefined) this.line = details.line;
-    if (details.column !== undefined) this.column = details.column;
-    this.truncated = details.truncated ?? false;
-    this.partialResults = details.partialResults ?? [];
-  }
-}
+export type A2uiExpressErrorDetails = A2uiInferenceErrorDetails;
 
 /** Syntax or stream-truncation error (`category: 'parse'`). */
-export class ParseError extends A2uiExpressError {
+export class ParseError extends A2uiInferenceError {
   /** Create a syntax or truncation parse error. */
   constructor(message: string, details: Partial<A2uiExpressErrorDetails> = {}) {
     super('parse', message, {
@@ -84,7 +42,7 @@ export class ParseError extends A2uiExpressError {
 }
 
 /** Catalog schema or semantic validation error (`category: 'validation'`). */
-export class ExpressValidationError extends A2uiExpressError {
+export class ExpressValidationError extends A2uiInferenceError {
   /** Create a compiler or decompiler schema validation error. */
   constructor(message: string, details: Partial<A2uiExpressErrorDetails> = {}) {
     super('validation', message, {
@@ -96,7 +54,7 @@ export class ExpressValidationError extends A2uiExpressError {
 }
 
 /** Raised when an auto-generated inline component ID collides with a declared variable. */
-export class ExpressIdCollisionError extends A2uiExpressError {
+export class ExpressIdCollisionError extends A2uiInferenceError {
   /** Create a component identifier collision error. */
   constructor(id: string, details: Partial<A2uiExpressErrorDetails> = {}) {
     super('validation', `Component identifier "${id}" collides with an existing declaration.`, {
@@ -108,7 +66,7 @@ export class ExpressIdCollisionError extends A2uiExpressError {
 }
 
 /** Raised when a data binding (`$path` or `@call`) targets a literal-only property. */
-export class ExpressForbiddenDatabindingError extends A2uiExpressError {
+export class ExpressForbiddenDatabindingError extends A2uiInferenceError {
   /** Create a forbidden data-binding error. */
   constructor(
     component: string,
@@ -125,7 +83,7 @@ export class ExpressForbiddenDatabindingError extends A2uiExpressError {
 }
 
 /** Raised when a required catalog cannot be resolved or versions conflict. */
-export class ExpressCatalogError extends A2uiExpressError {
+export class ExpressCatalogError extends A2uiInferenceError {
   /** Create a catalog resolution error. */
   constructor(message: string, details: Partial<A2uiExpressErrorDetails> = {}) {
     super('catalog', message, {
@@ -136,11 +94,14 @@ export class ExpressCatalogError extends A2uiExpressError {
   }
 }
 
-/** Type guard checking whether an unknown thrown value is an {@link A2uiExpressError}. */
-export function isA2uiExpressError(
-  value: unknown,
-  category?: A2uiExpressErrorCategory,
-): value is A2uiExpressError {
-  if (!(value instanceof A2uiExpressError)) return false;
-  return category === undefined ? true : value.category === category;
-}
+/**
+ * Creates errors of the classes that this entry exports.
+ *
+ * @internal
+ */
+export const createExpressError: A2uiInferenceErrorFactory = (category, message, details) =>
+  category === 'parse'
+    ? new ParseError(message, details)
+    : category === 'catalog'
+    ? new ExpressCatalogError(message, details)
+    : new ExpressValidationError(message, details);

@@ -8,7 +8,7 @@
 NetScript.**
 
 Enterprise services need to ask a live directory "what does the directory say about this user, now"
-— look up users and groups, read an immutable identity key, and evaluate transitive membership in a
+to look up users and groups, read an immutable identity key, and evaluate transitive membership in a
 bounded set of granted groups. This Archetype 2 Integration core package defines that neutral port
 (`DirectoryPort`), immutable identity references (`DirectoryRef`), bounded search pages (`Page<T>`),
 typed errors, and the reusable `./testing` conformance suite. It ships zero provider SDK imports so
@@ -16,18 +16,18 @@ Active Directory/LDAP, Microsoft Entra ID, and SCIM adapters implement one stabl
 
 ## Why teams use it
 
-- **Provider-neutral port** — `DirectoryPort` exposes `searchUsers`, `searchGroups`, `getUser`,
+- **Provider-neutral port**: `DirectoryPort` exposes `searchUsers`, `searchGroups`, `getUser`,
   `memberOfAny`, and `health` with zero LDAP, Graph, or SCIM types on the contract surface.
-- **Immutable identity keys** — Principals and groups are addressed by
+- **Immutable identity keys**: Principals and groups are addressed by
   `DirectoryRef { directoryInstance, immutableId }` (`objectGUID` on AD, `objectId` on Entra);
   display names and UPNs are attributes, never keys.
-- **Bounded by construction** — Searches require a positive integer `limit` capped by
+- **Bounded by construction**: Searches require a positive integer `limit` capped by
   `normalizeDirectorySearchLimit`, every page reports `truncated` and `evaluatedAt`, and
   `memberOfAny` evaluates only an explicit `candidateGroupIds` set.
-- **Fail-closed semantics** — Disabled and expired users evaluate to empty membership via
+- **Fail-closed semantics**: Disabled and expired users evaluate to empty membership via
   `isDirectoryUserActive`, and upstream failures map to `DirectoryUnavailable`,
   `DirectoryUnauthorized`, `DirectoryTimeout`, and `DirectoryUnsupported`.
-- **One-call conformance suite** — `@netscript/plugin-directory-core/testing` ships an in-memory
+- **One-call conformance suite**: `@netscript/plugin-directory-core/testing` ships an in-memory
   `DirectoryPort`, a deterministic clock, and `runDirectoryConformanceSuite` covering nested groups,
   primary groups, disabled/expired users, truncation, timeouts, hostile search strings, and unknown
   or duplicated candidates.
@@ -120,11 +120,16 @@ console.log(report.suiteName, report.passed, report.failed);
 The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-directory-core@<version>`](https://jsr.io/@netscript/plugin-directory-core/doc).
 
+## Permissions
+
+Requires no Deno permissions. All domain types, port interfaces, errors, and `./testing` fixtures
+run in memory.
+
 ## Docs
 
-- **Directory reference — port, domain types, errors, and testing kit**:
+- **Directory reference** (port, domain types, errors, and testing kit):
   [rickylabs.github.io/netscript/reference/plugin-directory-core/](https://rickylabs.github.io/netscript/reference/plugin-directory-core/)
-- **Identity & Access — live directory queries**:
+- **Identity & Access** (live directory queries):
   [rickylabs.github.io/netscript/identity-access/directory/](https://rickylabs.github.io/netscript/identity-access/directory/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-directory-core/doc](https://jsr.io/@netscript/plugin-directory-core/doc)
@@ -132,9 +137,10 @@ The always-current symbol list is
 ## Compatibility
 
 Contracts, types, and errors are plain TypeScript with zero provider SDK dependencies. The
-`./testing` conformance suite targets Deno 2.9+.
+`./testing` conformance suite targets
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env).
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

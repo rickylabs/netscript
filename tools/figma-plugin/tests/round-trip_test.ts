@@ -39,7 +39,7 @@ Deno.test('Plugin API export reproduces all ten handoff fixtures byte-for-byte',
       bytes,
       await Deno.readTextFile(
         new URL(
-          `../../../.llm/runs/docs-fresh-ui-design-system--design-handoff/figma-variables/${name}`,
+          `../../../packages/fresh-ui/tokens/figma/${name}`,
           import.meta.url,
         ),
       ),

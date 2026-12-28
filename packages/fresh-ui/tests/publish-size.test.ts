@@ -140,16 +140,18 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   // The installer adds only the chosen style. Keep the original limit on everything shared,
   // and account for all the additional bytes of each style, even when styles share a sheet.
   const limits: Record<string, CssBudget> = {
-    // Each style pays for the shared card and switch. Cupertino measures 11,941 raw / 2,967 gzip.
-    // Tonal includes the avatar header, floating toolbar and wave at 20,950 raw / 4,652 gzip.
-    'style-cupertino': { raw: 12_000, gzip: 3_000 },
-    // Tactile covers all 100 independently installed stylesheets, including the AI and desktop hosts.
-    'style-tactile': { raw: 93_000, gzip: 11_300 },
-    'style-tonal': { raw: 21_000, gzip: 4_800 },
-    'style-fluent': { raw: 21_500, gzip: 4_600 },
-    'style-brutal': { raw: 28_000, gzip: 5_200 },
-    'style-bloom': { raw: 24_000, gzip: 5_400 },
-    'style-liquid': { raw: 22_000, gzip: 5_000 },
+    // Each style pays for the shared card, the switch, and the surface and the insides of the
+    // hover card, the menu and the popover. Cupertino measures 14,209 raw / 3,564 gzip.
+    // Tonal includes the avatar header, floating toolbar, wave and the tiles of an open submenu at
+    // 23,861 raw / 5,413 gzip.
+    'style-cupertino': { raw: 15_000, gzip: 3_600 },
+    // Tactile styles every installable sheet, including the link preview and assistant tools.
+    'style-tactile': { raw: 94_112, gzip: 12_030 },
+    'style-tonal': { raw: 24_000, gzip: 5_500 },
+    'style-fluent': { raw: 24_000, gzip: 5_100 },
+    'style-brutal': { raw: 30_000, gzip: 5_600 },
+    'style-bloom': { raw: 30_000, gzip: 6_200 },
+    'style-liquid': { raw: 24_000, gzip: 5_000 },
   };
   const forms = shipped.filter((path) => path.startsWith('registry/forms/'));
   const expected = FORM_RULES.flatMap(({ name, values }) =>

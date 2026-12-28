@@ -196,7 +196,7 @@ Deno.test('comparison evidence belongs to its framework, while NetScript and pro
   };
   const json = JSON.stringify(report);
   const formats = new Map([
-    ['docs/site/comparisons/_pg18.json', JSON.stringify(report, null, 2)],
+    ['docs/presentation/data/pg18.json', JSON.stringify(report, null, 2)],
     ['docs/presentation/brand/results.js', `globalThis.presentationReport=${json};`],
     [
       'docs/presentation/tour/benchmarks.html',

@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.7.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { FilePathChip } from '../../registry/components/ui/file-path-chip.tsx';
 import { AttributeChip } from '../../registry/components/ui/attribute-chip.tsx';
 import { FileTree } from '../../registry/components/ui/file-tree.tsx';

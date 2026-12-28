@@ -15,8 +15,6 @@ import {
   type DurableSagaStoreBackend,
   KvSagaStore,
   openSagaRuntimeKv,
-  PrismaSagaStore,
-  type PrismaSagaStoreClient,
 } from '@netscript/plugin-sagas-core/stores';
 import {
   createProjectingSagaStore,
@@ -29,7 +27,6 @@ export type DurableSagaRuntimeOptions = Readonly<{
   kv?: KvStore;
   /** Terminal KV retention resolved from the host's saga topic configuration. */
   completedRetentionDays?: number | ((envelope: Parameters<SagaStorePort['save']>[0]) => number);
-  prisma?: PrismaSagaStoreClient;
   store?: SagaStorePort;
   projection?: SagaInstanceProjectionPort;
   native?: SagaRuntimeNativeOptions;
@@ -140,17 +137,10 @@ async function resolveStoreResources(
     });
   }
 
-  if (
-    options.backend === 'prisma' || (options.backend === undefined && options.prisma !== undefined)
-  ) {
-    if (!options.prisma) {
-      throw new Error('Prisma saga store backend requires a Prisma client.');
-    }
-    const store = new PrismaSagaStore({ prisma: options.prisma });
-    return Object.freeze({
-      store,
-      dispose: () => closeStore(store),
-    });
+  if (options.backend === 'database') {
+    throw new Error(
+      'Database saga store backend requires an injected Drizzle store (pass `store` or use `startSagaRunner`).',
+    );
   }
 
   const kv = options.kv ?? await openSagaRuntimeKv();

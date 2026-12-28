@@ -1,13 +1,15 @@
 import {
   balanceTests,
   CI_TEST_SHARD_COUNT,
+  detectGarnetTests,
   discoverTests,
+  GARNET_SHARD_INDEX,
   type ShardManifest,
   type TestTiming,
   validateManifest,
 } from './ci-test-shards.ts';
 
-interface JUnitCase {
+export interface JUnitCase {
   path: string;
   name: string;
   durationMs: number;
@@ -19,7 +21,7 @@ function isEntryModule(path: string): boolean {
   return !/^[a-z]+:/i.test(path) && TEST_MODULE.test(path);
 }
 
-function readCases(xml: string): { files: string[]; cases: JUnitCase[] } {
+export function readCases(xml: string): { files: string[]; cases: JUnitCase[] } {
   const files: string[] = [];
   const cases: JUnitCase[] = [];
   for (
@@ -41,7 +43,7 @@ function readCases(xml: string): { files: string[]; cases: JUnitCase[] } {
   return { files, cases };
 }
 
-function registrationKey(item: JUnitCase): string {
+export function registrationKey(item: JUnitCase): string {
   return JSON.stringify([item.path, item.name]);
 }
 
@@ -173,11 +175,12 @@ if (import.meta.main) {
       JSON.stringify({ warning: 'Unmeasured modules use the runtime fallback weight.', missing }),
     );
   }
+  const garnetPaths = await detectGarnetTests(Deno.cwd(), discovered);
   const manifest: ShardManifest = {
     schemaVersion: 1,
     source,
     shardCount: CI_TEST_SHARD_COUNT,
-    files: balanceTests([...timings.values()], CI_TEST_SHARD_COUNT),
+    files: balanceTests([...timings.values()], CI_TEST_SHARD_COUNT, garnetPaths),
   };
   await Deno.writeTextFile(
     '.github/scripts/ci-test-shards.json',
@@ -185,6 +188,8 @@ if (import.meta.main) {
   );
   console.log(JSON.stringify({
     modules: manifest.files.length,
+    garnetModules: garnetPaths.size,
+    garnetShard: GARNET_SHARD_INDEX,
     tests: manifest.files.reduce((n, f) => n + f.tests, 0),
     loadsMs: Array.from(
       { length: manifest.shardCount },

@@ -9,9 +9,9 @@ oldUrl: /how-to/add-a-task-runtime-adapter/
 
 # Add a task runtime adapter
 
-This recipe adds a runtime adapter to the built-in task executor, so a task can run through a host
-runtime that NetScript does not ship. `createDefaultTaskExecutor({ adapters, customAdapters })` keeps
-the built-in adapters and adds yours.
+`createDefaultTaskExecutor({ adapters, customAdapters })` adds a host-runtime adapter while keeping
+the built-in task adapters. The `node` adapter below targets a runtime NetScript does not ship and
+runs a test task.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ the built-in adapters and adds yours.
 - A clear sandbox story for the external runtime.
 - A test task that exercises stdout, stderr, timeout and failure.
 
-## Step 1 — Implement the adapter contract
+## Step 1: Implement the adapter contract
 
 The executor consumes `TaskRuntimeAdapterLike`: `id`, `runtime`, `supports(task)` and
 `execute(task, options)`. This adapter runs `node` tasks; save it as `node-adapter.ts`.
@@ -82,14 +82,14 @@ export const nodeAdapter: TaskRuntimeAdapterLike = {
 };
 ```
 
-## Step 2 — Register the adapter
+## Step 2: Register the adapter
 
 Pass the adapter in `customAdapters` when your task `type` is not one of the built-in `TaskType`
 values. The default adapter map still covers `deno`, `python`, `dotnet`, `shell`, `powershell`,
 `cmd` and `executable`. This file registers the adapter and executes one task:
 
 ```ts
-// run-invoice.ts — register the adapter and execute one task
+// run-invoice.ts: register the adapter and execute one task
 import { createDefaultTaskExecutor } from '@netscript/plugin-workers-core/executor';
 import { nodeAdapter } from './node-adapter.ts';
 
@@ -112,18 +112,18 @@ if (!result.success) throw new Error(result.error ?? 'task failed');
 console.log('status', result.status, 'exit', result.exitCode);
 ```
 
-## Step 3 — Add a test task
+## Step 3: Add a test task
 
 The adapter spawns this Node task:
 
 ```js
-// tasks/render-invoice.mjs — the external Node task the adapter spawns
+// tasks/render-invoice.mjs: the external Node task the adapter spawns
 const idx = process.argv.indexOf('--invoice');
 const invoice = idx >= 0 ? process.argv[idx + 1] : 'unknown';
 console.log(`rendered ${invoice}`);
 ```
 
-## Step 4 — Run it end to end
+## Step 4: Run it end to end
 
 Run the script from the workspace root:
 

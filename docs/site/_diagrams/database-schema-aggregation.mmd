@@ -1,11 +1,15 @@
-%% Source for assets/diagrams/database-schema-aggregation.svg
-%% Per-plugin schema.prisma files fan in to one aggregated Prisma client,
-%% which selects a database adapter (postgres / mssql / mysql).
 flowchart LR
-    workers["workers.prisma<br/>plugin schema"] --> client
-    sagas["sagas.prisma<br/>plugin schema"] --> client
-    auth["auth.prisma<br/>plugin schema"] --> client
-
-    client["Aggregated<br/>Prisma client"] --> selector
-
-    selector{"Adapter selector<br/>postgres / mssql / mysql"} --> db[("Database")]
+  accTitle: One database from many spaces
+  subgraph spaces["Schema spaces"]
+    app["<code>app</code><br/>application space"]
+    workers["<code>ns_workers</code><br/>plugin space"]
+    sagas["<code>ns_sagas</code><br/>plugin space"]
+    triggers["<code>ns_triggers</code><br/>plugin space"]
+    auth["<code>ns_auth</code><br/>plugin space"]
+  end
+  composed["<code>defineDatabase</code><br/>Drizzle spaces"]:::strong
+  selector{"Dialect adapter<br/>postgres, mysql, mssql, sqlite or turso"}
+  db[("Database")]
+  spaces --> composed
+  composed --> selector
+  selector --> db
