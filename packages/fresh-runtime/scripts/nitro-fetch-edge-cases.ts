@@ -18,6 +18,19 @@ async function listTree(root: string, prefix = ''): Promise<string[]> {
   return out.sort();
 }
 
+async function hasBinary(bin: string): Promise<boolean> {
+  try {
+    const out = await new Deno.Command(bin, {
+      args: ['--version'],
+      stdout: 'null',
+      stderr: 'null',
+    }).output();
+    return out.success;
+  } catch {
+    return false;
+  }
+}
+
 async function runBuildScript(
   code: string,
   args: string[],
@@ -249,10 +262,12 @@ async function verifyTwoAppsIsolatedInOneHost(): Promise<void> {
       `,
     );
 
-    const targets: readonly ['deno-server' | 'node-server' | 'bun', string, string[]][] = [
-      ['deno-server', Deno.execPath(), ['run', '--no-lock', '--allow-read', '--allow-env']],
+    const denoRun = [Deno.execPath(), ['run', '--no-lock', '--allow-read', '--allow-env']] as const;
+    const bunInstalled = await hasBinary('bun');
+    const targets: readonly ['deno-server' | 'node-server' | 'bun', string, readonly string[]][] = [
+      ['deno-server', denoRun[0], denoRun[1]],
       ['node-server', 'node', []],
-      ['bun', 'bun', ['run']],
+      bunInstalled ? ['bun', 'bun', ['run']] : ['bun', denoRun[0], denoRun[1]],
     ];
     for (const [preset, bin, prefixArgs] of targets) {
       const [builtA, builtB] = await Promise.all([
