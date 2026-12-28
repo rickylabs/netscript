@@ -2777,3 +2777,32 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Gate:** F-1 / F-16: install orchestration under 500 lines and at most 12 immediate children,
   preserving the installed app-link, dry-run, registry and third-party regression tests.
 - **Cost:** Larger existing feature scan surface; no new runtime dependency, dispatcher or service.
+
+## packages/cli — CLI-DB-ADOPT-TEMPORARY
+
+- **Reason:** `netscript db adopt` converts a project of 0.0.x from Prisma to Drizzle once. RFC 0006
+  calls it a temporary tool that is deleted after the migration window. The downstream apps need it
+  for the move to the 0.1.0 betas, so the betas ship it.
+- **Cost:** About 8,500 lines and 6,200 lines of tests. `plugin-adopt-catalog.ts` repeats the
+  migrations of four plugins, so each new migration of a plugin changes it too. `db check --live`,
+  `@netscript/database-drizzle/prisma-source` and `@netscript/mcp` depend on parts of it.
+- **Owner:** CLI and database maintainers.
+- **Target:** Before the stable release 0.1.0. This entry blocks that release.
+- **Linked plan:** issue #3394.
+- **Created:** 2026-12-28
+- **Status:** open, DEBT_ACCEPTED for the betas only.
+- **Gate:** The command, its adapters, the subpath, the MCP parts and the docs are gone; a database
+  and a workspace that the last beta converted pass `db check --live` and `db migrate`.
+
+## packages/cli — CLI-UI-MIGRATE-TEMPORARY
+
+- **Reason:** `netscript ui:migrate` holds codemods for one upgrade: `variants`, `fresh3`, `preact11`
+  and `charts`. They are no commands that a project keeps using.
+- **Cost:** About 5,400 lines with their data and tests, and pins of old versions in the source.
+- **Owner:** CLI and Fresh UI maintainers.
+- **Target:** Before the stable release 0.1.0. This entry blocks that release.
+- **Linked plan:** issue #3395.
+- **Created:** 2026-12-28
+- **Status:** open, DEBT_ACCEPTED for the betas only.
+- **Gate:** The commands that go are removed with their docs, and the upgrade guide names the last
+  beta that has them.

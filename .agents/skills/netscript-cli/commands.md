@@ -84,7 +84,7 @@ Primary targets register as `main` in `appsettings.json` (`PrimaryDatabase: "mai
 - `netscript db seed` — runs idempotent workspace seed scripts.
 - `netscript db dto-emit` — regenerates browser-safe `@database/dto` files from Drizzle spaces.
 - `netscript db sync` — runs Turso embedded replica sync (`pull`, `push`, `status`).
-- `netscript db adopt` — one-shot adoption migrating a legacy Prisma workspace to Drizzle spaces.
+- `netscript db adopt` — one-shot adoption migrating a legacy Prisma workspace to Drizzle spaces. Temporary: only in the 0.1.0 betas, removed before 0.1.0 (#3394). Do not extend it.
 - `netscript db reset` — drops and recreates local dev database state.
 - `netscript plugin db emit [--verify]` — emits and verifies compiled per-dialect Drizzle plugin spaces.
 

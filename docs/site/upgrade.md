@@ -9,6 +9,17 @@ description: Update Fresh apps, oRPC contracts, SDK error handling, stream reade
 Start with the workspace changes that affect both ends of a request. Update the service and its
 clients together, then rebuild the web app and check its generated files.
 
+## Migration commands
+
+`netscript db adopt` and `netscript ui:migrate` change a project once, for this upgrade. They are
+temporary: the beta versions of the CLI have them, the stable release does not. Every published
+version stays available, so you can also run them from a beta without installing it. Replace
+`<beta-version>` with the last beta:
+
+```bash
+deno run -A jsr:@netscript/cli@<beta-version> db adopt --dry-run
+```
+
 ## oRPC v2 and Hono 5
 
 On an oRPC contract, replace `.route({ method, path })` with
