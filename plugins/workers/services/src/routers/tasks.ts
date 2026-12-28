@@ -5,10 +5,12 @@ import {
 } from '@netscript/plugin-workers-core/runtime';
 import { notFound, validationFailed } from '@netscript/contracts';
 import {
+  findReceipt,
   getTaskQueue,
   getWorkersRuntime,
   rejectReusedKey,
   router,
+  toRunReceipt,
   type WorkersHandlers,
 } from './router-context.ts';
 
@@ -63,6 +65,15 @@ export const taskHandlers: WorkersHandlers<
     }
 
     const { taskRegistry: registry, idempotency } = getWorkersRuntime(context);
+    const trigger = {
+      concept: 'task',
+      targetId: taskId,
+      idempotencyKey: input.idempotencyKey,
+      payload: input.payload,
+    } as const;
+    const earlier = await findReceipt(idempotency, trigger, errors);
+    if (earlier) return { taskId, triggered: true, ...earlier };
+
     const task = await registry.get(taskId);
 
     if (!task) {
@@ -70,13 +81,8 @@ export const taskHandlers: WorkersHandlers<
     }
 
     const receipt = await idempotency.acceptTrigger(
-      {
-        concept: 'task',
-        targetId: taskId,
-        idempotencyKey: input.idempotencyKey,
-        payload: input.payload,
-      },
-      async ({ executionId, acceptedAt }) => {
+      trigger,
+      async ({ executionId, acceptedAt, acceptedUntil }) => {
         const taskMessage: TaskMessage = {
           taskId,
           topic: task.topic ?? DEFAULT_TOPIC,
@@ -85,6 +91,7 @@ export const taskHandlers: WorkersHandlers<
           payload: input.payload,
           idempotencyKey: input.idempotencyKey,
           executionId,
+          acceptedUntil,
           priority: input.priority ?? 50,
           correlationId: input.correlationId,
           traceparent: input.traceparent,
@@ -100,12 +107,7 @@ export const taskHandlers: WorkersHandlers<
     );
     if (!receipt) rejectReusedKey(errors);
 
-    return {
-      taskId,
-      triggered: true,
-      runId: receipt.executionId,
-      acceptedAt: receipt.acceptedAt,
-    };
+    return { taskId, triggered: true, ...toRunReceipt(receipt) };
   }),
 
   listTaskExecutions: router.listTaskExecutions.handler(async ({ input, context }) => {

@@ -6,10 +6,12 @@ import {
 } from '@netscript/plugin-workers-core/runtime';
 import { notFound, validationFailed } from '@netscript/contracts';
 import {
+  findReceipt,
   getJobQueue,
   getWorkersRuntime,
   rejectReusedKey,
   router,
+  toRunReceipt,
   type WorkersHandlers,
 } from './router-context.ts';
 
@@ -110,6 +112,15 @@ export const jobHandlers: WorkersHandlers<
     }
 
     const { jobRegistry: registry, idempotency } = getWorkersRuntime(context);
+    const trigger = {
+      concept: 'job',
+      targetId: jobId,
+      idempotencyKey: input.idempotencyKey,
+      payload: input.payload,
+    } as const;
+    const earlier = await findReceipt(idempotency, trigger, errors);
+    if (earlier) return { jobId, triggered: true, ...earlier };
+
     const job = await registry.get(jobId);
 
     if (!job) {
@@ -142,13 +153,8 @@ export const jobHandlers: WorkersHandlers<
       (context as { traceHeaders?: { traceparent?: string; tracestate?: string } })?.traceHeaders;
 
     const receipt = await idempotency.acceptTrigger(
-      {
-        concept: 'job',
-        targetId: jobId,
-        idempotencyKey: input.idempotencyKey,
-        payload: input.payload,
-      },
-      async ({ executionId, acceptedAt }) => {
+      trigger,
+      async ({ executionId, acceptedAt, acceptedUntil }) => {
         const jobMessage: JobMessage = {
           jobId,
           topic: job.topic ?? DEFAULT_TOPIC,
@@ -157,6 +163,7 @@ export const jobHandlers: WorkersHandlers<
           payload: input.payload,
           idempotencyKey: input.idempotencyKey,
           executionId,
+          acceptedUntil,
           priority: input.priority ?? 50,
           correlationId: input.correlationId,
           traceparent: input.traceparent ?? traceHeaders?.traceparent,
@@ -177,11 +184,6 @@ export const jobHandlers: WorkersHandlers<
     );
     if (!receipt) rejectReusedKey(errors);
 
-    return {
-      jobId,
-      triggered: true,
-      runId: receipt.executionId,
-      acceptedAt: receipt.acceptedAt,
-    };
+    return { jobId, triggered: true, ...toRunReceipt(receipt) };
   }),
 };

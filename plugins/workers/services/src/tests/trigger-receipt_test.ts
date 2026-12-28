@@ -39,6 +39,11 @@ Deno.test({
     const native = await Deno.openKv(':memory:');
     const kv = new DenoKvAdapter(native);
     let confirmations = true;
+    const loseConfirmation = (value: unknown) => {
+      if (!confirmations && Reflect.get(Object(value), 'enqueued')) {
+        throw new Error('confirmation lost');
+      }
+    };
     const runtime: WorkersServiceRuntime = {
       executionState: new KvExecutionState({ kv }),
       jobRegistry: new KvJobRegistry({ kv }),
@@ -48,11 +53,16 @@ Deno.test({
           get: (key) => kv.get(key),
           has: (key) => kv.has(key),
           delete: (key) => kv.delete(key),
-          atomic: (checks, mutations) => kv.atomic(checks, mutations),
-          set: (key, value, options) =>
-            !confirmations && key.includes('accepted')
-              ? Promise.reject(new Error('confirmation lost'))
-              : kv.set(key, value, options),
+          set: (key, value, options) => {
+            loseConfirmation(value);
+            return kv.set(key, value, options);
+          },
+          atomic: (checks, mutations) => {
+            for (const mutation of mutations) {
+              if (mutation.type === 'set') loseConfirmation(mutation.value);
+            }
+            return kv.atomic(checks, mutations);
+          },
         },
       }),
     };
@@ -80,7 +90,9 @@ Deno.test({
     });
     const runJob = ({ payload }: JobContext): JobResult => {
       jobRuns.push(payload);
-      return { success: true };
+      return Reflect.get(Object(payload), 'fail')
+        ? { success: false, error: 'refused' }
+        : { success: true };
     };
 
     const startWorker = () => {
@@ -98,8 +110,9 @@ Deno.test({
         executionState: new KvExecutionState({ kv, workerId: 'trigger-test' }),
         taskExecutor: {
           execute: (_task, { env }) => {
-            taskRuns.push(JSON.parse(Reflect.get(Object(env), 'TASK_PAYLOAD')));
-            return Promise.resolve({ success: true, duration: 1 });
+            const payload = JSON.parse(Reflect.get(Object(env), 'TASK_PAYLOAD'));
+            taskRuns.push(payload);
+            return Promise.resolve({ success: !payload.fail, duration: 1 });
           },
         },
         idempotency: runtime.idempotency,
@@ -230,6 +243,36 @@ Deno.test({
         ) {
           const execution = await finished((await trigger(path, { payload: invoice })).runId);
           assertEquals([execution.status, execution.error], ['failed', error]);
+        }
+      });
+
+      await t.step('a failed run keeps its outcome when its message comes twice', async () => {
+        await runtime.jobRegistry.enable(job.id);
+        await runtime.taskRegistry.update(task.id, { enabled: true });
+        const before = [jobRuns.length, taskRuns.length];
+        confirmations = false;
+        for (const path of [`jobs/${job.id}`, `tasks/${task.id}`]) {
+          const twice = { payload: { fail: true }, idempotencyKey: 'invoice-3' };
+          const receipt = await trigger(path, twice);
+          const failed = await finished(receipt.runId);
+          assertEquals(failed.status, 'failed');
+          assertEquals(await trigger(path, twice), receipt);
+          // A later trigger comes out of the queue behind the repeated message.
+          await finished((await trigger(path, { payload: { last: true } })).runId);
+          assertEquals(await runtime.executionState.get(receipt.runId), failed);
+        }
+        confirmations = true;
+        assertEquals([jobRuns.length, taskRuns.length], before.map((count) => count + 2));
+      });
+
+      await t.step('a repeated key finds its run also when the target is gone', async () => {
+        await runtime.jobRegistry.unregister(job.id);
+        await runtime.taskRegistry.unregister(task.id);
+        assertEquals(await trigger(`jobs/${job.id}`, keyed), jobReceipt);
+        assertEquals(await trigger(`tasks/${task.id}`, keyed), taskReceipt);
+        for (const path of [`jobs/${job.id}`, `tasks/${task.id}`]) {
+          const other = { ...keyed, idempotencyKey: 'invoice-4' };
+          assertEquals((await call(`${path}/trigger`, other)).status, 404);
         }
       });
     } finally {
