@@ -61,13 +61,20 @@ Deno.test('view scopes and source names are validated before registration', () =
     TypeError,
   );
   for (
-    const table of ['', 'items; DROP TABLE x', 'bad.name', 'a'.repeat(64), {
+    const table of ['', 'items\0', 'a'.repeat(64), {
       toString: () => 'items',
     }]
   ) {
     assertThrows(
       // @ts-expect-error Non-string input is also a runtime error.
       () => defineView(binding, { ...projection, sources: [{ space: 'catalog', table }] }),
+      TypeError,
+    );
+  }
+  for (const table of ['items; DROP TABLE x', 'bad.name', 'Items']) {
+    const view = defineView(binding, { ...projection, sources: [{ space: 'catalog', table }] });
+    assertThrows(
+      () => defineDbSpace('catalog', { schema: { items }, views: [view] }),
       TypeError,
     );
   }

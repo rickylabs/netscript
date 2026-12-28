@@ -19,6 +19,7 @@ import {
   type WireFields,
 } from '@netscript/database-drizzle/control-plane';
 import type { DbEngine } from '../../../domain/db-engine.ts';
+import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
 import { normalizeGeneratedMigrationSql, parseMigrationsModule } from './fast-schema-parser.ts';
 import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
@@ -29,6 +30,7 @@ import {
   loadWorkspaceSpaces,
   parseExpectedCatalogFromDdl,
 } from './catalog-matcher.ts';
+import { readKitSnapshotCatalog } from './kit-snapshot.ts';
 import {
   applyReadOnlyConnectionPosture,
   createMigrationPortForEngine,
@@ -453,6 +455,8 @@ export async function runDrizzleCheck(options: {
   readonly physicalTarget: string;
   readonly offlineReport: Awaited<ReturnType<typeof inspectDrizzleWorkspace>>;
   readonly changedSpaces: readonly string[];
+  /** Tables and columns that differ between the schema and the live database. */
+  readonly differences: readonly CatalogDifference[];
 }> {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const physicalTarget = computePhysicalTargetFingerprint(
@@ -464,15 +468,18 @@ export async function runDrizzleCheck(options: {
     projectRoot: options.projectRoot,
     target: options.target,
   });
-  if (!options.live) {
+  // Without the settings of every space, a comparison with the database would be wrong.
+  const isReadable = offlineReport.findings.every(({ code }) => code !== 'invalid_space');
+  if (!options.live || !isReadable) {
     return {
       ok: offlineReport.ok,
       exitCode: offlineReport.exitCode,
-      mode: 'offline',
+      mode: options.live ? 'live' : 'offline',
       target: options.target,
       physicalTarget,
       offlineReport,
       changedSpaces: [],
+      differences: [],
     };
   }
   if (!options.connectionUrl) {
@@ -489,6 +496,7 @@ export async function runDrizzleCheck(options: {
       expectedBySpace.set(item.space.namespace, item.expectedCatalog);
     }
   }
+  const differences = new Map<string, readonly CatalogDifference[]>();
   const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
   const effectiveUrl = options.readOnly
     ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
@@ -499,7 +507,14 @@ export async function runDrizzleCheck(options: {
     connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
     readOnly: options.readOnly,
-    matchesCatalog: buildMatchesCatalogCallback(expectedBySpace, engine),
+    matchesCatalog: buildMatchesCatalogCallback(
+      expectedBySpace,
+      engine,
+      {
+        unmanagedTables: new Map(loaded.map((item) => [item.space.id, item.unmanagedTables])),
+        onDifferences: (space, found) => differences.set(space, found),
+      },
+    ),
     ...(engine === 'turso'
       ? {
         tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
@@ -518,6 +533,7 @@ export async function runDrizzleCheck(options: {
     physicalTarget,
     offlineReport,
     changedSpaces: report.changedSpaces,
+    differences: [...differences.values()].flat(),
   };
 }
 
@@ -886,7 +902,15 @@ export function buildSpaceSnapshotJson(
   engine: DbEngine,
   sqlText: string,
 ): string {
-  const catalog = parseExpectedCatalogFromDdl(sqlText, engine);
+  return renderSpaceSnapshotJson(spaceId, engine, parseExpectedCatalogFromDdl(sqlText, engine));
+}
+
+/** Render `spaces/<space>/snapshot.json` from the expected tables of a space. */
+export function renderSpaceSnapshotJson(
+  spaceId: string,
+  engine: DbEngine,
+  catalog: ExpectedSpaceCatalog,
+): string {
   const tables: Record<
     string,
     { columns: Record<string, { type: string; notNull: boolean }> }
@@ -909,6 +933,23 @@ export function buildSpaceSnapshotJson(
     null,
     2,
   ) + '\n';
+}
+
+/** Build `snapshot.json` from the last Drizzle Kit snapshot of a space, or else from its SQL. */
+function buildSnapshotAfterMigrations(
+  spaceId: string,
+  engine: DbEngine,
+  migrationFiles: Readonly<Record<string, string>>,
+  migrations: readonly { readonly id: string; readonly sql: string }[],
+): string {
+  const lastId = migrations.at(-1)?.id;
+  const kitSnapshot = lastId && migrationFiles[`${lastId}/snapshot.json`];
+  const catalog = engine === 'postgres' && kitSnapshot
+    ? readKitSnapshotCatalog(kitSnapshot)
+    : undefined;
+  return catalog
+    ? renderSpaceSnapshotJson(spaceId, engine, catalog)
+    : buildSpaceSnapshotJson(spaceId, engine, joinMigrations(migrations));
 }
 
 async function collectStagedMigrations(
@@ -1002,7 +1043,12 @@ export async function runDrizzleGenerate(options: {
     files,
   });
   const changed = [...recorded.changed, ...generated];
-  const snapshot = buildSpaceSnapshotJson(options.spaceId, engine, joinMigrations(entries));
+  const snapshot = buildSnapshotAfterMigrations(
+    options.spaceId,
+    engine,
+    { ...stagedMigrations, ...files },
+    entries,
+  );
   const snapPath = join(spaceDir, 'snapshot.json');
   if (result.status === 'no_changes' && !changed.length) {
     if (await readTextIfExists(snapPath) === snapshot) return result;

@@ -1,5 +1,5 @@
 import type { DbErrorCode } from '@netscript/database/contracts';
-import { identifier, physicalName } from '../domain/order.ts';
+import { identifier, physicalName, quotedName } from '../domain/order.ts';
 import type { SpaceDialect } from '../domain/space.ts';
 import { classifySqlstate } from '../application/classify-sqlstate.ts';
 
@@ -62,7 +62,8 @@ export function registry(operations: readonly DbOperation[]): (name: string) => 
         name,
         space: identifier(space),
         namespace: physicalName(namespace),
-        collection: physicalName(collection),
+        // Only an adopted space owns `public`, and its tables can have any quoted name.
+        collection: namespace === 'public' ? quotedName(collection) : physicalName(collection),
         operation,
       }),
     );

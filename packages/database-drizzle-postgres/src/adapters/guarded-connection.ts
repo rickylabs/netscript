@@ -1,8 +1,7 @@
 import { DbError } from '@netscript/database/contracts';
-import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import { type Connection, type PostgresClient, PostgresDatabase } from 'drizzle-orm/postgres';
 import { mapPostgresError } from '../domain/errors.ts';
-import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
+import { queryContext } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
   type DrizzleDispatchGuard,
@@ -55,13 +54,7 @@ export function createGuardedDrizzleDatabase(
       }
     }
 
-    const baseCtx: DbQueryContext = {
-      target: guard.target,
-      space: guard.space,
-      operation: classifySqlOperation(sqlText),
-      collection: extractCollection(sqlText, guard.space),
-      hasWhere: hasWhereClause(sqlText),
-    };
+    const baseCtx = queryContext(guard, sqlText);
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
     try {
@@ -179,6 +172,7 @@ export function createParallelDrizzleDatabase(
   const fullGuard: DrizzleDispatchGuard = {
     target: guard.target,
     space: guard.space,
+    adopted: guard.adopted,
     rlsActive: false,
     txDepth: 0,
     signal: guard.signal,
@@ -204,15 +198,7 @@ export function createParallelDrizzleDatabase(
       opts?: Record<string, unknown>,
     ): Promise<unknown> {
       guard.assertActive();
-      const ctx: DbQueryContext | undefined = trackMeta
-        ? {
-          target: guard.target,
-          space: guard.space,
-          operation: classifySqlOperation(sqlText),
-          collection: extractCollection(sqlText, guard.space),
-          hasWhere: hasWhereClause(sqlText),
-        }
-        : undefined;
+      const ctx = trackMeta ? queryContext(guard, sqlText) : undefined;
       if (guard.hooks && ctx) guard.hooks.query('beforeQuery', ctx);
       const start = trackMeta ? performance.now() : 0;
       guard.onInFlightDelta?.(1);

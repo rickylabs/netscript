@@ -100,13 +100,21 @@ async function graph(entry: URL) {
   return data.modules;
 }
 
-Deno.test('all six entries resolve with lazy Kit and Node confined to the control plane', async () => {
+/** Entries for tools. They read files, so an application or a browser does not import them. */
+const NODE_ENTRIES: readonly string[] = ['./control-plane', './prisma-source'];
+
+Deno.test('every entry resolves, with lazy Kit in the control plane and Node in the tool entries', async () => {
   const sources = new Set<string>();
   for (const [name, path] of Object.entries<string>(manifest.exports)) {
     const mods = await graph(new URL(path, pkg));
     const kit = mods.filter((m) => m.npmPackage?.startsWith('drizzle-kit@'));
     assertEquals(kit.length, name === './control-plane' ? 1 : 0);
-    if (name !== './control-plane') assertFalse(mods.some((m) => m.kind === 'node'));
+    assertEquals(mods.some((m) => m.kind === 'node'), NODE_ENTRIES.includes(name), name);
+    if (name === './prisma-source') {
+      const external = mods.filter((m) => m.kind === 'npm').map((m) => m.npmPackage ?? '');
+      assert(external.every((id) => id.startsWith('@babel/parser@')), external.join());
+      assert(mods.every((m) => m.kind !== 'esm' || m.specifier.startsWith(src + 'prisma-source/')));
+    }
     if (['./hooks', './migrations'].includes(name)) {
       assert(mods.every((m) => m.kind === 'esm' && m.specifier.startsWith('file:')));
     }

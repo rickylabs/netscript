@@ -237,6 +237,7 @@ Deno.test('db check starts without the modules of the database packages', async 
   assertEquals([...loaded].map((specifier) => specifier.split('/').at(-1)), [
     'db-check-fast-path.ts',
     'fast-schema-parser.ts',
+    'source-text.ts',
   ]);
 });
 
