@@ -12,6 +12,7 @@ import {
   PLUGIN_ADOPT_CATALOG,
   type PluginAdoptSpaceSpec,
 } from '../../src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts';
+import type { AdoptPrismaDatabaseResult } from '../../src/kernel/application/database/adopt-prisma-database.ts';
 import {
   ADMIN_URL,
   adoptTables,
@@ -56,6 +57,13 @@ async function adoptWithFirstVersion(database: AdoptTestDatabase): Promise<void>
   });
 }
 
+/** Read the lines of the lock notice that name work. */
+function readLockedWork({ preflight }: AdoptPrismaDatabaseResult): readonly string[] {
+  const [advice, ...work] = preflight.lockNotice.split('\n').map((line) => line.trim());
+  assertMatch(advice, /Run the command when the app is stopped or quiet\./);
+  return work;
+}
+
 Deno.test({
   name: 'db adopt gives spaces that its first version adopted the current definitions',
   ignore: !ADMIN_URL,
@@ -91,6 +99,12 @@ Deno.test({
             'ON DELETE SET NULL',
         },
       );
+      // The notice names the work of these statements, and not of another adoption.
+      assertEquals(readLockedWork(dry), [
+        'ns_auth checks all rows for a foreign key: "auth_accounts", "auth_sessions"',
+        'ns_sagas builds indexes: "netscript_command_outbox"',
+        'ns_workers checks all rows for a foreign key: "task_definitions"',
+      ]);
       assertEquals(await readDefinitions(database, SPACES), before);
 
       const declined = await adoptTables(database, {
@@ -154,7 +168,8 @@ CREATE TABLE "ns_auth"."auth_levels" ("level" integer PRIMARY KEY NOT NULL);
 CREATE INDEX "auth_users_level" ON "ns_auth"."auth_users" ("level");`,
     }, {
       id: '0003_fill',
-      sql: `UPDATE "ns_auth"."auth_users" SET "level" = 100 / length("name");
+      sql: `-- Every user gets a level.
+UPDATE "ns_auth"."auth_users" SET "level" = 100 / length("name");
 ALTER TABLE "ns_auth"."auth_users" ALTER COLUMN "level" SET NOT NULL;`,
     }],
     ns_sagas: [{
@@ -192,6 +207,10 @@ Deno.test({
           spaceId === 'ns_auth' ? ['0003_fill'] : migrations.map(({ id }) => id)
         ),
       );
+      assertEquals(readLockedWork(dry).filter((line) => line.startsWith('ns_auth')), [
+        'ns_auth checks all rows for another constraint: "auth_users"',
+        'ns_auth changes rows: "auth_users"',
+      ]);
       assertEquals([dry.exitCode, dry.preflight.blockers], [0, []]);
       const adopted = await adoptTables(database, { catalog: LONGER_CATALOG });
       assertEquals([adopted.exitCode, adopted.execution?.adoptedSpaces], [0, SPACES]);

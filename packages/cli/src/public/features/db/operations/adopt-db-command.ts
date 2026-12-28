@@ -3,7 +3,7 @@
  *
  * Presentation Cliffy command for `netscript db adopt` (0.0.x Prisma -> Drizzle PG 18).
  * Confines interactive `@cliffy/prompt` confirmation strictly to presentation, displaying
- * exact reconciliation SQL and PostgreSQL `ACCESS EXCLUSIVE` lock/rewrite notices first.
+ * exact reconciliation SQL and what the locks of PostgreSQL mean for the application first.
  */
 
 import { Command } from '@cliffy/command';

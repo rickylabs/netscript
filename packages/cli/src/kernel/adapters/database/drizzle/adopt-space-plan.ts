@@ -29,6 +29,7 @@ import {
 } from '../adoption/catalog/schema-catalog.ts';
 import { type CatalogInspector, ShadowStatementError } from '../adoption/catalog/shadow-schema.ts';
 import { quoteIdentifier } from '../adoption/drizzle/schema-code.ts';
+import type { TableWork } from './adopt-lock-notice.ts';
 import { rehearse, useSchema } from './adopt-rehearsal.ts';
 import {
   buildSpaceReconciliationStatements,
@@ -36,6 +37,7 @@ import {
   legacyColumnCast,
 } from './adopt-sql-builder.ts';
 import type { PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
+import { maskSql } from './source-text.ts';
 
 /** Marks a migration that PostgreSQL refuses inside a transaction. */
 const NO_TRANSACTION = /^[ \t]*--[ \t]*@netscript-no-transaction[ \t]*$/m;
@@ -55,6 +57,8 @@ export interface PlannedSpace {
   /** Statements that give an adopted space the definitions that it lacks. */
   readonly repairs: readonly string[];
   readonly steps: readonly AdoptStep[];
+  /** What the statements do with the rows of the tables. */
+  readonly work?: TableWork;
 }
 
 /** What stops the command. */
@@ -401,7 +405,7 @@ export async function planSpace(
 
   const schemaOf = (table: string): string =>
     starts && tablesInPublic.includes(table) ? 'public' : spaceId;
-  const rules = later.flat().some((statement) => CHANGES_ROWS.test(statement))
+  const rules = later.flat().some((statement) => CHANGES_ROWS.test(maskSql(statement)))
     ? wanted
     : mergeRules(wanted, final);
   const probes = buildRowProbes(live, rules, (table) => first.rowsOf(table, schemaOf(table)));
@@ -432,7 +436,13 @@ export async function planSpace(
       );
     }
   }
-  const refused = await rehearse(inspector, spec, { live, wanted, final }, first, later);
+  const { refused, work: tableWork } = await rehearse(
+    inspector,
+    spec,
+    { live, wanted, final },
+    first,
+    later,
+  );
   if (refused !== undefined) block(refused);
 
   const steps = pending.map(({ id, digest }, index) => ({
@@ -457,5 +467,6 @@ export async function planSpace(
     },
     repairs: starts ? [] : first.statements,
     steps,
+    ...(tableWork && { work: tableWork }),
   };
 }

@@ -18,12 +18,9 @@ import {
   changeSchema,
   inspectCatalog,
 } from '../adoption/catalog/shadow-schema.ts';
+import { describeLocks } from './adopt-lock-notice.ts';
 import { type AdoptFindings, type PlannedSpace, planSpace } from './adopt-space-plan.ts';
 import { PLUGIN_ADOPT_CATALOG, type PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
-
-const LOCK_NOTICE =
-  'PostgreSQL ALTER COLUMN TYPE conversions (timestamp(3) -> timestamptz(3), uuid -> varchar(191)) ' +
-  'rewrite affected plugin tables under an ACCESS EXCLUSIVE lock. Review planned SQL before confirming.';
 
 interface AdoptPlan {
   readonly report: AdoptPreflightReport;
@@ -69,7 +66,9 @@ async function planSpaces(
       spaces: spaces.map(({ plan }) => plan),
       ...findings,
       eventTriggers,
-      lockNotice: LOCK_NOTICE,
+      lockNotice: describeLocks(
+        spaces.flatMap(({ plan, work }) => work ? [[plan.spaceId, work] as const] : []),
+      ),
     },
   };
 }

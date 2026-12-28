@@ -35,7 +35,7 @@ const PREFLIGHT: AdoptPreflightReport = {
   duplicateTables: [],
   blockers: [],
   eventTriggers: [{ name: 'audit_ddl', event: 'ddl_command_end', function: 'audit.log_ddl' }],
-  lockNotice: 'ALTER COLUMN TYPE rewrites tables under ACCESS EXCLUSIVE lock.',
+  lockNotice: 'Queries wait.\n  ns_auth builds indexes: "auth_users"',
 };
 const BASELINE = { migration: '0001_init', digest: 'b'.repeat(64), status: 'recorded' } as const;
 const PLAN: AdoptSchemaPlan = {
@@ -150,7 +150,7 @@ Deno.test('the plan names the SQL, the models, the files and what only the datab
   const summary = formatAdoptConfirmationSummary(PREFLIGHT, PLAN);
   for (
     const line of [
-      'ACCESS EXCLUSIVE',
+      'LOCK NOTICE: Queries wait.\n  ns_auth builds indexes: "auth_users"\n',
       '  ALTER TABLE "public"."auth_users" SET SCHEMA "ns_auth";\n',
       '  "audit_ddl" (ddl_command_end) calls audit.log_ddl\n',
       '  Differs from the plugin: "auth_users" column "name"',

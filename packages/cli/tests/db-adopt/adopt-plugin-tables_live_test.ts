@@ -4,7 +4,7 @@
  *
  * Active when `DRIZZLE_POSTGRES_URL` is set.
  */
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
 import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import {
@@ -52,6 +52,11 @@ Deno.test({
       const adopted = await adoptTables(database);
       assertEquals(adopted.exitCode, 0);
       assertEquals(adopted.execution?.adoptedSpaces, SPACES);
+      assertStringIncludes(
+        adopted.preflight.lockNotice,
+        'ns_auth writes whole tables and their indexes again, for a new column or column type: ' +
+          '"auth_accounts", "auth_sessions", "auth_users", "auth_verifications"\n',
+      );
       await assertEqualsNewInstallation(database);
 
       const [job] = await database.run([

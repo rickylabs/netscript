@@ -106,6 +106,7 @@ export interface AdoptPreflightReport {
   readonly blockers: readonly AdoptBlocker[];
   /** Event triggers that run for each statement, also for the ones of this report. */
   readonly eventTriggers: readonly AdoptEventTrigger[];
+  /** What the locks mean for the application, and the work that makes them last. */
   readonly lockNotice: string;
 }
 
