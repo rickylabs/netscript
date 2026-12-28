@@ -27,6 +27,7 @@ import {
 import { createStreamDB } from '@durable-streams/state/db';
 import {
   buildStreamUrl,
+  createStreamReadFetch,
   defineStreamSchema,
   getStreamsAuth,
 } from '@netscript/plugin-streams-core';
@@ -42,12 +43,15 @@ export const %%SCHEMA_EXPORT%% = defineStreamSchema({
 });
 
 /** Create the live StreamDB collections for %%STREAM_PATH%%. */
-export function %%DB_EXPORT%%(options: { readonly baseUrl?: string } = {}) {
+export function %%DB_EXPORT%%(
+  options: { readonly baseUrl?: string; readonly fetch?: typeof globalThis.fetch } = {},
+) {
   return createStreamDB({
     streamOptions: {
       url: buildStreamUrl('%%STREAM_PATH%%', options.baseUrl),
       contentType: 'application/json',
       headers: getStreamsAuth(),
+      fetch: createStreamReadFetch(options.fetch),
     },
     state: %%SCHEMA_EXPORT%%,
   });

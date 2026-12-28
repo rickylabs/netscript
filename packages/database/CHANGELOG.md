@@ -6,6 +6,10 @@
   outside the `search_path` of the connection. The stores check the name and quote it in every
   statement.
 - A relay without `recovery` skips parked outbox rows.
+- Add `db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, non-retryable) and `db.query.failed`
+  (HTTP 500 `INTERNAL_SERVER_ERROR`, non-retryable) to `DbErrorCode` so invalid data inputs,
+  schema faults, raised SQL exceptions, and unclassified query failures no longer collapse into
+  retryable `db.connection.unavailable` responses.
 
 - Prisma transaction admission failures with code `P2028` and no SQLSTATE are retryable
   before callback entry. The same code at commit remains non-retryable.

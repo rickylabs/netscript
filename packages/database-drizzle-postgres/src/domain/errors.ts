@@ -1,29 +1,11 @@
 import { DbError } from '@netscript/database/contracts';
-
-const CONNECTION_UNAVAILABLE_CODES = new Set([
-  '08000',
-  '08001',
-  '08003',
-  '08006',
-  '08007',
-  '57P01',
-  '57P02',
-  '57P03',
-]);
-
-const DIRECT_SQLSTATE_MAP: ReadonlyMap<
-  string,
-  import('@netscript/database/contracts').DbErrorCode
-> = new Map([
-  ['23505', 'db.constraint.unique'],
-  ['23503', 'db.constraint.foreign_key'],
-  ['23514', 'db.constraint.check'],
-  ['23502', 'db.constraint.check'],
-  ['40001', 'db.tx.serialization_failure'],
-  ['40P01', 'db.tx.deadlock_detected'],
-  ['57014', 'db.connection.timeout'],
-  ['QUERY_TIMEOUT', 'db.connection.timeout'],
-]);
+import { classifySqlstate } from '@netscript/database-drizzle';
+import {
+  CONNECTION_DRIVER_CODES,
+  DENO_CONNECTION_ERROR_NAMES,
+  DRIZZLE_CONNECTION_LOST,
+  TIMEOUT_DRIVER_CODES,
+} from './error-codes.ts';
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -60,43 +42,73 @@ export function raisedByMigration(error: unknown): MigrationRaisedError | undefi
   return text.length ? new MigrationRaisedError(text.join('\n')) : undefined;
 }
 
-function isAbortOrTimeout(entry: unknown): boolean {
+function hasDrizzleConnectionLostMark(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null) return false;
+  try {
+    return DRIZZLE_CONNECTION_LOST in entry;
+  } catch {
+    return false;
+  }
+}
+
+function isDrizzleQueryWrapper(entry: unknown): boolean {
+  if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && message.startsWith('Failed query:');
+}
+
+function isStructuredTimeout(entry: unknown): boolean {
   const name = readProp(entry, 'name');
-  if (name === 'AbortError' || name === 'TimeoutError') return true;
+  if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') return true;
   const code = readProp(entry, 'code');
-  if (code === 'QUERY_TIMEOUT' || code === 'ETIMEDOUT') return true;
+  return typeof code === 'string' && TIMEOUT_DRIVER_CODES.has(code);
+}
+
+function isStructuredConnectionLost(entry: unknown): boolean {
+  if (hasDrizzleConnectionLostMark(entry)) return true;
+  const name = readProp(entry, 'name');
+  if (typeof name === 'string' && DENO_CONNECTION_ERROR_NAMES.has(name)) return true;
+  const code = readProp(entry, 'code');
+  if (
+    typeof code === 'string' &&
+    (CONNECTION_DRIVER_CODES.has(code) || code.startsWith('ERR_TLS_') ||
+      code.startsWith('ERR_SSL_'))
+  ) {
+    return true;
+  }
+  if (name === 'InvalidData') {
+    const message = readProp(entry, 'message');
+    if (
+      typeof message === 'string' && /invalid peer certificate|tls|ssl|handshake/i.test(message)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesTimeoutText(entry: unknown): boolean {
+  if (isDrizzleQueryWrapper(entry)) return false;
   const message = readProp(entry, 'message');
   return typeof message === 'string' &&
     /timed?\s*out|abort(?:ed)?|cancel(?:ed|led)?/i.test(message);
 }
 
-function looksLikeConnectionLost(entry: unknown): boolean {
-  const code = readProp(entry, 'code');
-  if (
-    typeof code === 'string' &&
-    (CONNECTION_UNAVAILABLE_CODES.has(code) ||
-      ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND', 'EHOSTUNREACH'].includes(code))
-  ) {
-    return true;
-  }
+function matchesConnectionLostText(entry: unknown): boolean {
+  if (isDrizzleQueryWrapper(entry)) return false;
   const message = readProp(entry, 'message');
   return typeof message === 'string' &&
-    /connection\s+(?:lost|closed|terminated|ended)|socket\s+(?:closed|ended|reset)|unexpected\s+eof/i
+    /connection\s+(?:is\s+)?(?:lost|closed|terminated|ended|refused)|socket\s+(?:closed|ended|reset)|unexpected\s+eof|pool\s+is\s+closed|pool\s+(?:is\s+)?exhausted|too\s+many\s+connections|server\s+closed\s+the\s+connection|endpoint\s+(?:is|has\s+been)\s+disabled|tls\s+handshake|ssl\s+handshake/i
       .test(message);
 }
 
-function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
-  for (const entry of chain) {
-    const routine = readProp(entry, 'routine');
-    if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
-      return true;
-    }
-    const message = readProp(entry, 'message');
-    if (typeof message === 'string' && /row-level security policy/i.test(message)) {
-      return true;
-    }
+function hasRlsPolicyEvidence(entry: unknown): boolean {
+  const routine = readProp(entry, 'routine');
+  if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
+    return true;
   }
-  return false;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && /row-level security policy/i.test(message);
 }
 
 /**
@@ -123,7 +135,7 @@ export function mapPostgresError(
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   return knownPostgresError(error, context) ??
-    new DbError('db.connection.unavailable', registeredNames(context));
+    new DbError('db.query.failed', registeredNames(context));
 }
 
 type ErrorContext = NonNullable<Parameters<typeof mapPostgresError>[1]>;
@@ -147,39 +159,63 @@ export function knownPostgresError(
   }
   const names = registeredNames(context);
 
-  let sawConnectionLost = false;
-  let sawAbortOrTimeout = false;
   let sqlstate: string | undefined;
+  let sqlstateRoutine: string | undefined;
+  let sqlstateEntry: unknown;
+  let hasAnyCode = false;
+  let sawStructuredConnectionLost = false;
+  let sawStructuredTimeout = false;
 
   for (const entry of chain) {
     const code = readProp(entry, 'code');
-    if (
-      typeof code === 'string' && sqlstate === undefined &&
-      (DIRECT_SQLSTATE_MAP.has(code) || code === '42501' || CONNECTION_UNAVAILABLE_CODES.has(code))
-    ) {
-      sqlstate = code;
+    if (typeof code === 'string' && code.length > 0) {
+      hasAnyCode = true;
+      if (
+        sqlstate === undefined &&
+        !CONNECTION_DRIVER_CODES.has(code) &&
+        !TIMEOUT_DRIVER_CODES.has(code) &&
+        classifySqlstate(code) !== undefined
+      ) {
+        sqlstate = code;
+        sqlstateEntry = entry;
+        const routine = readProp(entry, 'routine');
+        sqlstateRoutine = typeof routine === 'string' && routine.length > 0 ? routine : undefined;
+      }
     }
-    if (looksLikeConnectionLost(entry)) sawConnectionLost = true;
-    if (isAbortOrTimeout(entry)) sawAbortOrTimeout = true;
+    if (isStructuredConnectionLost(entry)) sawStructuredConnectionLost = true;
+    if (isStructuredTimeout(entry)) sawStructuredTimeout = true;
   }
 
-  if (context.commitPhase && (sawConnectionLost || sawAbortOrTimeout)) {
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine from the same entry), never by message text.
+  if (sqlstate !== undefined) {
+    if (sqlstate === '42501' && context.rlsContext && hasRlsPolicyEvidence(sqlstateEntry)) {
+      return new DbError('db.rls.denied', names);
+    }
+    const mapped = classifySqlstate(sqlstate, { routine: sqlstateRoutine })!;
+    if (
+      context.commitPhase &&
+      (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
+    ) {
+      return new DbError('db.tx.unknown_commit_outcome', names);
+    }
+    return new DbError(mapped, names);
+  }
+
+  let sawConnectionLost = sawStructuredConnectionLost;
+  let sawTimeout = sawStructuredTimeout;
+
+  // Text may decide only when the error chain carries no code.
+  if (!hasAnyCode && !sawConnectionLost && !sawTimeout) {
+    for (const entry of chain) {
+      if (matchesConnectionLostText(entry)) sawConnectionLost = true;
+      if (matchesTimeoutText(entry)) sawTimeout = true;
+    }
+  }
+
+  if (context.commitPhase && (sawConnectionLost || sawTimeout)) {
     return new DbError('db.tx.unknown_commit_outcome', names);
   }
-  if (sqlstate !== undefined) {
-    const direct = DIRECT_SQLSTATE_MAP.get(sqlstate);
-    if (direct) return new DbError(direct, names);
-    if (sqlstate === '42501') {
-      return new DbError(
-        context.rlsContext && hasRlsPolicyEvidence(chain) ? 'db.rls.denied' : 'db.policy.denied',
-        names,
-      );
-    }
-    if (CONNECTION_UNAVAILABLE_CODES.has(sqlstate)) {
-      return new DbError('db.connection.unavailable', names);
-    }
-  }
-  if (sawAbortOrTimeout) return new DbError('db.connection.timeout', names);
+  if (sawTimeout) return new DbError('db.connection.timeout', names);
   if (sawConnectionLost) return new DbError('db.connection.unavailable', names);
   return undefined;
 }

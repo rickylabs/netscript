@@ -1,7 +1,7 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
-import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
+import { mapPostgresError } from '../domain/errors.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -254,7 +254,7 @@ export function buildPostgresSpaceHandle<
                     space: descriptor.id,
                     rlsContext: rlsActive,
                   };
-                  throw knownPostgresError(error, context) ?? error;
+                  throw mapPostgresError(error, context);
                 }
               })
               : await execQuery();

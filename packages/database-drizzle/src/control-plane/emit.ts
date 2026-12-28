@@ -2,6 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import { migrationDigest, normalizeSql } from '../domain/digest.ts';
 import { distinct, identifier } from '../domain/order.ts';
 import { localId } from '../domain/migration-plan.ts';
+import { acceptedMode } from '../application/migration-step-error.ts';
 import type { SpaceDialect } from '../domain/space.ts';
 import { adapterCommand, splitSqlForDialect } from '../domain/split.ts';
 import { normalizeFields } from '../dto/wire.ts';
@@ -37,7 +38,7 @@ export interface GeneratedSpace {
   readonly 'migrations.generated.ts': string;
 }
 
-function journal(dialect: SpaceDialect, input: SpaceEmission['migrations']) {
+function journal(dialect: SpaceDialect, space: string, input: SpaceEmission['migrations']) {
   if (!Array.isArray(input)) throw new TypeError('Expected migrations.');
   const seen = new Set<string>();
   return Array.from(input, ({ id, sql }: SpaceEmission['migrations'][number]) => {
@@ -46,6 +47,7 @@ function journal(dialect: SpaceDialect, input: SpaceEmission['migrations']) {
     if (seen.has(id) || !statements.length || statements.some(adapterCommand)) {
       throw new TypeError('Invalid migration.');
     }
+    acceptedMode(dialect, space + '.' + id, sql);
     seen.add(id);
     return { id, sql: normalizeSql(sql) };
   });
@@ -78,7 +80,7 @@ export async function emitSpace(input: SpaceEmission): Promise<GeneratedSpace> {
   }
   const dependencies = [...distinct(dependsOn)].sort();
   if (dependencies.includes(id)) throw new TypeError('Circular dependency.');
-  const steps = journal(dialect, migrations);
+  const steps = journal(dialect, id, migrations);
   const names = Object.keys(entities).sort();
   if (!names.length) throw new TypeError('Expected at least one entity.');
   const types: string[] = [];

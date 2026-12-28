@@ -54,12 +54,13 @@ resolve the same package exports when running under Node.
 | To | Import from | Call |
 | --- | --- | --- |
 | Declare tables, views and extensions | `@netscript/database-drizzle` | `defineDbSpace`, `defineView`, `pgExtension` |
+| Classify a SQLSTATE into a `DbErrorCode` | `@netscript/database-drizzle` | `classifySqlstate` |
 | Validate requests and page through PostgreSQL rows | `@netscript/database-drizzle/dto` | `crudSchemas`, `wireCodec`, `cursorPage` |
 | Check a query before it runs | `@netscript/database-drizzle/hooks` | `createDbHooks` |
 | Record a span for each query | `@netscript/database-drizzle/telemetry` | `databaseTelemetry` |
 | Measure a reserved connection | `@netscript/database-drizzle/telemetry` | `instrument` |
 | Review changes for one target | `@netscript/database-drizzle/migrations` | `createMigrationPort` |
-| Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit` |
+| Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit`, `recordMigrations` |
 
 Keep Drizzle and Kit on the server. Import the generated `dto.ts` in the browser.
 It uses only Zod. Use `wireCodec` on the server to convert wire values to native
@@ -77,7 +78,10 @@ const payload = price.encode(row);
 
 Pass `databaseTelemetry()` to a target. Each query then has a span with the target, the space, the
 command, the table, the duration and the code of an error, and a metric with its duration. A span
-contains no value of a row or a request. `enabled: false` turns both off.
+contains no value of a row or a request. `enabled: false` turns both off. When registering explicit
+operations with `instrument()`, pass `dialect` to set `db.system.name` (`postgresql`, `mysql`,
+`microsoft.sql_server` or `sqlite`); when `dialect` is omitted, `instrument()` defaults to
+`postgresql` and dialect adapters bind their own dialect automatically.
 
 In development the span also has the statement in `db.query.text`. Placeholders stay, a literal value
 appears as `?`, and comments are removed. `queryText: false` leaves the statement out. A process runs
@@ -98,7 +102,8 @@ function telemetry(spaces: readonly DbSpaceDescriptor[]) {
 The root, `/dto` and `/hooks` run in memory. The telemetry exporter and migration
 store need permissions for their configured destinations. Only the adapter needs
 database access to apply a reviewed plan. It must lock the target and commit each
-migration and journal entry together.
+migration and journal entry together. For a concurrent PostgreSQL index, it writes
+the journal entry after it has checked the index.
 
 In `/control-plane`, the emitters return text in memory. Kit executes trusted
 schema code and needs environment access and read and write access to temporary

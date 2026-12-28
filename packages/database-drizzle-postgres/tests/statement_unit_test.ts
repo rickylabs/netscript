@@ -127,7 +127,10 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [Object.assign(new Error('mk7f3a'), { code: 'ECONNRESET' }), 'db.connection.unavailable'],
       [new Error('mk7f3a', { cause: { code: '08006' } }), 'db.connection.unavailable'],
       [new Error('Connection terminated by mk7f3a'), 'db.connection.unavailable'],
-      [Object.assign(new Error('mk7f3a'), { code: '22P02' }), 'unknown'],
+      [Object.assign(new Error('mk7f3a'), { code: '22003' }), 'db.query.invalid_input'],
+      [Object.assign(new Error('mk7f3a'), { code: '22P02' }), 'db.query.invalid_input'],
+      [Object.assign(new Error('mk7f3a'), { code: '42601' }), 'db.query.failed'],
+      [Object.assign(new Error('mk7f3a'), { code: 'P0001' }), 'db.query.failed'],
     ] as const
   ) {
     for (const throws of [true, false]) {
@@ -138,7 +141,7 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       const failing = { ...client, rawConnection: { query } } as unknown as typeof client;
       const db = createGuardedDrizzleDatabase(failing, { ...guard, telemetry });
       const caught = await assertRejects(async () => await db.select().from(members), DbError);
-      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
+      assertEquals(caught.code, code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }

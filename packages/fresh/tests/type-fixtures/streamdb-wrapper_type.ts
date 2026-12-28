@@ -8,6 +8,7 @@ import {
 } from '@netscript/fresh/streams';
 import type {
   CreateNetScriptStreamEventSourceOptionsV1,
+  NetScriptStreamDBFailure,
   NetScriptStreamDBReconnectOptions,
   NetScriptStreamDBStatus,
 } from '@netscript/fresh/streams';
@@ -85,6 +86,25 @@ void wrappedPerson;
 const reconnect: NetScriptStreamDBReconnectOptions = { maxRetries: 2 };
 const status: NetScriptStreamDBStatus | undefined = wrapped.status;
 const preload: (() => Promise<void>) | undefined = wrapped.preload;
+const withFetch = createNetScriptStreamDB({
+  baseUrl: 'https://streams.example.test',
+  streamPath: '/people-fetch',
+  schema: state,
+  fetch: (input, init) => fetch(input, { ...init, credentials: 'include' }),
+});
+const unsubscribe: (() => void) | undefined = withFetch.onStatusChange?.(
+  (next: NetScriptStreamDBStatus) => void next,
+);
+const unsubscribeFailure: (() => void) | undefined = withFetch.onStatusChange?.(
+  (next, failure) => {
+    const cause: NetScriptStreamDBFailure | undefined = failure;
+    if (next === 'failed' && cause?.restartable) withFetch.restart?.();
+  },
+);
+void unsubscribeFailure;
+const restarted: boolean | undefined = withFetch.restart?.();
+void unsubscribe;
+void restarted;
 void reconnect;
 void status;
 void preload;

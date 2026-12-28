@@ -10,7 +10,7 @@ import {
   type PostgresPreparedQuery,
   PostgresSession,
 } from 'drizzle-orm/postgres';
-import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
+import { mapPostgresError } from '../domain/errors.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
@@ -72,9 +72,9 @@ export function observedQuery<T>(
       try {
         return await exec();
       } catch (error) {
-        // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+        // The span of a failed query has the same DbError code that the caller gets.
         const context = { target: query.target, space: query.space, rlsContext: rlsActive };
-        throw knownPostgresError(error, context) ?? error;
+        throw mapPostgresError(error, context);
       }
     });
   }
