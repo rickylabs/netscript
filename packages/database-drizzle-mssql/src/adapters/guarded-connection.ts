@@ -3,7 +3,18 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type NodeMsSqlDatabase } from 'drizzle-orm/node-mssql';
 import type mssql from 'mssql';
-import { knownMssqlError, mapMssqlError } from '../domain/errors.ts';
+import { mapMssqlError } from '../domain/errors.ts';
+
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindMssqlTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'mssql') => DbInstrumentation).call(telemetry, 'mssql')
+    : telemetry;
+}
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and RQBv2 gating. */
 export interface MssqlDispatchGuard {
@@ -88,6 +99,7 @@ export function createGuardedMssqlDatabase(
   guard: MssqlDispatchGuard,
 ): NodeMsSqlDatabase {
   const source = requestSource as Pick<mssql.ConnectionPool, 'request'>;
+  const telemetry = bindMssqlTelemetry(guard.telemetry);
 
   async function dispatch<T>(
     sqlText: string,
@@ -114,11 +126,11 @@ export function createGuardedMssqlDatabase(
         guard.onAbort?.();
       });
     try {
-      const operationName = guard.telemetry?.operation
-        ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
+      const operationName = telemetry?.operation
+        ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = guard.telemetry && operationName
-        ? await guard.telemetry.observe(
+      const result = telemetry && operationName
+        ? await telemetry.observe(
           operationName,
           {
             rlsActive: false,
@@ -130,8 +142,8 @@ export function createGuardedMssqlDatabase(
             try {
               return await run();
             } catch (error) {
-              // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
-              throw knownMssqlError(error, { target: guard.target, space: guard.space }) ?? error;
+              // The span of a failed query has the same DbError code that the caller gets.
+              throw mapMssqlError(error, { target: guard.target, space: guard.space });
             }
           },
         )

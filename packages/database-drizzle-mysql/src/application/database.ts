@@ -2,6 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
+import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { mysqlCapabilities, resolveMysqlConnection } from '../domain/capabilities.ts';
 import { mapMysqlError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
@@ -22,6 +23,17 @@ import type {
   MysqlTargetConfig,
   MysqlTargetOptions,
 } from './types.ts';
+
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindMysqlTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'mysql') => DbInstrumentation).call(telemetry, 'mysql')
+    : telemetry;
+}
 
 export { unwrapMysqlDrizzle };
 export type {
@@ -140,7 +152,7 @@ export function buildMysqlDatabaseDefinition<
           pool,
           scope: createTransactionScope(name),
           hooks: cfg.hooks,
-          telemetry: cfg.telemetry,
+          telemetry: bindMysqlTelemetry(cfg.telemetry),
           defaultOperation: cfg.defaultOperation,
           spacesById,
           connectedClients: new WeakSet(),

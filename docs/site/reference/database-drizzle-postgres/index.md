@@ -64,7 +64,7 @@ and on RLS spaces with `db.capability.unsupported`.
 | `PostgresSpaceHandle` | Per-space execution handle (`execute`, `pipeline`, `parallel`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `PostgresDatabase` for one authorized space inside an active transaction. |
 | `postgresCapabilities` | Static verified `DbCapabilities` record for the PostgreSQL 18 pure TypeScript transport. |
-| `mapPostgresError` | Map driver errors, SQLSTATE codes, timeouts and lost commits into sanitized `DbError` instances without raw SQL or details. |
+| `mapPostgresError` | Map driver errors, SQLSTATE codes (constraints, data errors, outages, timeouts, schema faults and raised SQL exceptions) and lost commits into sanitized `DbError` instances without raw SQL or details. |
 | `createSystemDbCapability`, `SystemDbCapability`, `SystemDbRunOptions` | Run allowlisted cross-tenant operations with mandatory non-empty actor and fail-closed durable auditing. |
 | `createPostgresAuditSink`, `SystemDbAuditSink`, `SystemDbAuditEntry` | Commit durable audit records out-of-band via `outsideTransaction` so entries survive callback rollbacks. |
 

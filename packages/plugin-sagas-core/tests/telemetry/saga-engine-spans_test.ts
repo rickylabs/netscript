@@ -536,6 +536,48 @@ Deno.test('createSagaRuntime threads native instrumentation into the saga engine
   }
 });
 
+Deno.test('SagaEngine.classifyRetry gives outages and unknown DbErrors all attempts and ends data errors at the attempt limit', async () => {
+  const { DbError } = await import('@netscript/database/contracts');
+  const engine = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: [],
+    },
+  });
+  const outage = new DbError('db.connection.unavailable');
+  const queryFailed = new DbError('db.query.failed');
+  const invalidInput = new DbError('db.query.invalid_input');
+
+  // Outages and unclassified DbErrors keep all configured attempts before stopping at the limit.
+  assertEquals(engine.classifyRetry(outage, 1).retryable, true);
+  assertEquals(engine.classifyRetry(outage, 2).retryable, true);
+  assertEquals(engine.classifyRetry(outage, 3).retryable, false);
+
+  assertEquals(engine.classifyRetry(queryFailed, 1).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 2).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 3).retryable, false);
+
+  // Data errors also terminate at the configured attempt limit rather than looping forever.
+  assertEquals(engine.classifyRetry(invalidInput, 1).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 2).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 3).retryable, false);
+
+  // Explicit nonRetryableErrorTypes excluding DbError still applies on next.
+  const restricted = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: ['DbError'],
+    },
+  });
+  assertEquals(restricted.classifyRetry(outage, 1).retryable, false);
+});
+
 class RecordingTelemetry {
   readonly spans: RecordingSpan[] = [];
   readonly durations: Array<{

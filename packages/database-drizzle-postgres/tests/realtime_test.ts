@@ -1408,7 +1408,8 @@ Deno.test({
         DbError,
       );
       assertEquals(throwingFatalHit, true);
-      assertEquals(preservedErr.code, 'db.connection.unavailable');
+      // The error of the app's own deliver callback is no database outage.
+      assertEquals(preservedErr.code, 'db.query.failed');
       assertEquals(await countSlots(snapProj.slotName), 0);
 
       // 5e. If slot cleanup cannot connect (e.g. REPLICATION revoked mid-backfill), emit

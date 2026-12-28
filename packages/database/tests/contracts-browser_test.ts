@@ -34,6 +34,8 @@ Deno.test('requireRow returns the same first row and reports the missing resourc
 Deno.test('database transport errors have an exhaustive mapping and no driver details', () => {
   const expected: Record<DbErrorCode, [number, string]> = {
     'db.query.not_found': [404, 'NOT_FOUND'],
+    'db.query.invalid_input': [400, 'BAD_REQUEST'],
+    'db.query.failed': [500, 'INTERNAL_SERVER_ERROR'],
     'db.constraint.unique': [409, 'CONFLICT'],
     'db.constraint.foreign_key': [400, 'BAD_REQUEST'],
     'db.constraint.check': [400, 'BAD_REQUEST'],
