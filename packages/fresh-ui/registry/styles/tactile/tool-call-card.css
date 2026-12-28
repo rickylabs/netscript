@@ -1,0 +1,18 @@
+.ns-tool-call {
+  background: var(--ns-tactile-surface-well);
+  box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+    var(--ns-tactile-inset-highlight);
+  border-color: var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-input);
+  & summary {
+    min-block-size: 44px;
+  }
+  & .ns-tool-call__panel {
+    background: none;
+  }
+  & .ns-tool-call__io {
+    background: var(--ns-tactile-surface-base);
+    border-radius: var(--ns-radius-input);
+    color: var(--ns-tactile-text-body);
+  }
+}

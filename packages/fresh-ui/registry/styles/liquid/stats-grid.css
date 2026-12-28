@@ -1,5 +1,5 @@
 /* A four-figure report with a primary trend gets one full-width headline. */
-.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
+.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4 of .ns-stats-grid__card) > .ns-stats-grid__sparkline) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 
   & > .ns-stats-grid__card {
