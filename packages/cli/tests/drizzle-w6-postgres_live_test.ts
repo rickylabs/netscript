@@ -10,6 +10,10 @@
 import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
 import { join, resolve, toFileUrl } from '@std/path';
 import { sql } from 'drizzle-orm';
+import {
+  createPostgresCommandClient,
+  createPostgresCommandOutboxRelayStore,
+} from '@netscript/database/commands/postgres';
 import { DbError } from '@netscript/database/contracts';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { generateDrizzleAppSpaceBundle } from '../src/kernel/templates/drizzle/generate-drizzle-workspace.ts';
@@ -920,6 +924,15 @@ model Invoice {
               INSERT INTO "public"."trigger_definitions" ("id", "name", "type", "tags", "updated_at")
               VALUES ('webhook-1', 'Webhook 1', 'webhook', NULL, TIMESTAMP '2026-01-15 12:34:56.000')
             `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."netscript_command_outbox" (
+                "id", "execution_id", "command_name", "command_version", "destination", "topic",
+                "payload_json", "dedupe_key", "correlation_id", "available_at"
+              ) VALUES (
+                'msg_1', 'exec_1', 'OrderSaga', 1, 'workers', 'order', '{}', 'dedupe_1', 'corr_1',
+                TIMESTAMP '2026-01-15 12:00:00.000'
+              )
+            `));
           });
         } finally {
           await owner.close();
@@ -1206,6 +1219,22 @@ model Invoice {
           'db check --live post-adopt parity',
         );
         assertEquals(parityJson.ok, true);
+
+        // The moved outbox serves the recovery relay, so adoption ran every saga migration.
+        await using commands = createPostgresCommandClient({ connectionString: dbUrl });
+        const relay = createPostgresCommandOutboxRelayStore(commands.transactions, {
+          transactionTimeoutMs: 5000,
+          schema: 'ns_sagas',
+          recovery: true,
+          root: commands.root,
+        });
+        const signal = AbortSignal.timeout(10_000);
+        assertEquals((await relay.nextDue(null, signal)).deliveryInMs, 0);
+        const claimed = await relay.claimDue(
+          { limit: 8, leaseMs: 5000, claimToken: 'adopted', maxRecoveries: 3 },
+          signal,
+        );
+        assertEquals(claimed.map(({ id }) => id), ['msg_1']);
 
         // 7. Re-run db adopt --yes --json -> exit 0, all 4 spaces idempotently skipped!
         const resumed = await runCli([
