@@ -65,6 +65,8 @@ export type KitRequest =
       readonly operation: 'generate';
       readonly schema: string;
       readonly migrations: StagedFiles;
+      /** IDs of all entries that `recordMigrations` returned for these migrations. */
+      readonly recorded?: readonly string[];
       readonly name: string;
       readonly fixConflicts?: boolean;
       readonly hints?: readonly KitDecision[];

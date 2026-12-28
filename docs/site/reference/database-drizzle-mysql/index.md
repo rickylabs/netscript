@@ -57,7 +57,7 @@ pool slot. PostgreSQL-only features (`rls`, `adoptPublic`, `extensions`, `cdc`, 
 | `MysqlSpaceHandle` | Per-space execution handle (`execute`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `MySql2Database` for one authorized space inside an active transaction. |
 | `mysqlCapabilities` | Static verified `DbCapabilities` record for the MySQL 8.0 and 8.4 adapter (`skipLocked: true`, `schemas: false`). |
-| `mapMysqlError` | Map `mysql2` and Drizzle errors, SQLSTATE/errno codes, deadlocks and lost commits into sanitized `DbError` instances. |
+| `mapMysqlError` | Map `mysql2` and Drizzle errors, SQLSTATE/errno codes (constraints, data errors, outages, timeouts, deadlocks and schema faults) and lost commits into sanitized `DbError` instances. |
 
 ## Migrations
 

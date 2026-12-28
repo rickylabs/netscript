@@ -2,6 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { DbOperations, DbTransactionHandle } from '@netscript/database/ports';
 import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
+import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { resolveSqliteLocation, sqliteCapabilities } from '../domain/capabilities.ts';
 import { mapSqliteError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
@@ -20,6 +21,17 @@ import type {
   SqliteTargetConfig,
   SqliteTargetOptions,
 } from './types.ts';
+
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindSqliteTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'sqlite') => DbInstrumentation).call(telemetry, 'sqlite')
+    : telemetry;
+}
 
 export { unwrapSqliteDrizzle };
 export type {
@@ -140,7 +152,7 @@ export function buildSqliteDatabaseDefinition<
           connection,
           scope: createTransactionScope(name),
           hooks: cfg.hooks,
-          telemetry: cfg.telemetry,
+          telemetry: bindSqliteTelemetry(cfg.telemetry),
           defaultOperation: cfg.defaultOperation,
           spacesById,
           connectedObserved: false,

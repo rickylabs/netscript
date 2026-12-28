@@ -156,14 +156,14 @@ async function openSyncBackend(config: {
       try {
         return await db.pull();
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
     async push(): Promise<void> {
       try {
         await db.push();
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
     async status(): Promise<TursoSyncStatus> {
@@ -182,7 +182,7 @@ async function openSyncBackend(config: {
           lastRevision: raw.revision ?? null,
         });
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
   });
@@ -280,7 +280,7 @@ export async function openTursoConnection(config: {
       backend = await openLocalBackend(config);
     }
   } catch (error) {
-    throw mapTursoError(error, { target: config.target });
+    throw mapTursoError(error, { target: config.target, mode: config.mode });
   }
 
   let closed = false;
@@ -321,7 +321,7 @@ export async function openTursoConnection(config: {
     try {
       return await raceWithAbort(work(), signal, config.target);
     } catch (error) {
-      throw mapTursoError(error, { target: config.target });
+      throw mapTursoError(error, { target: config.target, mode: backend.mode });
     }
   }
 

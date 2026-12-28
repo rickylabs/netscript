@@ -37,7 +37,9 @@ export declare namespace DbOperations {
     readonly baselineDigest: string;
     /** Ordered migration identifiers and immutable content digests. */
     readonly migrations: readonly { readonly id: string; readonly digest: string }[];
-    /** Digest over the target, baseline, spaces and ordered migrations. */
+    /** Migrations that run outside a transaction. Absent when there is none. */
+    readonly withoutTransaction?: readonly string[];
+    /** Digest over all other fields. */
     readonly digest: string;
   }
 
@@ -57,6 +59,8 @@ export declare namespace DbOperations {
     readonly planDigest: string;
     /** Identifiers of committed migrations in order. */
     readonly applied: readonly string[];
+    /** Applied migrations whose index an earlier run had built. Absent when there is none. */
+    readonly alreadyBuilt?: readonly string[];
   }
 
   /** Schema drift without catalog or SQL text. */

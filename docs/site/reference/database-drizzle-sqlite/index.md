@@ -57,7 +57,7 @@ fail closed with `db.capability.unsupported`.
 | `SqliteSpaceHandle` | Per-space execution handle (`execute`) exposed on `db.spaces`. |
 | `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `SqliteRemoteDatabase` for one authorized space inside an active transaction. |
 | `sqliteCapabilities` | Static verified `DbCapabilities` record for the `node:sqlite` adapter (`returning: true`, `schemas: false`). |
-| `mapSqliteError` | Map SQLite constraint, busy, lock, read-only and timeout errors into sanitized `DbError` instances. |
+| `mapSqliteError` | Map SQLite constraint, data, busy, lock, storage outage, corruption, read-only, schema and timeout errors into sanitized `DbError` instances. |
 
 ## Migrations
 

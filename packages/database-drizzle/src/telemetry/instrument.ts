@@ -2,6 +2,7 @@ import { context, createContextKey, SpanKind, SpanStatusCode } from '@openteleme
 import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createPlugin } from '../adapters/drizzle-telemetry.ts';
 import { identifier, physicalName } from '../domain/order.ts';
+import type { SpaceDialect } from '../domain/space.ts';
 import type { TelemetrySink } from '../ports/telemetry-sink.ts';
 import { createMetrics, safely } from './metrics.ts';
 import {
@@ -10,17 +11,26 @@ import {
   type DbOperation,
   type DbQueryRecord,
   type DbQueryScope,
+  dbSystemName,
   registry,
 } from './sanitize.ts';
 import type { Relations } from './names.ts';
 import { cleanStatement } from './statement.ts';
 
-/** Trusted server configuration for one PostgreSQL target. */
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+/** Trusted server configuration for one database target. */
 export interface DbTelemetryOptions {
   /** Logical target name. */
   readonly target: string;
   /** Database name, without host or credentials. */
   readonly database: string;
+  /**
+   * SQL dialect of the target, mapped to `db.system.name` (`postgresql`, `mysql`,
+   * `microsoft.sql_server`, or `sqlite`). Defaults to `'postgres'`; dialect adapters
+   * fill in their own dialect automatically when omitted.
+   */
+  readonly dialect?: SpaceDialect;
   /** Explicit registry. Per-query code selects a key only. */
   readonly operations: readonly DbOperation[];
   /** NetScript meter adapter. */
@@ -108,9 +118,10 @@ export interface DbInstrumentation {
 }
 
 /**
- * Register a fixed set of PostgreSQL operations. Use one plugin per connection
- * and run each physical operation through that connection's exclusive binding.
- * @param options Registered descriptors and the service's telemetry providers.
+ * Register a fixed set of database operations for one target. Pass the returned
+ * instrumentation to a dialect target, or use one plugin per reserved PostgreSQL
+ * connection through `connection()`.
+ * @param options Registered descriptors, optional dialect, and telemetry providers.
  * @returns A telemetry port shared by connections for this target.
  * @example
  * ```ts
@@ -125,7 +136,8 @@ export interface DbInstrumentation {
 export function instrument(options: DbTelemetryOptions): DbInstrumentation {
   return createInstrumentation({
     ...options,
-    system: 'postgresql',
+    system: dbSystemName(options.dialect ?? 'postgres'),
+    explicitSystem: options.dialect !== undefined,
     target: identifier(options.target),
     database: physicalName(options.database),
     lookup: registry(options.operations),
@@ -153,9 +165,11 @@ function recordedTargets(active: ReturnType<typeof context.active>): readonly st
 }
 
 /** Checked configuration of one instrumentation. */
-export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations'> {
+export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations' | 'dialect'> {
   /** Value of `db.system.name`. */
   readonly system: string;
+  /** When `true`, dialect adapters keep `system` unchanged instead of filling in their own dialect. */
+  readonly explicitSystem?: boolean;
   /** Return a registered operation or throw. */
   readonly lookup: (name: string) => DbOperation;
   /** Tables that a statement can name, with their columns. */
@@ -166,83 +180,27 @@ export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operati
 
 /** Build the instrumentation from a checked configuration. */
 export function createInstrumentation(config: InstrumentationConfig): DbInstrumentation {
-  const { system, target, database, lookup, relations, automatic, tracer, log } = config;
-  const metrics = createMetrics(config.meter, system, target);
+  const {
+    system: initialSystem,
+    explicitSystem = true,
+    target,
+    database,
+    lookup,
+    relations,
+    automatic,
+    tracer,
+    log,
+  } = config;
+  const metrics = createMetrics(config.meter, initialSystem, target);
   // Decided once. A later change of the environment cannot turn the text on.
   const showsText = config.queryText !== false && isDevelopmentRun();
-  const described = new Map<DbOperation, [Attributes[], Attributes[]]>();
+  const views = new Map<string, DbInstrumentation>();
 
   function queryText(scope: DbQueryScope): string | undefined {
     if (!showsText) return undefined;
     const { statement, dialect } = scope;
     if (!statement || !dialect) return undefined;
     return safely(() => cleanStatement(statement, dialect, relations));
-  }
-
-  /** Attributes without a text are the same for each query of an operation at one depth. */
-  function describe(binding: DbOperation, scope: DbQueryScope): Attributes {
-    const text = queryText(scope);
-    const { rlsActive, txDepth } = scope;
-    if (
-      text !== undefined || typeof rlsActive !== 'boolean' || typeof txDepth !== 'number' ||
-      !(txDepth < 8)
-    ) {
-      return attributes(system, target, database, binding, scope, text);
-    }
-    let rows = described.get(binding);
-    if (!rows) described.set(binding, rows = [[], []]);
-    const row = rows[rlsActive ? 1 : 0];
-    return row[txDepth] ??= attributes(system, target, database, binding, { rlsActive, txDepth });
-  }
-
-  function open(attrs: Attributes, parent: NonNullable<DbQueryScope['parent']>) {
-    metrics.start();
-    return safely(() =>
-      tracer.startSpan(
-        attrs['db.query.summary'],
-        { kind: SpanKind.CLIENT, attributes: attrs },
-        parent,
-      )
-    );
-  }
-
-  function complete(
-    binding: DbOperation,
-    summary: string,
-    durationMs: number,
-    errorType: string | undefined,
-  ) {
-    metrics.finish(binding, durationMs, errorType);
-    if (!log || !Number.isFinite(durationMs) || durationMs < 0) return;
-    const { space } = binding;
-    const record = Object.freeze({ target, space, summary, durationMs, errorType });
-    safely(() => {
-      const result: unknown = log(record);
-      if (result !== undefined) void Promise.resolve(result).catch(() => {});
-    });
-  }
-
-  function prepare(binding: DbOperation, scope: DbQueryScope): () => TelemetrySink {
-    const attrs = describe(binding, scope);
-    const parent = scope.parent ?? context.active();
-    return () => {
-      let errorType: string | undefined;
-      return {
-        start() {
-          const span = open(attrs, parent);
-          return {
-            recordException: () => describeFailure(span, errorType),
-            setStatus: () => markFailed(span),
-            end: () => safely(() => span?.end()),
-          };
-        },
-        failure(error) {
-          errorType = classify(error);
-          return { name: errorType, message: errorType };
-        },
-        finish: (durationMs) => complete(binding, attrs['db.query.summary'], durationMs, errorType),
-      };
-    };
   }
 
   /** Run the work so that the automatic telemetry of the target leaves it out. */
@@ -253,63 +211,148 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     return await context.with(claimed, async () => await work());
   }
 
-  function connection(): InstrumentedConnection {
-    // A socket may flush from a different async context than the caller's.
-    // Bind to the reservation, then retain the exact span in the driver's token.
-    let current: (() => TelemetrySink) | undefined;
-    const plugin = createPlugin(() => current?.());
-    return {
-      plugin,
-      async run(name, scope, work) {
-        if (current) throw new TypeError('Connection already in use.');
-        const capture = prepare(lookup(name), scope);
-        metrics.enter();
-        current = capture;
-        try {
-          return await work();
-        } finally {
-          current = undefined;
-          metrics.leave();
-        }
-      },
-    };
-  }
+  function view(system: string): DbInstrumentation {
+    const cached = views.get(system);
+    if (cached) return cached;
+    const described = new Map<DbOperation, [Attributes[], Attributes[]]>();
 
-  async function observe<T>(
-    name: string,
-    scope: DbQueryScope,
-    work: () => PromiseLike<T>,
-  ): Promise<T> {
-    const active = context.active();
-    if (automatic && recordedTargets(active).includes(target)) return await work();
-    const binding = lookup(name);
-    const attrs = describe(binding, scope);
-    metrics.enter();
-    const span = open(attrs, scope.parent ?? active);
-    const start = performance.now();
-    let errorType: string | undefined;
-    try {
-      return await (automatic ? work() : claim(work));
-    } catch (error) {
-      errorType = classify(error);
-      describeFailure(span, errorType);
-      markFailed(span);
-      throw error;
-    } finally {
-      complete(binding, attrs['db.query.summary'], performance.now() - start, errorType);
-      safely(() => span?.end());
-      metrics.leave();
+    /** Attributes without a text are the same for each query of an operation at one depth. */
+    function describe(binding: DbOperation, scope: DbQueryScope): Attributes {
+      const text = queryText(scope);
+      const { rlsActive, txDepth } = scope;
+      if (
+        text !== undefined || typeof rlsActive !== 'boolean' || typeof txDepth !== 'number' ||
+        !(txDepth < 8)
+      ) {
+        return attributes(system, target, database, binding, scope, text);
+      }
+      let rows = described.get(binding);
+      if (!rows) described.set(binding, rows = [[], []]);
+      const row = rows[rlsActive ? 1 : 0];
+      return row[txDepth] ??= attributes(system, target, database, binding, { rlsActive, txDepth });
     }
+
+    function open(attrs: Attributes, parent: NonNullable<DbQueryScope['parent']>) {
+      metrics.start();
+      return safely(() =>
+        tracer.startSpan(
+          attrs['db.query.summary'],
+          { kind: SpanKind.CLIENT, attributes: attrs },
+          parent,
+        )
+      );
+    }
+
+    function complete(
+      binding: DbOperation,
+      summary: string,
+      durationMs: number,
+      errorType: string | undefined,
+    ) {
+      metrics.finish(binding, durationMs, errorType, system);
+      if (!log || !Number.isFinite(durationMs) || durationMs < 0) return;
+      const { space } = binding;
+      const record = Object.freeze({ target, space, summary, durationMs, errorType });
+      safely(() => {
+        const result: unknown = log(record);
+        if (result !== undefined) void Promise.resolve(result).catch(() => {});
+      });
+    }
+
+    function prepare(binding: DbOperation, scope: DbQueryScope): () => TelemetrySink {
+      const attrs = describe(binding, scope);
+      const parent = scope.parent ?? context.active();
+      return () => {
+        let errorType: string | undefined;
+        return {
+          start() {
+            const span = open(attrs, parent);
+            return {
+              recordException: () => describeFailure(span, errorType),
+              setStatus: () => markFailed(span),
+              end: () => safely(() => span?.end()),
+            };
+          },
+          failure(error) {
+            errorType = classify(error);
+            return { name: errorType, message: errorType };
+          },
+          finish: (durationMs) =>
+            complete(binding, attrs['db.query.summary'], durationMs, errorType),
+        };
+      };
+    }
+
+    function connection(): InstrumentedConnection {
+      // A socket may flush from a different async context than the caller's.
+      // Bind to the reservation, then retain the exact span in the driver's token.
+      let current: (() => TelemetrySink) | undefined;
+      const plugin = createPlugin(() => current?.());
+      return {
+        plugin,
+        async run(name, scope, work) {
+          if (current) throw new TypeError('Connection already in use.');
+          const capture = prepare(lookup(name), scope);
+          metrics.enter();
+          current = capture;
+          try {
+            return await work();
+          } finally {
+            current = undefined;
+            metrics.leave();
+          }
+        },
+      };
+    }
+
+    async function observe<T>(
+      name: string,
+      scope: DbQueryScope,
+      work: () => PromiseLike<T>,
+    ): Promise<T> {
+      const active = context.active();
+      if (automatic && recordedTargets(active).includes(target)) return await work();
+      const binding = lookup(name);
+      const attrs = describe(binding, scope);
+      metrics.enter();
+      const span = open(attrs, scope.parent ?? active);
+      const start = performance.now();
+      let errorType: string | undefined;
+      try {
+        return await (automatic ? work() : claim(work));
+      } catch (error) {
+        errorType = classify(error);
+        describeFailure(span, errorType);
+        markFailed(span);
+        throw error;
+      } finally {
+        complete(binding, attrs['db.query.summary'], performance.now() - start, errorType);
+        safely(() => span?.end());
+        metrics.leave();
+      }
+    }
+
+    const instance: DbInstrumentation = {
+      connection,
+      observe,
+      snapshotMetrics: metrics.snapshotMetrics,
+      pool: (connections, pendingRequests) => metrics.pool(connections, pendingRequests, system),
+      useTime: (durationMs) => metrics.useTime(durationMs, system),
+      cdcLag: (durationMs) => metrics.cdcLag(durationMs, system),
+      shutdown: metrics.shutdown,
+      batch: (name, size) => metrics.batch(lookup(name), size, system),
+    };
+    Object.defineProperty(instance, FOR_DIALECT, {
+      value(dialect: SpaceDialect): DbInstrumentation {
+        if (explicitSystem) return instance;
+        return view(dbSystemName(dialect));
+      },
+      enumerable: false,
+      configurable: false,
+    });
+    views.set(system, instance);
+    return instance;
   }
 
-  return {
-    connection,
-    observe,
-    snapshotMetrics: metrics.snapshotMetrics,
-    pool: metrics.pool,
-    useTime: metrics.useTime,
-    cdcLag: metrics.cdcLag,
-    shutdown: metrics.shutdown,
-    batch: (name, size) => metrics.batch(lookup(name), size),
-  };
+  return view(initialSystem);
 }

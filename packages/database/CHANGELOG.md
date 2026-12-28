@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, non-retryable) and `db.query.failed`
+  (HTTP 500 `INTERNAL_SERVER_ERROR`, non-retryable) to `DbErrorCode` so invalid data inputs,
+  schema faults, raised SQL exceptions, and unclassified query failures no longer collapse into
+  retryable `db.connection.unavailable` responses.
+
 - Prisma transaction admission failures with code `P2028` and no SQLSTATE are retryable
   before callback entry. The same code at commit remains non-retryable.
 
