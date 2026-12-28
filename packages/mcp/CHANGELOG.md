@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The approval of `db adopt` covers every `.prisma` file of the project, nested ones too, and the
+  Prisma settings. A change of one of them needs a new approval.
 - Bind status and performance tools to the selected AppHost, report sample provenance and explicit
   no-data/discovery diagnostics, and expose the telemetry provenance contract.
 

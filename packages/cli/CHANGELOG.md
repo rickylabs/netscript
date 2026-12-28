@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `db adopt` converts the whole Prisma schema: nested `.prisma` files, the path in the Prisma config,
+  foreign keys with their actions, relations, indexes with their conditions, and every type and
+  default. It compares the result with the live database and creates it in a rolled-back transaction
+  first. A part that has no conversion, or a file that cannot be written, stops the command before
+  the first change. `--dry-run` lists the models and the files, also with `--json`.
+- `db adopt` gives the tables of the plugins the definitions of a new installation. Before, they kept
+  indexes and constraints of the old version.
+- `db check --live` names each difference. In a space with `adoptPublic`, it ignores
+  `_prisma_migrations` and the tables in `unmanagedTables`.
+- `db:generate` keeps the `[]` of array types in `snapshot.json`.
 - **Breaking:** Removed the overdue `0.0.8` deprecated plugin compatibility shims:
   `AUTH_API_DEFAULT_PORT`, `SAGAS_API_DEFAULT_PORT`, `TRIGGERS_API_DEFAULT_PORT`, internal
   `DEFAULT_STREAMS_PORT`, and the singular `WORKER_CONCURRENCY` fallback. Use Aspire service
