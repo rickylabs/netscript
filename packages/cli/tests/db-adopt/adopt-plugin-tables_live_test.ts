@@ -163,7 +163,8 @@ Deno.test({
 });
 
 Deno.test({
-  name: 'db adopt takes over a column that a later migration brings, and stops when it is different',
+  name:
+    'db adopt takes over a column that a later migration brings, and stops when it is different',
   ignore: !ADMIN_URL,
   fn: () =>
     withAdoptDatabase(ADMIN_URL, async (database) => {
