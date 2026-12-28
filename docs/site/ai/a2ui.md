@@ -12,7 +12,7 @@ order: 2
 JSON surface messages (`version: "1.0"`) over a closed catalog of components and functions. The
 application validates, stores and renders them natively. The protocol carries structured data rather
 than raw executable code.
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 Install it with the AI engine: `deno add jsr:@netscript/ai{{ releaseSpecifier }}`.
 

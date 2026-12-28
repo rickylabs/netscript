@@ -14,7 +14,7 @@ dependency so Aspire injects the callee's URL, then build a typed client from `@
 resolves that URL at request time. The shared contract supplies the method inputs, outputs, and
 declared errors; discovery and transport failures stay non-defined failures.
 
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 NetScript has no service-registry API. Discovery is two mechanisms working together: Aspire injects
 each referenced service's resolved endpoint as an environment variable (`services__<name>__http__0`),

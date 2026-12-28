@@ -10,7 +10,7 @@ order: 2
 A **polyglot task** runs a Python script, a .NET program, a shell or PowerShell script, or any
 executable as a subprocess managed by the worker runtime. You declare it with `defineTask`; the
 script itself does not change.
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 NetScript passes input as arguments, environment variables or a
 bounded stdin payload, captures `stdout` and `stderr`, parses a final JSON line into a structured

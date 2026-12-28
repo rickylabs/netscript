@@ -11,7 +11,7 @@ oldUrl: /how-to/run-a-polyglot-task/
 
 Define a Python or shell script as a NetScript task, run it through the workers CLI with captured
 output, and sandbox a Deno task with explicit permissions.
-{{ comp.badge({ status: "alpha" }) }}
+{{ comp.badge({ status: "beta" }) }}
 
 For the task model, the input and output contract and the full `TaskResult` shape, see
 [Polyglot tasks](/background-processing/polyglot-tasks/).
