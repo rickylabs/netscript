@@ -195,8 +195,9 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
       if (expiry?.ok === false) throw errors.UNAUTHORIZED({ data: { reason: expiry.reason } });
     };
     const decide = async (event?: SagaSSEEvent): Promise<SagaStreamDecision> => {
+      let decision: SagaStreamDecision;
       try {
-        return await decideSagaStream(streamAuthorizer, { principal, sagaName, event }, {
+        decision = await decideSagaStream(streamAuthorizer, { principal, sagaName, event }, {
           signal,
           timeoutMs: context.streamDecisionTimeoutMs,
         });
@@ -205,6 +206,9 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
         console.error('[Sagas API] The stream authorizer failed:', describeError(error));
         throw errors.SERVICE_UNAVAILABLE({ data: { reason: 'unavailable' } });
       }
+      // The principal can expire while the hook decides.
+      requireUnexpiredPrincipal();
+      return decision;
     };
 
     const heartbeat = (id: string | undefined, data?: SagaSSEEvent['data']): SagaSSEEvent =>

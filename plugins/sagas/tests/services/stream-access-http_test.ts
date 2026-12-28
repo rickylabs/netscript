@@ -300,6 +300,32 @@ Deno.test('an answer that is no decision counts as a hook that throws', () =>
     assertEquals(lines.some((line) => line.includes(INTERNAL_NOTE)), false);
   }));
 
+Deno.test('the subscriber gets the event that was checked, also when the answer changes', () =>
+  withMemoryKv(async () => {
+    let reads = 0;
+    const streamAuthorizer: SagaStreamAuthorizerPort = {
+      authorize: ({ event }) =>
+        event === undefined ? { allow: true } : {
+          allow: true,
+          get event() {
+            return { ...event, data: { note: ++reads === 1 ? 'checked' : INTERNAL_NOTE } };
+          },
+        },
+    };
+    await withSagaApi({ sagaRuntime: accepting, streamAuthorizer }, async (api) => {
+      const connection = await Connection.open(api);
+      try {
+        await bounded(connection.next());
+        await publishPayment(api, 'a');
+        const { event } = await bounded(connection.message());
+        assertEquals(event.data, { note: 'checked' });
+      } finally {
+        await connection.close();
+      }
+    });
+    assertEquals(reads, 1);
+  }));
+
 Deno.test('startSagasService rejects a malformed hook before it loads the runtime', async () => {
   // The runtime reads the environment while it loads, and this process may not.
   const child = new Deno.Command(Deno.execPath(), {

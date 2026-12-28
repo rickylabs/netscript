@@ -118,17 +118,24 @@ export async function decideSagaStream(
   }
 }
 
-/** Reject an answer that allows or refuses nothing, or an event outside the contract. */
-function checkedDecision(decision: SagaStreamDecision): SagaStreamDecision {
-  const answer: unknown = decision;
-  const field = (name: string): unknown =>
-    typeof answer === 'object' && answer !== null ? Reflect.get(answer, name) : undefined;
-  const event = field('event');
-  const valid = field('allow') === true
-    ? event === undefined || SagaSSEEventSchema.safeParse(event).success
-    : field('allow') === false && typeof field('reason') === 'string';
-  if (!valid) throw new TypeError('authorize(request) returned no valid decision.');
-  return decision;
+/**
+ * Take over a valid answer and reject one that allows or refuses nothing, or an event outside the
+ * contract. Each field is read once, so what was checked is what the subscriber gets.
+ */
+function checkedDecision(answer: unknown): SagaStreamDecision {
+  if (typeof answer === 'object' && answer !== null) {
+    const allow: unknown = Reflect.get(answer, 'allow');
+    if (allow === true) {
+      const event: unknown = Reflect.get(answer, 'event');
+      if (event === undefined) return { allow };
+      const checked = SagaSSEEventSchema.safeParse(event);
+      if (checked.success) return { allow, event: checked.data };
+    } else if (allow === false) {
+      const reason: unknown = Reflect.get(answer, 'reason');
+      if (typeof reason === 'string') return { allow, reason };
+    }
+  }
+  throw new TypeError('authorize(request) returned no valid decision.');
 }
 
 /** Event that leaves the service for an allowed decision. */

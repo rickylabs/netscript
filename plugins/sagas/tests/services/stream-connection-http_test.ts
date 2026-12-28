@@ -144,6 +144,47 @@ for (const hook of [undefined, onlyOrders]) {
     }));
 }
 
+Deno.test('a principal that expires while the hook decides gets neither a stream nor the event', () =>
+  withMemoryKv(async () => {
+    let now = Date.now();
+    using _clock = stub(Date, 'now', () => now);
+    const exp = Math.floor(now / 1000) + 60;
+    const policy: ServiceAuthPolicy = {
+      authn: {
+        authenticator: createStaticCredentialAuthenticator({
+          credentials: { 'reader-a': { subject: 'user:a', claims: { exp } } },
+        }),
+      },
+    };
+    let expiresIn: 'opening' | 'event' = 'opening';
+    const streamAuthorizer: SagaStreamAuthorizerPort = {
+      authorize({ event }) {
+        if ((event === undefined) === (expiresIn === 'opening')) now += 60_000;
+        return event === undefined ? { allow: true } : { allow: true, event };
+      },
+    };
+    await withSagaApi({ sagaRuntime: accepting, streamAuthorizer }, async (api) => {
+      const headers = { authorization: 'Bearer reader-a' };
+      const refused = await bounded(Promise.resolve(api.request(SUBSCRIBE, { headers })));
+      if (refused.status === 200) await refused.body?.cancel();
+      assertEquals(refused.status, 401);
+      assertEquals((await refused.json()).data, { reason: 'expired-token' });
+
+      now -= 60_000;
+      expiresIn = 'event';
+      const connection = await Connection.open(api, undefined, '', headers);
+      try {
+        await bounded(connection.next());
+        await append('orders');
+        const frame = await bounded(connection.raw());
+        assertEquals([frame.eventName, frame.id], ['error', undefined]);
+        assertStringIncludes(JSON.stringify(frame.data), 'expired-token');
+      } finally {
+        await connection.close();
+      }
+    }, policy);
+  }));
+
 Deno.test('the first heartbeat of a live subscription is a position to resume from', () =>
   withMemoryKv(() =>
     withSagaApi({ sagaRuntime: accepting, streamAuthorizer: onlyOrders }, async (api) => {
