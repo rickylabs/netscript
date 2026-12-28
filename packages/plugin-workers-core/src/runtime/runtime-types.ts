@@ -177,6 +177,8 @@ export type JobMessage = Readonly<
     readonly idempotencyKey?: string;
     /** Id the execution record gets, when the producer already gave it to its caller. */
     readonly executionId?: string;
+    /** ISO time until which the idempotency key returns this execution. */
+    readonly acceptedUntil?: string;
     readonly priority?: number;
     readonly correlationId?: string;
     readonly traceparent?: string;
@@ -195,6 +197,8 @@ export type TaskMessage = Readonly<
     readonly idempotencyKey?: string;
     /** Id the execution record gets, when the producer already gave it to its caller. */
     readonly executionId?: string;
+    /** ISO time until which the idempotency key returns this execution. */
+    readonly acceptedUntil?: string;
     readonly priority?: number;
     readonly correlationId?: string;
     readonly traceparent?: string;

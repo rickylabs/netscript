@@ -7,6 +7,7 @@ import type {
   KvSetOptions,
 } from '@netscript/kv';
 import {
+  resolveAppliedTtlMs,
   resolveWorkerIdempotencyKey,
   type WorkerIdempotencyAppliedMetadata,
   type WorkerIdempotencyClaim,
@@ -16,21 +17,32 @@ import {
   type WorkerIdempotencyQuarantineResult,
   type WorkerResolvedIdempotencyKey,
 } from '../runtime/mod.ts';
+import { WorkerIdempotencyKeys } from './kv-worker-idempotency-keys.ts';
 import {
+  type AcceptedTrigger,
   type ActiveClaim,
   type AppliedMarker,
   assertDurableKv,
   buildAppliedMarker,
+  expiryMs,
+  MAX_EXPIRY_MS,
   readTtlEnv,
   type SettledReceiptRecord,
   toAlreadyAppliedClaim,
   toQuarantinedClaim,
   toReceiptSettledClaim,
 } from './kv-worker-idempotency-markers.ts';
-import { type QuarantineKeys, writeQuarantine } from './kv-worker-idempotency-quarantine.ts';
+import {
+  type StoredQuarantineRecord,
+  writeQuarantine,
+} from './kv-worker-idempotency-quarantine.ts';
 import {
   acceptKeyedTrigger,
   createTriggerReceipt,
+  findKeyedTrigger,
+  type TriggerAcceptanceContext,
+  triggerFingerprint,
+  type WorkerTriggerLookup,
   type WorkerTriggerReceipt,
 } from './kv-worker-trigger-acceptance.ts';
 
@@ -99,7 +111,7 @@ export type KvWorkerIdempotencyStoreOptions = Readonly<{
 /** Durable KV-backed applied-keys and quarantine store for worker jobs and tasks. */
 export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   readonly #kv: WorkerIdempotencyKvStore;
-  readonly #prefix: readonly string[];
+  readonly #keys: WorkerIdempotencyKeys;
   readonly #activeTtlMs: number;
   readonly #appliedTtlMs: number;
   readonly #receiptTtlMs: number;
@@ -111,8 +123,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   constructor(options: KvWorkerIdempotencyStoreOptions) {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
-    this.#prefix = supportedPrefix(options.prefix ?? DEFAULT_PREFIX);
-    this.recoveryScope = sharedRecoveryScope(options.kv, this.#prefix);
+    this.#keys = new WorkerIdempotencyKeys(options.kv, options.prefix ?? DEFAULT_PREFIX);
+    this.recoveryScope = this.#keys.recoveryScope;
     // KV expiries are whole milliseconds within a range every adapter accepts. Redis runs the rest
     // of a transaction when one command rejects its expiry, so each effective TTL is validated and
     // normalized here, before any mutation can depend on it.
@@ -155,23 +167,37 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       await enqueue(receipt);
       return receipt;
     }
-    const resolved = await resolveWorkerIdempotencyKey(input);
     return await acceptKeyedTrigger(
-      {
-        kv: this.#kv,
-        key: [...this.#prefix, 'accepted', resolved.key],
-        expireIn: Math.min(this.#receiptTtlMs + (options.delayMs ?? 0), MAX_EXPIRY_MS),
-        now: this.#now,
-        findKnownExecution: async () => {
-          const settled = await this.#readSettledState(resolved, undefined);
-          return settled?.pendingCompletionOnly
-            ? undefined
-            : settled?.appliedExecutionId ?? settled?.quarantine?.executionId;
-        },
-      },
+      await this.#acceptanceContext(input),
       input,
       enqueue,
+      Math.min(this.#receiptTtlMs + (options.delayMs ?? 0), MAX_EXPIRY_MS),
     );
+  }
+
+  /**
+   * Look up a trigger without accepting it, for example before a check that a repeated request must
+   * not depend on. A trigger without `idempotencyKey` is always `unknown`.
+   */
+  async findTrigger(input: WorkerIdempotencyInput): Promise<WorkerTriggerLookup> {
+    if (!input.idempotencyKey) return { status: 'unknown' };
+    return await findKeyedTrigger(await this.#acceptanceContext(input), input);
+  }
+
+  async #acceptanceContext(input: WorkerIdempotencyInput): Promise<TriggerAcceptanceContext> {
+    const { key } = await resolveWorkerIdempotencyKey(input);
+    return {
+      kv: this.#kv,
+      key: this.#keys.accepted(key),
+      now: this.#now,
+      findSettledRun: async () => {
+        const [applied, quarantined] = await Promise.all([
+          this.#kv.get<AppliedMarker>(this.#keys.applied(key)),
+          this.#kv.get<StoredQuarantineRecord>(this.#keys.quarantined(key)),
+        ]);
+        return (applied ?? quarantined)?.value;
+      },
+    };
   }
 
   /** Claim the resolved applied key for a single delivery. */
@@ -187,18 +213,19 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     metadata?: WorkerIdempotencyAppliedMetadata,
   ): Promise<void> {
     // Validate before choosing the zero-TTL branch: a negative or NaN TTL must never delete state.
-    const ttlMs = expiryMs('markApplied ttlMs', ttl);
-    const activeKey = this.#activeKey(key);
-    const appliedKey = this.#appliedKey(key);
-    const pendingKey = this.#pendingCompleteKey(key);
+    const now = this.#now();
+    const ttlMs = expiryMs('markApplied ttlMs', resolveAppliedTtlMs(ttl, metadata, now));
+    const activeKey = this.#keys.active(key);
+    const appliedKey = this.#keys.applied(key);
+    const pendingKey = this.#keys.pendingCompletion(key);
     const trackPending = Boolean(metadata?.executionId);
     const active = (token || trackPending) ? await this.#kv.get<ActiveClaim>(activeKey) : null;
     if (token && active?.value.token !== token) throw new Error('Worker idempotency claim lost');
     const appliedMarker = buildAppliedMarker(
-      this.#now().toISOString(),
+      now.toISOString(),
       token,
       metadata,
-      active?.value.messageId,
+      active?.value,
     );
     const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     if (ttlMs > 0) {
@@ -240,11 +267,11 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     executionId?: string,
     options?: Readonly<{ recordSettledReceipt?: boolean; settledMessageId?: string }>,
   ): Promise<void> {
-    const pendingKey = this.#pendingCompleteKey(key);
+    const pendingKey = this.#keys.pendingCompletion(key);
     const existing = await this.#kv.get<AppliedMarker>(pendingKey);
     const recording = options?.recordSettledReceipt === true;
     const found = existing ??
-      (recording ? await this.#kv.get<AppliedMarker>(this.#appliedKey(key)) : null);
+      (recording ? await this.#kv.get<AppliedMarker>(this.#keys.applied(key)) : null);
     const marker = found && (executionId === undefined || found.value.executionId === executionId)
       ? found
       : null;
@@ -265,7 +292,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     if (receipt) {
       mutations.push({
         type: 'set',
-        key: this.#settledReceiptKey(key, receipt.messageId),
+        key: this.#keys.settledReceipt(key, receipt.messageId),
         value: receipt,
         expireIn: this.#receiptTtlMs,
       });
@@ -289,7 +316,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   ): Promise<WorkerIdempotencyQuarantineResult> {
     return writeQuarantine(
       this.#kv,
-      this.#quarantineKeys(record.key, record.messageId),
+      this.#keys.forQuarantine(record.key, record.messageId),
       record,
       CLAIM_ATTEMPTS,
     );
@@ -297,7 +324,9 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   /** Read a durable quarantine record for one idempotency key, if present. */
   async getQuarantined(key: string): Promise<WorkerIdempotencyQuarantineRecord | null> {
-    const entry = await this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(key));
+    const entry = await this.#kv.get<WorkerIdempotencyQuarantineRecord>(
+      this.#keys.quarantined(key),
+    );
     return entry?.value ?? null;
   }
 
@@ -307,7 +336,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     const records: WorkerIdempotencyQuarantineRecord[] = [];
     for await (
       const entry of this.#kv.list<WorkerIdempotencyQuarantineRecord>({
-        prefix: [...this.#prefix, 'quarantined'],
+        prefix: this.#keys.allQuarantined(),
         limit,
       })
     ) {
@@ -318,7 +347,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   /** Release only the current owner when a claim token is supplied. */
   async release(key: string, token?: string): Promise<void> {
-    const activeKey = this.#activeKey(key);
+    const activeKey = this.#keys.active(key);
     if (!token) return await this.#kv.delete(activeKey);
     const active = await this.#kv.get<ActiveClaim>(activeKey);
     if (active?.value.token !== token) return;
@@ -332,13 +361,14 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     resolved: WorkerResolvedIdempotencyKey,
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
-    const activeKey = this.#activeKey(resolved.key);
-    const pendingKey = this.#pendingCompleteKey(resolved.key);
-    const appliedKey = this.#appliedKey(resolved.key);
-    const quarantinedKey = this.#quarantinedKey(resolved.key);
+    const activeKey = this.#keys.active(resolved.key);
+    const pendingKey = this.#keys.pendingCompletion(resolved.key);
+    const appliedKey = this.#keys.applied(resolved.key);
+    const quarantinedKey = this.#keys.quarantined(resolved.key);
     const receiptKey = input.messageId
-      ? this.#settledReceiptKey(resolved.key, input.messageId)
+      ? this.#keys.settledReceipt(resolved.key, input.messageId)
       : undefined;
+    const marker = await this.#marker(resolved, input);
     for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
       const [active, pending, applied, quarantined, receipt] = await Promise.all([
         this.#kv.get<ActiveClaim>(activeKey),
@@ -361,7 +391,6 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       ) {
         return { ...resolved, claimed: false, alreadyApplied: false };
       }
-      const marker = this.#marker(resolved, input);
       const checks: AtomicCheck[] = [
         { key: activeKey, versionstamp: active?.versionstamp ?? null },
         { key: pendingKey, versionstamp: null },
@@ -381,38 +410,26 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       { ...resolved, claimed: false, alreadyApplied: false };
   }
 
-  #marker(resolved: WorkerResolvedIdempotencyKey, input: WorkerIdempotencyInput): ActiveClaim {
+  async #marker(
+    resolved: WorkerResolvedIdempotencyKey,
+    input: WorkerIdempotencyInput,
+  ): Promise<ActiveClaim> {
+    const claimedAt = this.#now().toISOString();
+    // Only a key of the caller can come back to the API.
+    const acceptedTrigger: AcceptedTrigger | undefined = resolved.source === 'caller'
+      ? {
+        acceptedAt: input.acceptedAt ?? claimedAt,
+        fingerprint: await triggerFingerprint(input),
+      }
+      : undefined;
     return {
-      claimedAt: this.#now().toISOString(),
+      claimedAt,
       source: resolved.source,
       token: crypto.randomUUID(),
       messageId: input.messageId,
       deliveryCount: input.deliveryCount ?? 1,
+      ...(acceptedTrigger ? { acceptedTrigger } : {}),
     };
-  }
-
-  #activeKey(key: string): KvKey {
-    return [...this.#prefix, 'active', key];
-  }
-
-  #pendingCompleteKey(key: string): KvKey {
-    return [...this.#prefix, 'pending-complete', key];
-  }
-
-  #appliedKey(key: string): KvKey {
-    return [...this.#prefix, 'applied', key];
-  }
-
-  #quarantinedKey(key: string): KvKey {
-    return [...this.#prefix, 'quarantined', key];
-  }
-
-  /**
-   * Both components share one JSON-encoded key part: Redis joins key parts with `:`, so two parts
-   * would let `('a', 'b:c')` and `('a:b', 'c')` address the same record.
-   */
-  #settledReceiptKey(key: string, messageId: string): KvKey {
-    return [...this.#prefix, 'settled-receipt', JSON.stringify([key, messageId])];
   }
 
   /**
@@ -426,9 +443,9 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     messageId: string | undefined,
   ): Promise<WorkerIdempotencyClaim | null> {
     const [pending, applied, quarantined] = await Promise.all([
-      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(resolved.key)),
-      this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
-      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
+      this.#kv.get<AppliedMarker>(this.#keys.pendingCompletion(resolved.key)),
+      this.#kv.get<AppliedMarker>(this.#keys.applied(resolved.key)),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#keys.quarantined(resolved.key)),
     ]);
     const receipt = await this.#readSettledReceipt(resolved.key, messageId);
     if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
@@ -443,17 +460,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     messageId: string | undefined,
   ): Promise<KvEntry<SettledReceiptRecord> | null> {
     if (!messageId) return Promise.resolve(null);
-    return this.#kv.get<SettledReceiptRecord>(this.#settledReceiptKey(key, messageId));
-  }
-
-  #quarantineKeys(key: string, messageId: string | undefined): QuarantineKeys {
-    return {
-      active: this.#activeKey(key),
-      applied: this.#appliedKey(key),
-      pending: this.#pendingCompleteKey(key),
-      quarantined: this.#quarantinedKey(key),
-      ...(messageId ? { settledReceipt: this.#settledReceiptKey(key, messageId) } : {}),
-    };
+    return this.#kv.get<SettledReceiptRecord>(this.#keys.settledReceipt(key, messageId));
   }
 
   /** Read-only verification after an ambiguous write failure; preserves original error on read fault. */
@@ -480,57 +487,4 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       return false;
     }
   }
-}
-
-const recoveryScopes = new WeakMap<object, Map<string, object>>();
-
-/** One recovery scope per KV handle and key prefix, shared by every store built over them. */
-function sharedRecoveryScope(kv: object, prefix: readonly string[]): object {
-  let byPrefix = recoveryScopes.get(kv);
-  if (!byPrefix) {
-    byPrefix = new Map();
-    recoveryScopes.set(kv, byPrefix);
-  }
-  const id = JSON.stringify(prefix);
-  let scope = byPrefix.get(id);
-  if (!scope) {
-    scope = Object.freeze({ prefix: id });
-    byPrefix.set(id, scope);
-  }
-  return scope;
-}
-
-/**
- * Copy a prefix after checking that every adapter addresses it identically. Redis joins key parts
- * with `:` and stringifies them, so `['a', 1]` and `['a', '1']`, or `['a:b']` and `['a', 'b']`, are
- * one Redis key but different Deno KV keys. Only well-formed strings without `:` are accepted:
- * stores encode a lone surrogate as U+FFFD, and byte parts could change after the scope is derived.
- */
-function supportedPrefix(prefix: KvKey): readonly string[] {
-  const copy = [...prefix];
-  for (const part of copy) {
-    if (typeof part !== 'string' || part.includes(':') || !part.isWellFormed()) {
-      throw new TypeError(
-        'Worker idempotency prefix parts must be well-formed strings without ":".',
-      );
-    }
-  }
-  return Object.freeze(copy as string[]);
-}
-
-/** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */
-const MAX_EXPIRY_MS = Number.MAX_SAFE_INTEGER;
-
-/**
- * Validate a millisecond expiry and round it up to whole milliseconds. Throws for negative,
- * non-finite, or out-of-range values so an expiry an adapter would reject never reaches a commit.
- */
-function expiryMs(name: string, value: number): number {
-  const whole = Math.ceil(value);
-  if (!Number.isFinite(value) || value < 0 || whole > MAX_EXPIRY_MS) {
-    throw new TypeError(
-      `${name} must be a finite millisecond value between 0 and ${MAX_EXPIRY_MS}.`,
-    );
-  }
-  return whole;
 }

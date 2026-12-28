@@ -121,9 +121,14 @@ Deno.test('a lost confirmation keeps the receipt and only repeats the message', 
       get: (key) => kv.get(key),
       has: (key) => kv.has(key),
       delete: (key) => kv.delete(key),
-      atomic: (checks, mutations) => kv.atomic(checks, mutations),
-      set: (key, value, options) =>
-        failing ? Promise.reject(new Error('KV write lost')) : kv.set(key, value, options),
+      set: (key, value, options) => kv.set(key, value, options),
+      atomic: (checks, mutations) =>
+        failing &&
+          mutations.some((mutation) =>
+            mutation.type === 'set' && Reflect.get(Object(mutation.value), 'enqueued')
+          )
+          ? Promise.reject(new Error('KV write lost'))
+          : kv.atomic(checks, mutations),
     },
   });
 
@@ -147,6 +152,129 @@ Deno.test('a run that finished before the first acceptance keeps its id', async 
 
   assertEquals(receipt?.executionId, 'earlier-run');
   assertEquals(enqueued, []);
+});
+
+const ACCEPTED = ['workers', 'idempotency', 'accepted', 'job:send-invoice:invoice-1'];
+
+Deno.test('a key keeps its meaning after the receipt has expired', async () => {
+  await using kv = new MemoryKvAdapter();
+  const { store, accept, advance, enqueued } = fixture(kv);
+  const first = await accept();
+  assert(first);
+  await kv.delete(ACCEPTED);
+  const claim = await store.claim({ ...trigger, acceptedAt: first.acceptedAt });
+  await store.markApplied(claim.key, undefined, claim.token, { executionId: first.executionId });
+  advance(8 * DAY_MS);
+
+  assertEquals(await accept({ ...trigger, payload: { invoice: 2 } }), null);
+
+  const { executionId, acceptedAt } = first;
+  assertEquals(await accept(), { executionId, acceptedAt });
+  assertEquals(await store.findTrigger(trigger), {
+    status: 'accepted',
+    receipt: { executionId, acceptedAt },
+  });
+  assertEquals(enqueued, [first]);
+});
+
+Deno.test('a run that could not be settled keeps its key', async () => {
+  await using kv = new MemoryKvAdapter();
+  const { store, accept, enqueued } = fixture(kv);
+  const claim = await store.claim(trigger);
+  await store.quarantine({
+    key: claim.key,
+    concept: 'job',
+    targetId: 'send-invoice',
+    executionId: 'unconfirmed-run',
+    reason: 'post_effect_mark_applied_unconfirmed',
+    failureClass: 'unknown_commit_outcome',
+    errorMessage: 'no answer',
+    quarantinedAt: '2026-01-01T00:00:00.000Z',
+    token: claim.token,
+  });
+
+  assertEquals((await accept())?.executionId, 'unconfirmed-run');
+  assertEquals(await accept({ ...trigger, payload: { invoice: 2 } }), null);
+  assertEquals(enqueued, []);
+});
+
+Deno.test('a settled run with an unknown payload is a conflict', async () => {
+  await using kv = new MemoryKvAdapter();
+  const { store, accept, enqueued } = fixture(kv);
+  // A marker that was written without a claim says nothing about the payload.
+  await store.markApplied('job:send-invoice:invoice-1', DAY_MS, undefined, {
+    executionId: 'earlier-run',
+  });
+
+  assertEquals(await accept(), null);
+  assertEquals(await store.findTrigger(trigger), { status: 'conflict' });
+  assertEquals(enqueued, []);
+});
+
+Deno.test('a late confirmation never replaces a newer reservation', async () => {
+  await using kv = new MemoryKvAdapter();
+  const { store, accept, enqueued } = fixture(kv);
+  const newer = { ...trigger, payload: { invoice: 2 } };
+  let second: WorkerTriggerReceipt | null = null;
+
+  const first = await store.acceptTrigger(trigger, async () => {
+    // The reservation expires while the queue is slow, and the key gets another trigger.
+    await kv.delete(ACCEPTED);
+    second = await accept(newer);
+  });
+
+  assert(first && second);
+  assertNotEquals(second, first);
+  assertEquals(await accept(newer), second);
+  assertEquals(await accept(), null);
+  assertEquals(enqueued, [second]);
+});
+
+Deno.test('looking up a trigger tells whether its message is in the queue', async () => {
+  await using kv = new MemoryKvAdapter();
+  const { store, accept } = fixture(kv);
+  const enqueue = () => Promise.reject(new Error('queue unavailable'));
+
+  assertEquals(await store.findTrigger(trigger), { status: 'unknown' });
+  await assertRejects(() => store.acceptTrigger(trigger, enqueue), Error, 'queue unavailable');
+  assertEquals(await store.findTrigger(trigger), { status: 'unknown' });
+
+  const receipt = await accept();
+  assert(receipt);
+  assertEquals(await store.findTrigger(trigger), { status: 'accepted', receipt });
+  const other = { ...trigger, payload: { invoice: 2 } };
+  assertEquals(await store.findTrigger(other), { status: 'conflict' });
+  assertEquals(await store.findTrigger({ ...trigger, idempotencyKey: undefined }), {
+    status: 'unknown',
+  });
+});
+
+Deno.test('an applied marker stays as long as its run has to be known', async () => {
+  await using kv = new MemoryKvAdapter();
+  const expiries: (number | undefined)[] = [];
+  const { store } = fixture(kv, {
+    kv: {
+      get: (key) => kv.get(key),
+      has: (key) => kv.has(key),
+      set: (key, value, options) => kv.set(key, value, options),
+      delete: (key) => kv.delete(key),
+      atomic: (checks, mutations) => {
+        for (const mutation of mutations) {
+          if (mutation.type === 'set' && mutation.key.includes('applied')) {
+            expiries.push(mutation.expireIn);
+          }
+        }
+        return kv.atomic(checks, mutations);
+      },
+    },
+  });
+  for (const keepUntil of ['2026-01-09T00:00:00.000Z', '2026-01-01T01:00:00.000Z', undefined]) {
+    const idempotencyKey = `invoice-${keepUntil}`;
+    const claim = await store.claim({ ...trigger, idempotencyKey });
+    await store.markApplied(claim.key, undefined, claim.token, { executionId: 'run', keepUntil });
+  }
+
+  assertEquals(expiries, [8 * DAY_MS, DAY_MS, DAY_MS]);
 });
 
 Deno.test('a receipt is kept for the receipt time after the delay has ended', async () => {

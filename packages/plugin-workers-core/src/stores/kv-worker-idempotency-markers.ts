@@ -9,6 +9,14 @@ import type { WorkerIdempotencyKvStore } from './kv-worker-idempotency-store.ts'
 
 const MAX_MARKER_RESULT_BYTES = 16_384;
 
+/** Trigger behind a keyed run. It outlives the receipt, so that the key keeps its meaning. */
+export type AcceptedTrigger = Readonly<{
+  /** ISO time of the first acceptance. */
+  acceptedAt: string;
+  /** Hash of the target and payload. */
+  fingerprint: string;
+}>;
+
 /** Broker generation and owner token retained alongside the active marker. */
 export type ActiveClaim = Readonly<{
   claimedAt: string;
@@ -16,10 +24,12 @@ export type ActiveClaim = Readonly<{
   token: string;
   messageId?: string;
   deliveryCount?: number;
+  acceptedTrigger?: AcceptedTrigger;
 }>;
 
 /** Bounded completion summary retained on an applied marker for stranded-row repair. */
 export type AppliedCompletionPayload = Readonly<{
+  status?: WorkerIdempotencyAppliedMetadata['status'];
   exitCode?: number;
   result?: Record<string, unknown> | null;
   error?: string | null;
@@ -32,6 +42,7 @@ export type AppliedMarker = Readonly<{
   executionId?: string;
   messageId?: string;
   completion?: AppliedCompletionPayload;
+  acceptedTrigger?: AcceptedTrigger;
 }>;
 
 /**
@@ -45,20 +56,24 @@ export type SettledReceiptRecord = Readonly<{
   settledAt: string;
 }>;
 
-/** Build an applied marker storing the applying token, execution id, message id, and bounded completion. */
+/**
+ * Build an applied marker with the applying token, the execution id and the bounded completion,
+ * and with the message id and trigger of the active claim it replaces.
+ */
 export function buildAppliedMarker(
   appliedAt: string,
   token: string | undefined,
   metadata: WorkerIdempotencyAppliedMetadata | undefined,
-  messageId?: string,
+  active?: ActiveClaim,
 ): AppliedMarker {
   const completion = buildBoundedCompletion(metadata);
   return {
     appliedAt,
     ...(token ? { token } : {}),
     ...(metadata?.executionId ? { executionId: metadata.executionId } : {}),
-    ...(messageId ? { messageId } : {}),
+    ...(active?.messageId ? { messageId: active.messageId } : {}),
     ...(completion ? { completion } : {}),
+    ...(active?.acceptedTrigger ? { acceptedTrigger: active.acceptedTrigger } : {}),
   };
 }
 
@@ -137,6 +152,23 @@ export function assertDurableKv(kv: WorkerIdempotencyKvStore): void {
   }
 }
 
+/** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */
+export const MAX_EXPIRY_MS: number = Number.MAX_SAFE_INTEGER;
+
+/**
+ * Validate a millisecond expiry and round it up to whole milliseconds. Throws for negative,
+ * non-finite, or out-of-range values so an expiry an adapter would reject never reaches a commit.
+ */
+export function expiryMs(name: string, value: number): number {
+  const whole = Math.ceil(value);
+  if (!Number.isFinite(value) || value < 0 || whole > MAX_EXPIRY_MS) {
+    throw new TypeError(
+      `${name} must be a finite millisecond value between 0 and ${MAX_EXPIRY_MS}.`,
+    );
+  }
+  return whole;
+}
+
 /** Read a non-negative finite millisecond TTL from the environment if permitted. */
 export function readTtlEnv(name: string): number | undefined {
   try {
@@ -158,10 +190,14 @@ function buildBoundedCompletion(
 ): AppliedCompletionPayload | undefined {
   if (!metadata) return undefined;
   const result = boundResultPayload(metadata.result);
-  if (metadata.exitCode === undefined && result === undefined && metadata.error === undefined) {
+  if (
+    metadata.status === undefined && metadata.exitCode === undefined && result === undefined &&
+    metadata.error === undefined
+  ) {
     return undefined;
   }
   return {
+    ...(metadata.status !== undefined ? { status: metadata.status } : {}),
     ...(metadata.exitCode !== undefined ? { exitCode: metadata.exitCode } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(metadata.error !== undefined ? { error: metadata.error } : {}),

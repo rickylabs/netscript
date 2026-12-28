@@ -8,6 +8,8 @@ import type {
 import type { RegistryKvStore } from '../registry/mod.ts';
 
 const EXECUTION_PREFIX = ['workers', 'executions'] as const;
+const REFUSE_ATTEMPTS = 5;
+const UNFINISHED: ReadonlySet<ExecutionStatus> = new Set(['pending', 'queued', 'running']);
 
 /** Execution concept discriminator. */
 export type ExecutionConcept = 'job' | 'task';
@@ -177,31 +179,7 @@ export class KvExecutionState {
 
   /** Creates and persists a pending execution record. */
   async create(options: CreateExecutionOptions): Promise<ExecutionRecord> {
-    const now = this.#now().toISOString();
-    const record = validateExecution({
-      id: options.id ?? crypto.randomUUID(),
-      concept: options.concept ?? 'job',
-      jobId: options.jobId,
-      topic: options.topic ?? DEFAULT_TOPIC,
-      status: 'pending',
-      triggeredBy: options.triggeredBy,
-      triggeredAt: now,
-      startedAt: null,
-      completedAt: null,
-      exitCode: null,
-      duration: null,
-      error: null,
-      result: null,
-      workerId: null,
-      progressPercent: null,
-      progressMessage: null,
-      attempt: 0,
-      maxAttempts: options.maxAttempts ?? 3,
-      payload: options.payload,
-      correlationId: options.correlationId,
-      traceparent: options.traceparent,
-      tracestate: options.tracestate,
-    });
+    const record = pendingExecution(options, this.#now());
     await this.#save(record, 'created');
     return record;
   }
@@ -239,16 +217,50 @@ export class KvExecutionState {
   ): Promise<ExecutionRecord | null> {
     const current = await this.get(executionId);
     if (!current) return null;
-    const now = this.#now();
-    const startedAt = current.startedAt ? new Date(current.startedAt) : now;
-    return await this.#transition(executionId, {
-      status: options.status,
-      completedAt: now.toISOString(),
-      duration: Math.max(0, now.getTime() - startedAt.getTime()),
-      exitCode: options.exitCode ?? (options.status === 'completed' ? 0 : 1),
-      error: options.error ?? null,
-      result: options.result ?? null,
-    });
+    return await this.#transition(executionId, completion(options, current, this.#now()));
+  }
+
+  /**
+   * Give a run that no worker will finish a failed result with the reason. A run that already has
+   * a final result keeps it; a missing record is created in the same write. Returns the stored
+   * record.
+   *
+   * @example
+   * ```ts
+   * import { KvExecutionState } from '@netscript/plugin-workers-core/state';
+   * import { MemoryKvAdapter } from '@netscript/kv';
+   * await using kv = new MemoryKvAdapter();
+   * const state = new KvExecutionState({ kv });
+   * const run = { id: crypto.randomUUID(), jobId: 'send-invoice', triggeredBy: 'api' } as const;
+   * const refused = await state.refuse(run, "Job 'send-invoice' is disabled");
+   * console.log(refused.status); // failed
+   * ```
+   */
+  async refuse(
+    options: CreateExecutionOptions & Readonly<{ id: string }>,
+    reason: string,
+  ): Promise<ExecutionRecord> {
+    if (!this.#kv.atomic) throw new Error('Refusing an execution requires atomic KV support.');
+    const key: KvKey = [...EXECUTION_PREFIX, options.id];
+    for (let attempt = 0; attempt < REFUSE_ATTEMPTS; attempt++) {
+      const entry = await this.#kv.get<ExecutionRecord>(key);
+      if (entry?.value && !UNFINISHED.has(entry.value.status)) return entry.value;
+      const now = this.#now();
+      const current = entry?.value ?? pendingExecution(options, now);
+      const refused = validateExecution({
+        ...current,
+        ...completion({ status: 'failed', error: reason }, current, now),
+      });
+      const expireIn = await this.#remainingRetention(refused);
+      const { ok } = await this.#kv.atomic(
+        [{ key, versionstamp: entry?.versionstamp ?? null }],
+        [{ type: 'set', key, value: refused, expireIn }],
+      );
+      if (!ok) continue;
+      this.#onMutation?.({ type: entry?.value ? 'updated' : 'created', execution: refused });
+      return refused;
+    }
+    throw new Error(`Execution ${options.id} changed during every attempt to refuse it.`);
   }
 
   /** Reads an execution by id. */
@@ -433,6 +445,51 @@ export class KvExecutionState {
     result.sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt));
     return options.limit ? result.slice(0, options.limit) : result;
   }
+}
+
+/** Record of an execution that no worker has started. */
+function pendingExecution(options: CreateExecutionOptions, now: Date): ExecutionRecord {
+  return validateExecution({
+    id: options.id ?? crypto.randomUUID(),
+    concept: options.concept ?? 'job',
+    jobId: options.jobId,
+    topic: options.topic ?? DEFAULT_TOPIC,
+    status: 'pending',
+    triggeredBy: options.triggeredBy,
+    triggeredAt: now.toISOString(),
+    startedAt: null,
+    completedAt: null,
+    exitCode: null,
+    duration: null,
+    error: null,
+    result: null,
+    workerId: null,
+    progressPercent: null,
+    progressMessage: null,
+    attempt: 0,
+    maxAttempts: options.maxAttempts ?? 3,
+    payload: options.payload,
+    correlationId: options.correlationId,
+    traceparent: options.traceparent,
+    tracestate: options.tracestate,
+  });
+}
+
+/** Fields that complete an execution. */
+function completion(
+  options: CompleteExecutionOptions,
+  current: ExecutionRecord,
+  now: Date,
+): Partial<ExecutionRecord> {
+  const startedAt = current.startedAt ? new Date(current.startedAt) : now;
+  return {
+    status: options.status,
+    completedAt: now.toISOString(),
+    duration: Math.max(0, now.getTime() - startedAt.getTime()),
+    exitCode: options.exitCode ?? (options.status === 'completed' ? 0 : 1),
+    error: options.error ?? null,
+    result: options.result ?? null,
+  };
 }
 
 /** Validates unknown execution data as a public execution record. */
