@@ -2784,8 +2784,9 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   calls it a temporary tool that is deleted after the migration window. The downstream apps need it
   for the move to the 0.1.0 betas, so the betas ship it.
 - **Cost:** About 8,500 lines and 6,200 lines of tests. `plugin-adopt-catalog.ts` repeats the
-  migrations of four plugins, so each new migration of a plugin changes it too. `db check --live`,
-  `@netscript/database-drizzle/prisma-source` and `@netscript/mcp` depend on parts of it.
+  migrations of four plugins, so each new migration of a plugin changes it too. `db check --live`
+  imports two of its files. The subpath `@netscript/database-drizzle/prisma-source` exists only for
+  this command and for its approval in `@netscript/mcp`.
 - **Owner:** CLI and database maintainers.
 - **Target:** Before the first release candidate, `0.1.0-rc.1`. This entry blocks it.
 - **Linked plan:** issue #3394.
@@ -2798,7 +2799,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 
 - **Reason:** `netscript ui:migrate` holds codemods for one upgrade: `variants`, `fresh3`, `preact11`
   and `charts`. They are no commands that a project keeps using.
-- **Cost:** About 5,400 lines with their data and tests, and pins of old versions in the source.
+- **Cost:** About 5,400 lines with their data and tests, which know the names of old versions.
 - **Owner:** CLI and Fresh UI maintainers.
 - **Target:** Before the first release candidate, `0.1.0-rc.1`. This entry blocks it.
 - **Linked plan:** issue #3395.

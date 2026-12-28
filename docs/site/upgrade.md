@@ -17,7 +17,8 @@ so you can also run them from a beta without installing it. Replace `<beta-versi
 beta:
 
 ```bash
-deno run -A jsr:@netscript/cli@<beta-version> db adopt --dry-run
+deno run -A jsr:@netscript/cli@<beta-version> db adopt --dry-run --url <owner-url>
+deno run -A jsr:@netscript/cli@<beta-version> ui:migrate fresh3 --project-root apps/my-app-web --dry-run
 ```
 
 ## oRPC v2 and Hono 5
