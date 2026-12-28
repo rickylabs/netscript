@@ -126,8 +126,123 @@ CREATE INDEX IF NOT EXISTS "command_outbox_due" ON "ns_sagas"."netscript_command
 
 // Existing rows satisfy every new check: the columns start empty or at zero. The checks are
 // added without a scan here and proven by the next migration, which does not block writers.
+//
+// An application may already have some of these objects. PostgreSQL describes them and the
+// expected ones, which exist only inside the first block, so that equivalent definitions match
+// however they were written. Any other definition stops the migration before the first change.
 const NS_SAGAS_OUTBOX_RECOVERY_SQL = `
 SET LOCAL lock_timeout = '5s';
+LOCK TABLE "ns_sagas"."netscript_command_outbox" IN ACCESS EXCLUSIVE MODE;
+DO $$
+DECLARE
+  outbox regclass := '"ns_sagas"."netscript_command_outbox"'::regclass;
+  expected regclass;
+  problem text;
+BEGIN
+  CREATE TABLE "ns_sagas"."netscript_command_outbox_expected" (
+    "id" text,
+    "available_at" timestamptz(3),
+    "claim_token" text,
+    "claim_until" timestamptz(3),
+    "published_at" timestamptz(3),
+    "terminal_at" timestamptz(3),
+    "last_failure" text,
+    "failure_count" integer DEFAULT 0 NOT NULL,
+    "recovery_count" integer DEFAULT 0 NOT NULL,
+    "parked_at" timestamptz(3),
+    "terminal_policy" text,
+    "notification_at" timestamptz(3),
+    "notification_attempts" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "netscript_command_outbox_failure_count_check" CHECK ("failure_count" >= 0),
+    CONSTRAINT "netscript_command_outbox_recovery_count_check" CHECK ("recovery_count" >= 0),
+    CONSTRAINT "netscript_command_outbox_notification_attempts_check"
+      CHECK ("notification_attempts" >= 0),
+    CONSTRAINT "command_outbox_recovery_v1" CHECK (
+      ("parked_at" IS NULL OR ("claim_token" IS NULL AND "published_at" IS NULL AND "terminal_at" IS NULL))
+      AND ("terminal_policy" IS NULL) = ("notification_at" IS NULL)
+      AND ("terminal_policy" IS NULL OR ("terminal_at" IS NOT NULL AND "published_at" IS NULL
+        AND "last_failure" IS NOT NULL AND octet_length("terminal_policy") BETWEEN 1 AND 128))
+    )
+  );
+  CREATE INDEX "command_outbox_delivery_due_expected"
+    ON "ns_sagas"."netscript_command_outbox_expected"
+    (greatest("available_at", "claim_until"), "id")
+    WHERE "published_at" IS NULL AND "terminal_at" IS NULL AND "parked_at" IS NULL;
+  CREATE INDEX "command_outbox_notification_due_expected"
+    ON "ns_sagas"."netscript_command_outbox_expected"
+    ("terminal_policy", greatest("notification_at", "claim_until"), "id")
+    WHERE "terminal_policy" IS NOT NULL;
+  expected := '"ns_sagas"."netscript_command_outbox_expected"'::regclass;
+
+  WITH added AS (
+    SELECT unnest(ARRAY['failure_count', 'recovery_count', 'parked_at', 'terminal_policy',
+      'notification_at', 'notification_attempts']) AS name
+  ), columns AS (
+    SELECT attrelid AS owner, attnum, attname::text AS name,
+      format_type(atttypid, atttypmod)
+        || CASE WHEN attcollation <> typcollation THEN ' COLLATE ' || attcollation::regcollation ELSE '' END
+        || CASE WHEN attgenerated <> '' OR attidentity <> '' THEN ' GENERATED' ELSE '' END
+        || coalesce(' DEFAULT ' || nullif(
+          regexp_replace(pg_get_expr(adbin, adrelid), '^NULL::.*$', ''), ''), '')
+        || CASE WHEN attnotnull THEN ' NOT NULL' ELSE '' END AS definition
+    FROM pg_attribute
+    JOIN added ON added.name = attname
+    JOIN pg_type ON pg_type.oid = atttypid
+    LEFT JOIN pg_attrdef ON adrelid = attrelid AND adnum = attnum
+    WHERE attrelid IN (outbox, expected) AND NOT attisdropped
+  ), constraints AS (
+    SELECT conrelid AS owner, conname::text AS name, conkey, contype, convalidated,
+      replace(pg_get_constraintdef(oid), ' NOT VALID', '') AS definition
+    FROM pg_constraint WHERE conrelid IN (outbox, expected)
+  ), indexes AS (
+    SELECT indrelid AS owner, relname::text AS name, indexrelid, indisunique,
+      CASE WHEN indisvalid AND indisready THEN '' ELSE 'invalid ' END || regexp_replace(
+        replace(pg_get_indexdef(indexrelid), '_expected', ''), ' WITH \\([^)]*\\)', ''
+      ) AS definition
+    FROM pg_index JOIN pg_class ON pg_class.oid = indexrelid
+    WHERE relnamespace = 'ns_sagas'::regnamespace
+  )
+  SELECT string_agg(line, E'\\n' ORDER BY line) INTO problem FROM (
+    SELECT format('column "%s": expected %s, found %s', name, want.definition, found.definition)
+    FROM columns want JOIN columns found USING (name)
+    WHERE want.owner = expected AND found.owner = outbox AND want.definition <> found.definition
+    UNION ALL
+    SELECT format('column "%s": expected no value that breaks NOT NULL, found %s without validation',
+      columns.name, constraints.name)
+    FROM constraints JOIN columns ON columns.owner = outbox AND columns.attnum = ANY (conkey)
+    WHERE constraints.owner = outbox AND contype = 'n' AND NOT convalidated
+    UNION ALL
+    SELECT format('constraint "%s": expected %s, found %s', name, want.definition, found.definition)
+    FROM constraints want JOIN constraints found USING (name)
+    WHERE want.owner = expected AND want.contype = 'c' AND found.owner = outbox
+      AND want.definition <> found.definition
+    UNION ALL
+    SELECT format('column "%s": expected no other constraint, found "%s" %s',
+      columns.name, found.name, found.definition)
+    FROM constraints found JOIN columns ON columns.owner = outbox AND columns.attnum = ANY (conkey)
+    WHERE found.owner = outbox AND found.contype <> 'n' AND NOT EXISTS (
+      SELECT FROM constraints want WHERE want.owner = expected AND want.contype = 'c'
+        AND (want.name = found.name OR want.definition = found.definition))
+    UNION ALL
+    SELECT format('index "%s": expected %s, found %s', found.name, want.definition, found.definition)
+    FROM indexes want JOIN indexes found ON want.name = found.name || '_expected'
+    WHERE want.owner = expected AND want.definition <> found.definition
+    UNION ALL
+    SELECT format('column "%s": expected no unique index, found "%s" %s',
+      columns.name, found.name, found.definition)
+    FROM indexes found
+    JOIN pg_depend ON classid = 'pg_class'::regclass AND objid = found.indexrelid
+      AND refclassid = 'pg_class'::regclass AND refobjid = outbox
+    JOIN columns ON columns.owner = outbox AND columns.attnum = refobjsubid
+    WHERE found.owner = outbox AND found.indisunique
+  ) AS problems(line);
+  IF problem IS NOT NULL THEN
+    RAISE EXCEPTION USING
+      MESSAGE = 'The table "ns_sagas"."netscript_command_outbox" already has objects of the relay recovery that differ from the expected ones:' || E'\\n' || problem,
+      HINT = 'Change these objects to the expected definition or drop them, then run the migrations again. This migration has changed nothing.';
+  END IF;
+  DROP TABLE "ns_sagas"."netscript_command_outbox_expected";
+END $$;
 ALTER TABLE "ns_sagas"."netscript_command_outbox"
   ADD COLUMN IF NOT EXISTS "failure_count" integer DEFAULT 0 NOT NULL;
 ALTER TABLE "ns_sagas"."netscript_command_outbox"

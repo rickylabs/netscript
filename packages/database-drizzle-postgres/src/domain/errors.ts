@@ -46,6 +46,20 @@ function unwrapChain(error: unknown): readonly unknown[] {
   return chain;
 }
 
+/** A migration that stopped itself with `RAISE EXCEPTION`, in the words of its author. */
+export class MigrationRaisedError extends Error {
+  /** Name of this error. */
+  override readonly name = 'MigrationRaisedError';
+}
+
+/** Read the text of a `RAISE EXCEPTION`, or `undefined` for a failure of PostgreSQL itself. */
+export function raisedByMigration(error: unknown): MigrationRaisedError | undefined {
+  const raised = unwrapChain(error).find((entry) => readProp(entry, 'code') === 'P0001');
+  const text = [readProp(raised, 'message'), readProp(raised, 'hint')]
+    .filter((part) => typeof part === 'string' && part !== '');
+  return text.length ? new MigrationRaisedError(text.join('\n')) : undefined;
+}
+
 function isAbortOrTimeout(entry: unknown): boolean {
   const name = readProp(entry, 'name');
   if (name === 'AbortError' || name === 'TimeoutError') return true;

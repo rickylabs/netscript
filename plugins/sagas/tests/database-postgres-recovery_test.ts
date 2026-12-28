@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
 import { defineDatabase, postgres } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationPort } from '@netscript/database-drizzle-postgres/migrations';
 import { createTestDatabase } from '@netscript/database-drizzle-postgres/testing';
@@ -209,3 +209,110 @@ Deno.test({
     assertEquals(await describeOutbox(freshClient), byHand);
   },
 });
+
+/** Objects that an application already had, and what the migration says about them. */
+const byHand: readonly (readonly [string, string, RegExp | undefined])[] = [
+  [
+    'a nullable counter',
+    `ALTER TABLE ${table} ADD COLUMN failure_count integer DEFAULT 0`,
+    /column "failure_count": expected integer DEFAULT 0 NOT NULL, found integer DEFAULT 0$/m,
+  ],
+  [
+    'a counter without default',
+    `ALTER TABLE ${table} ADD COLUMN recovery_count integer NOT NULL`,
+    /column "recovery_count": expected integer DEFAULT 0 NOT NULL, found integer NOT NULL$/m,
+  ],
+  [
+    'a time with a default',
+    `ALTER TABLE ${table} ADD COLUMN parked_at timestamptz(3) DEFAULT now()`,
+    /column "parked_at": expected timestamp\(3\) with time zone, found timestamp\(3\) with time zone DEFAULT now\(\)$/m,
+  ],
+  [
+    'a time without zone',
+    `ALTER TABLE ${table} ADD COLUMN notification_at timestamp(3)`,
+    /column "notification_at": expected timestamp\(3\) with time zone, found timestamp\(3\) without time zone$/m,
+  ],
+  [
+    'a computed column',
+    `ALTER TABLE ${table} ADD COLUMN terminal_policy text GENERATED ALWAYS AS (last_failure) STORED`,
+    /column "terminal_policy": expected text, found text GENERATED DEFAULT last_failure$/m,
+  ],
+  [
+    'a counter whose NOT NULL was never proven',
+    `ALTER TABLE ${table} ADD COLUMN failure_count integer;
+     INSERT INTO ${table} (id, execution_id, command_name, command_version, destination, topic,
+       payload_json, dedupe_key, correlation_id, available_at)
+     VALUES ('message-1', 'execution', 'command', 1, 'workers', 'topic', '{}', 'key', 'key', now());
+     ALTER TABLE ${table} ALTER COLUMN failure_count SET DEFAULT 0,
+       ADD CONSTRAINT counted NOT NULL failure_count NOT VALID`,
+    /column "failure_count": expected no value that breaks NOT NULL, found counted without validation$/m,
+  ],
+  [
+    'a check with the same name and another rule',
+    `ALTER TABLE ${table} ADD COLUMN failure_count integer DEFAULT 0 NOT NULL
+       CONSTRAINT netscript_command_outbox_failure_count_check CHECK (failure_count >= -1)`,
+    /constraint "netscript_command_outbox_failure_count_check": expected CHECK \(\(failure_count >= 0\)\), found /,
+  ],
+  [
+    'a check that the relay does not know',
+    `ALTER TABLE ${table} ADD COLUMN failure_count integer DEFAULT 0 NOT NULL
+       CONSTRAINT few_failures CHECK (failure_count < 2)`,
+    /column "failure_count": expected no other constraint, found "few_failures" CHECK \(\(failure_count < 2\)\)$/m,
+  ],
+  [
+    'an index with the same name and other columns',
+    `CREATE INDEX command_outbox_delivery_due ON ${table} (id)`,
+    /index "command_outbox_delivery_due": expected CREATE INDEX .+ WHERE .+, found CREATE INDEX .+ \(id\)$/m,
+  ],
+  [
+    'a unique index on a new column',
+    `ALTER TABLE ${table} ADD COLUMN terminal_policy text;
+     CREATE UNIQUE INDEX one_policy ON ${table} (terminal_policy)`,
+    /column "terminal_policy": expected no unique index, found "one_policy" CREATE UNIQUE INDEX /,
+  ],
+  [
+    'equal definitions written in another way',
+    `ALTER TABLE ${table} ADD COLUMN failure_count int4 DEFAULT '0' NOT NULL,
+       ADD COLUMN parked_at timestamp(3) with time zone DEFAULT NULL;
+     ALTER TABLE ${table} ADD CONSTRAINT not_negative CHECK (0 <= failure_count OR false) NOT VALID;
+     ALTER TABLE ${table} DROP CONSTRAINT not_negative;
+     ALTER TABLE ${table} ADD CONSTRAINT not_negative CHECK ((failure_count) >= (0)) NOT VALID;
+     CREATE INDEX command_outbox_delivery_due ON ${table} USING btree
+       (GREATEST(available_at, claim_until) ASC NULLS LAST, id) WITH (fillfactor = 80)
+       WHERE ((published_at IS NULL AND terminal_at IS NULL) AND parked_at IS NULL);
+     CREATE INDEX parked_rows ON ${table} (parked_at)`,
+    undefined,
+  ],
+];
+
+for (const [name, sql, problem] of byHand) {
+  Deno.test({
+    name: `the recovery migrations ${problem ? 'stop at' : 'accept'} ${name}`,
+    ignore,
+    async fn() {
+      await using testDb = await createTestDatabase({ adminUrl: adminUrl!, prefix: 'sagas_hand' });
+      await migrate(testDb.url, 1);
+      await using client = createPostgresCommandClient({ connectionString: testDb.url });
+      for (const statement of sql.split(';\n')) await client.root.$queryRawUnsafe(statement);
+      const before = await describeOutbox(client);
+      const journal = () =>
+        client.root.$queryRawUnsafe<{ id: string }[]>(
+          `SELECT id FROM "${nsSagasSpace.namespace}"."__ns_migrations" ORDER BY seq`,
+        );
+
+      if (!problem) {
+        await migrate(testDb.url);
+        const after = await describeOutbox(client);
+        assertEquals(before.filter((line) => !after.includes(line)), []);
+        assertEquals((await journal()).length, nsSagasMigrations.length);
+        return;
+      }
+      const error = await assertRejects(() => migrate(testDb.url), Error);
+      assertMatch(error.message, /^Migration ns_sagas.0002_outbox_recovery stopped. /);
+      assertMatch(error.message, problem);
+      assertMatch(error.message, /This migration has changed nothing\.$/);
+      assertEquals(await describeOutbox(client), before);
+      assertEquals((await journal()).length, 1);
+    },
+  });
+}

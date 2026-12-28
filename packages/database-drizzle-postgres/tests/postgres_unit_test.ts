@@ -21,6 +21,7 @@ import {
 import { buildPostgresDatabaseDefinition } from '../src/application/database.ts';
 import { buildSystemDbCapability } from '../src/application/system-db.ts';
 import type { SystemDbAuditEntry } from '../src/domain/audit.ts';
+import { raisedByMigration } from '../src/domain/errors.ts';
 import {
   pgIdentifier,
   quoteIdent,
@@ -72,6 +73,18 @@ function assertNoSentinels(value: unknown): void {
     assertFalse(serialized.includes(sentinel), `Leaked sentinel ${sentinel} in ${serialized}`);
   }
 }
+
+Deno.test('only the exception that a migration raises itself keeps its text', () => {
+  const raised = { code: 'P0001', message: 'Column "a" differs', hint: 'Drop it', detail: 'row 1' };
+  for (const error of [raised, new Error('Failed query', { cause: raised })]) {
+    assertEquals(raisedByMigration(error)?.message, 'Column "a" differs\nDrop it');
+    // An application query never shows it.
+    assertEquals(mapPostgresError(error).message, 'db.connection.unavailable');
+  }
+  for (const code of ['42601', '23514', '57014', undefined]) {
+    assertEquals(raisedByMigration({ ...raised, code }), undefined, code);
+  }
+});
 
 Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2 sanitize.ts and leaks zero sentinels', () => {
   // DbError passthrough
