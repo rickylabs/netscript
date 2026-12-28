@@ -478,11 +478,11 @@ html[data-edit] body {
 .tb-focus {
   padding: 7px;
 }
-[data-form-focus=''] [data-state='focus'] {
+input[value=''] + .tb-cell .tb-focus > * {
   outline: 2px solid var(--ns-ring);
   outline-offset: 2px;
 }
-.tb-cell :is([data-form-tabs], [data-form-paging]) > * {
+.tb-cell :is(.ns-toggle-group, .ns-pagination) {
   width: fit-content;
   margin-inline: auto;
 }
