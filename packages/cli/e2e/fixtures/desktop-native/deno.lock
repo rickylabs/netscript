@@ -397,6 +397,7 @@
       "jsr:@netscript/mcp@0.0.12": {
         "dependencies": [
           "jsr:@netscript/aspire@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
           "jsr:@netscript/fresh-ui@0.0.12",
           "jsr:@netscript/plugin@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",

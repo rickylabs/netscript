@@ -14,6 +14,7 @@ export interface PrismaSourceFile {
   readonly file: string;
   /** Path of the entry on disk. */
   readonly path: string;
+  /** Text of the file. */
   readonly content: string;
 }
 
@@ -21,6 +22,7 @@ export interface PrismaSourceFile {
 export interface PrismaSourceProblem {
   /** File relative to the project root. */
   readonly file: string;
+  /** What cannot be read, and what to do. */
   readonly message: string;
 }
 
@@ -46,6 +48,7 @@ export interface PrismaSource {
   readonly settings: readonly PrismaSourceFile[];
   /** Present after a run that stopped while it removed the converted files. */
   readonly cleanup?: PrismaCleanup;
+  /** Reasons why the schema cannot be read in full. Empty when every file was read. */
   readonly problems: readonly PrismaSourceProblem[];
 }
 
