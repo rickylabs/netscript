@@ -16,6 +16,7 @@ import {
   splitPostgresSql,
 } from '@netscript/database-drizzle/migrations';
 import { emitSpace, normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
+import { readPrismaSource } from '@netscript/database-drizzle/prisma-source';
 
 const target = 'app', space = 'orders';
 const items = pgSchema(space).table('items', { id: integer().primaryKey() });
@@ -44,6 +45,9 @@ assert(basename(root).startsWith('w2-consumer-'), 'Run through verify-node.ts');
 for (const [name, text] of Object.entries(files)) {
   await writeFile(join(root, name), text, { flag: 'wx' });
 }
+await writeFile(join(root, 'schema.prisma'), 'model Item {\n  id Int @id\n}\n', { flag: 'wx' });
+const prisma = await readPrismaSource(root, '.');
+assert.deepEqual([prisma.files.map(({ file }) => file), prisma.problems], [['schema.prisma'], []]);
 const load = async (name: string) => await import(new URL(name, import.meta.url).href);
 const journal: { migrations: readonly SpaceMigration[] } = await load('migrations.generated.ts');
 const client: { OrderSchema: { parse(input: unknown): unknown } } = await load('dto.ts');
@@ -159,7 +163,7 @@ assert(kit.status === 'ok');
 assert.match(kit.statements.join(''), /CREATE TABLE "orders"."items"/);
 stdout.write(
   JSON.stringify({
-    entries: 6,
+    entries: 7,
     token,
     digest,
     plan: plan.digest,
