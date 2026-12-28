@@ -93,10 +93,11 @@ export const guard = define.middleware((ctx) => {
   run in memory and require no Deno permissions.
 - **`./vite` and `./nitro`:** require `--allow-env`, `--allow-read`, and `--allow-write` during
   builds.
-- **Built `.output/server/fetch.mjs`:** opens no listener and registers no signal handlers on
-  import. Importing it requires `--allow-read` and `--allow-env=NO_COLOR,TERM` with no
-  `--allow-net`. Serving SSR routes reads `NETSCRIPT_FRESH_SSR_PASSES` and public assets from disk
-  and therefore requires `--allow-read` and `--allow-env`; the host owns `--allow-net`.
+- **Built `.output/server/fetch.mjs` (opt-in via `fetchEntry: true`):** opens no listener, runs no
+  application code, mutates no globals, and registers no signal handlers on import; importing it
+  requires only `--allow-read` with no `--allow-env` or `--allow-net`. Serving requests loads the
+  Nitro app, reads `NO_COLOR`, `TERM`, and `NETSCRIPT_FRESH_SSR_PASSES`, and reads public assets
+  from `.output/public/`; the host owns `--allow-net`.
 
 ## Lifecycle
 
@@ -116,36 +117,45 @@ not dispatch synthetic input events.
 
 ## Production server entrypoints
 
-Every `deno-server`, `node-server`, and `bun` build writes two server entries under `.output/server/`
-plus sibling TypeScript declarations in `.output/server/fetch.d.mts`:
+By default, a `deno-server`, `node-server`, or `bun` build writes `.output/server/index.mjs`,
+which starts the Nitro server listener on module evaluation, handles `SIGINT` and `SIGTERM`, and
+backs the generated `start` task.
 
-- **`.output/server/index.mjs`:** starts the Nitro server listener on module evaluation, handles
-  `SIGINT` and `SIGTERM`, and backs the generated `start` task.
-- **`.output/server/fetch.mjs`:** exports `default { fetch, close, [Symbol.asyncDispose] }` and
-  named `fetch` and `close` without opening a socket, registering signal handlers, or writing to
-  stdout or stderr on import.
+Pass `fetchEntry: true` to `nitroPreset()` or `fresh()` (or `unifiedRuntime.fetchEntry: true` in
+`@netscript/fresh/vite`) to also emit `.output/server/fetch.mjs` and sibling declarations in
+`.output/server/fetch.d.mts` (linked by `// @ts-self-types="./fetch.d.mts"`) in the same Nitro
+build. `.output/server/fetch.mjs` exports `default { fetch, close, [Symbol.asyncDispose] }` and
+named `fetch` and `close` without opening a socket, running plugins, mutating globals, or writing
+to stdout or stderr on import. Builds without `fetchEntry: true` keep the single-entry output
+unchanged. Single-file builds (`inlineDynamicImports: true` or `output.file`), static builds, and
+builds that already define a `fetch` entry reject `fetchEntry: true` with an error.
 
 Both entries share the same compiled Nitro and Fresh application, serving pages, islands, public
 assets with identical cache headers, API routes, Nitro middleware, server hooks, error responses,
-and streaming SSR. Public assets resolve relative to `import.meta.url` so `.output/server/fetch.mjs`
-runs from any working directory.
+and streaming SSR. Public assets resolve from each bundle's own chunk `import.meta.url` so
+`.output/server/fetch.mjs` works from any working directory and when one host loads multiple built
+apps side by side.
 
-Run `.output/server/fetch.mjs` with `deno serve` or pass `app.fetch` to `Deno.serve` (add
-`--unstable-no-legacy-abort` on Deno so disconnects cancel streaming renders):
+Run `.output/server/fetch.mjs` with `deno serve` (add any application-specific variables or paths
+your routes read to `--allow-env` and `--allow-read`):
 
 ```bash
-deno serve --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+deno serve --allow-read=.output --allow-env=NO_COLOR,TERM,NETSCRIPT_FRESH_SSR_PASSES --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
 ```
 
 Nitro serves public assets before Fresh route middleware runs. To gate `/assets/*` and other static
-files behind authentication, wrap `app.fetch` in the host and check the session before delegating.
+files behind authentication, wrap `app.fetch` in the host and validate the session before
+delegating.
 
-When the host does not define `request.waitUntil`, `server/fetch.mjs` tracks promises passed to
-`ctx.waitUntil()` and awaits them in `app.close()` before running Nitro `close` hooks (such as
-unified-service disposal). A host-supplied `request.waitUntil` is preserved. Programmatic hosts
-should call `await server.shutdown()` followed by `await app.close()`; `deno serve` stops the
-listener on `SIGINT` and `SIGTERM` without calling `app.close()`. On `deno-server`, forwarding the
-original `Request` and `Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves
+Startup runs once on the first request and caches its outcome: if a Nitro plugin throws or rejects,
+every request fails with the same error and no unhandled rejection escapes. When the host does not
+define `request.waitUntil`, `server/fetch.mjs` tracks promises passed to `ctx.waitUntil()` and
+awaits them in `app.close()`. A host-supplied `request.waitUntil` is preserved. Once `app.close()`
+starts, new requests are rejected while active requests finish, fallback `waitUntil` tasks drain,
+and Nitro `close` hooks (such as unified-service disposal) run once. Programmatic hosts should call
+`await server.shutdown()` followed by `await app.close()`; `deno serve` stops the listener on
+`SIGINT` and `SIGTERM` without calling `app.close()`. On `deno-server`, forwarding the original
+`Request` and `Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves
 `Deno.upgradeWebSocket(ctx.req)` and Nitro WebSocket upgrades when enabled. On `node-server` and
 `bun`, WebSocket upgrades stay with the host server (`http.Server` `upgrade` events or
 `Bun.serve({ websocket })`).

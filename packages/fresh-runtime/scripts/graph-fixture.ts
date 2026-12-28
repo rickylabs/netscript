@@ -163,20 +163,29 @@ export async function verifyDevPreact(): Promise<void> {
 export async function build(
   dir: string,
   preset: string,
+  options: { fetchEntry?: boolean; nitro?: Record<string, unknown> } = {},
 ): Promise<{ success: boolean; log: string }> {
   // Run native Vite plugins in a child so the Rust worker pool exits with the build.
   const script = `
     import { createBuilder } from "vite";
     import { fresh } from "./src/entrypoints/vite.ts";
+    const opts = JSON.parse(Deno.args[2] || "{}");
     const builder = await createBuilder({
-      configFile: false, root: Deno.args[0],
-      plugins: fresh({ preset: Deno.args[1], additionalRouteRoots: ["extra"], serverDir: "server" }),
+      configFile: false,
+      root: Deno.args[0],
+      plugins: fresh({
+        preset: Deno.args[1],
+        additionalRouteRoots: ["extra"],
+        serverDir: "server",
+        ...(opts.fetchEntry ? { fetchEntry: true } : {}),
+      }),
+      ...(opts.nitro ? { nitro: opts.nitro } : {}),
     });
     await builder.buildApp();
   `;
   const child = await new Deno.Command(Deno.execPath(), {
     cwd: new URL('../', import.meta.url),
-    args: ['eval', '--frozen', script, dir, preset],
+    args: ['eval', '--frozen', script, dir, preset, JSON.stringify(options)],
   }).output();
   return {
     success: child.success,

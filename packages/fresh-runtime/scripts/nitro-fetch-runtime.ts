@@ -8,6 +8,7 @@ import {
   verifyImportZeroSideEffects,
   withBuiltApp,
 } from './nitro-fetch-fixture.ts';
+import { verifyAssetGuardLifecycleAndTypes } from './nitro-fetch-guard.ts';
 
 export { verifyFetchEntryBasics };
 
@@ -229,132 +230,10 @@ async function verifyParityAndStreamingWithIndex(): Promise<void> {
   });
 }
 
-async function verifyAssetGuardWaitUntilCloseAndTypes(): Promise<void> {
-  await withBuiltApp(async ({ dir, assetUrl }) => {
-    const typedHost = join(dir, 'typed-host.ts');
-    await Deno.writeTextFile(
-      typedHost,
-      `
-      import app, { close, fetch as handle } from './.output/server/fetch.mjs';
-      export async function boot() {
-        const server = Deno.serve({ hostname: '127.0.0.1', port: 0 }, (req, info) => {
-          if (req.headers.get('x-session') !== 'valid') {
-            return new Response('Unauthorized', { status: 401 });
-          }
-          return app.fetch(req, info);
-        });
-        await server.shutdown();
-        await app.close();
-        await close();
-        return handle(new Request('https://example.org/'));
-      }
-      `,
-    );
-    const check = await new Deno.Command(Deno.execPath(), {
-      cwd: dir,
-      args: ['check', '--no-lock', typedHost],
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
-    assertEquals(check.code, 0, decoder.decode(check.stderr));
-
-    const harness = join(dir, 'guard-lifecycle.ts');
-    await Deno.writeTextFile(
-      harness,
-      `
-      import app from './.output/server/fetch.mjs';
-      const assetUrl = Deno.args[0];
-
-      // Contrast: without a host wrapper, Nitro serves /assets/* before Fresh route middleware.
-      const directAsset = await app.fetch(new Request('https://example.org' + assetUrl));
-      const directProtected = await app.fetch(new Request('https://example.org/protected'));
-
-      // Host-supplied waitUntil must not be overwritten.
-      const hostTasks: Promise<unknown>[] = [];
-      const customReq = new Request('https://example.org/wait-until');
-      Object.defineProperty(customReq, 'waitUntil', {
-        value(p: Promise<unknown>) {
-          hostTasks.push(p);
-        },
-      });
-      const customRes = await app.fetch(customReq);
-      await customRes.text();
-      await Promise.all(hostTasks);
-
-      const server = Deno.serve(
-        { hostname: '127.0.0.1', port: 0, onListen() {} },
-        (req, info) => {
-          if (req.headers.get('x-session') !== 'valid') {
-            return new Response('Unauthorized', { status: 401 });
-          }
-          return app.fetch(req, info);
-        },
-      );
-      const origin = 'http://127.0.0.1:' + server.addr.port;
-      const blockedAsset = await fetch(origin + assetUrl);
-      await blockedAsset.body?.cancel();
-      const blockedPublic = await fetch(origin + '/hello.txt');
-      await blockedPublic.body?.cancel();
-      const allowedAsset = await fetch(origin + assetUrl, { headers: { 'x-session': 'valid' } });
-      const allowedCache = allowedAsset.headers.get('cache-control');
-      await allowedAsset.body?.cancel();
-      const scheduled = await fetch(origin + '/wait-until', { headers: { 'x-session': 'valid' } });
-      await scheduled.text();
-
-      await server.shutdown();
-      await app.close();
-      await app[Symbol.asyncDispose]();
-
-      console.log(JSON.stringify({
-        directAssetStatus: directAsset.status,
-        directProtectedStatus: directProtected.status,
-        blockedAssetStatus: blockedAsset.status,
-        blockedPublicStatus: blockedPublic.status,
-        allowedAssetStatus: allowedAsset.status,
-        allowedCache,
-        hostTracked: hostTasks.length,
-        events: (globalThis as Record<string, unknown>).__lifecycleEvents,
-      }));
-      `,
-    );
-
-    const run = await new Deno.Command(Deno.execPath(), {
-      cwd: dir,
-      args: [
-        'run',
-        '--no-lock',
-        '--allow-read',
-        '--allow-env',
-        '--allow-net=127.0.0.1',
-        '--unstable-no-legacy-abort',
-        harness,
-        assetUrl,
-      ],
-      stdout: 'piped',
-      stderr: 'piped',
-      signal: AbortSignal.timeout(15_000),
-    }).output();
-    assertEquals(run.code, 0, decoder.decode(run.stderr));
-    const lines = decoder.decode(run.stdout).trim().split('\n');
-    const summary = JSON.parse(lines.at(-1)!);
-    assertEquals(summary.directAssetStatus, 200);
-    assertEquals(summary.directProtectedStatus, 401);
-    assertEquals(summary.blockedAssetStatus, 401);
-    assertEquals(summary.blockedPublicStatus, 401);
-    assertEquals(summary.allowedAssetStatus, 200);
-    assertEquals(summary.allowedCache, 'public, max-age=31536000, immutable');
-    assertEquals(summary.hostTracked, 1);
-    const events: string[] = summary.events;
-    assertEquals(events.filter((e) => e === 'nitro:close').length, 1);
-    assertEquals(events.at(-1), 'nitro:close');
-    assertEquals(events.filter((e) => e === 'waitUntil:done').length, 2);
-  });
-}
-
-/** End-to-end tests for the non-listening Nitro `server/fetch.mjs` entrypoint. */
+/** End-to-end tests for the opt-in non-listening Nitro `server/fetch.mjs` entrypoint. */
 export const nitroFetchTests: ReadonlyArray<readonly [string, () => Promise<void>]> = [
   [
-    'Nitro server/fetch.mjs imports with zero side effects and no --allow-net',
+    'Nitro server/fetch.mjs imports with zero side effects and no --allow-net or --allow-env',
     verifyImportZeroSideEffects,
   ],
   [
@@ -362,11 +241,11 @@ export const nitroFetchTests: ReadonlyArray<readonly [string, () => Promise<void
     verifyParityAndStreamingWithIndex,
   ],
   [
-    'Nitro server/fetch.mjs runs under deno serve from another working directory',
+    'Nitro server/fetch.mjs runs under the documented deno serve command from root and another cwd',
     verifyDenoServeCli,
   ],
   [
-    'Nitro server/fetch.mjs guards static assets, tracks waitUntil, drains close hooks and ships types',
-    verifyAssetGuardWaitUntilCloseAndTypes,
+    'Nitro server/fetch.mjs guards static assets, drains close() safely and enforces @ts-self-types',
+    verifyAssetGuardLifecycleAndTypes,
   ],
 ];

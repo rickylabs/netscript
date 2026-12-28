@@ -59,29 +59,113 @@ composition root. Reusable UI must not decide those policies.
 
 ### Host the built Fresh app on loopback
 
-A `deno-server` build emits `.output/server/fetch.mjs` alongside `.output/server/index.mjs` so the
-desktop process can bind `127.0.0.1:0` itself, gate every request (including `/assets/*`) behind a
-local session token before Nitro serves public assets, and close both the listener and Nitro hooks
-on exit:
+Enable `fetchEntry: true` under `unifiedRuntime` in `vite.config.ts` so the `deno-server` build
+writes `.output/server/fetch.mjs` alongside `.output/server/index.mjs`. The desktop host binds
+`127.0.0.1:0`, probes readiness before opening the window, exchanges a single-use bootstrap token
+for an `HttpOnly` loopback cookie covering every subresource (`/assets/*`, islands, APIs, and
+WebSockets), and shuts down both listener and Nitro hooks when the window or process exits:
 
 ```ts no-check: imports build output ./.output/server/fetch.mjs
+import { timingSafeEqual } from 'node:crypto';
+import { bindDesktopRpcWindow } from '@netscript/fresh/desktop';
 import app from './.output/server/fetch.mjs';
+import { appRouter } from './rpc/router.ts';
 
-const sessionToken = crypto.randomUUID();
+function equalSecret(actual: string | null, expected: string): boolean {
+  if (!actual) return false;
+  const a = new TextEncoder().encode(actual);
+  const b = new TextEncoder().encode(expected);
+  return a.byteLength === b.byteLength && timingSafeEqual(a, b);
+}
 
+function readCookie(header: string | null, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() === name) {
+      const value = part.slice(eq + 1).trim();
+      return value.length > 0 ? value : null;
+    }
+  }
+  return null;
+}
+
+const sessionCookie = '__desktop_session';
+let bootstrapToken: string | null = crypto.randomUUID();
+const activeSession = {
+  token: crypto.randomUUID(),
+  expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+};
+
+const listening = Promise.withResolvers<string>();
 const server = Deno.serve(
-  { hostname: '127.0.0.1', port: 0 },
+  {
+    hostname: '127.0.0.1',
+    port: 0,
+    onListen({ hostname, port }) {
+      listening.resolve(`http://${hostname}:${port}`);
+    },
+  },
   (req, info) => {
-    if (req.headers.get('x-desktop-session') !== sessionToken) {
+    const url = new URL(req.url);
+    if (url.pathname === '/__desktop/session' && req.method === 'GET') {
+      const candidate = url.searchParams.get('token');
+      if (!bootstrapToken || !equalSecret(candidate, bootstrapToken)) {
+        return new Response('Unauthorized', { status: 401 });
+      }
+      bootstrapToken = null;
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: '/',
+          'cache-control': 'no-store',
+          'set-cookie': `${sessionCookie}=${activeSession.token}; Path=/; HttpOnly; SameSite=Strict`,
+        },
+      });
+    }
+    const token = readCookie(req.headers.get('cookie'), sessionCookie);
+    if (Date.now() >= activeSession.expiresAt || !equalSecret(token, activeSession.token)) {
       return new Response('Unauthorized', { status: 401 });
     }
     return app.fetch(req, info);
   },
 );
 
-async function shutdown() {
+// Wait for the loopback socket and warm up the lazy Nitro app before showing the window.
+const origin = await listening.promise;
+const probe = await fetch(`${origin}/`, {
+  headers: { cookie: `${sessionCookie}=${activeSession.token}` },
+});
+await probe.body?.cancel();
+if (!probe.ok) {
   await server.shutdown();
   await app.close();
+  throw new Error(`Desktop frontend failed readiness check (${probe.status})`);
+}
+
+const window = new BrowserWindow({
+  title: 'NetScript Studio',
+  url: `${origin}/__desktop/session?token=${encodeURIComponent(bootstrapToken!)}`,
+});
+const rpc = bindDesktopRpcWindow({
+  window,
+  router: appRouter,
+  context: { windowId: 'main' },
+});
+
+let closing: Promise<void> | undefined;
+function shutdown(): Promise<void> {
+  return (closing ??= (async () => {
+    await rpc.close();
+    await server.shutdown();
+    await app.close();
+  })());
+}
+
+addEventListener('unload', () => void shutdown());
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  Deno.addSignalListener(signal, () => void shutdown());
 }
 ```
 
@@ -89,7 +173,7 @@ Pass `--unstable-no-legacy-abort` to Deno so cancelled streaming renders propaga
 aborts. When compiling the desktop entry with `deno compile`, include both `--include .output/public`
 and `--include .output/server` so Nitro's `import.meta.url` asset lookup reads embedded static files
 from any working directory. See [`@netscript/fresh-runtime`](/reference/fresh-runtime/#production-server-entrypoints)
-for `waitUntil`, WebSocket, and shutdown details.
+for startup, `waitUntil`, WebSocket, and shutdown details.
 
 ## 3. Call the contract from the webview
 

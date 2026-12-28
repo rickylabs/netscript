@@ -166,19 +166,21 @@ server, because some packages contain native code. An app with the AI chat route
 `ai/` folder of the project when it runs, so start that app in the project.
 
 For container workflows driven by `deno serve` or hosts that bind their own socket (such as desktop
-hosts or custom auth proxies), use `.output/server/fetch.mjs`. It exports
-`default { fetch, close, [Symbol.asyncDispose] }` without listening on import, resolves public
-assets relative to `import.meta.url`, and serves the same pages, islands, public assets, and API
-routes as `.output/server/index.mjs`:
+hosts or custom auth proxies), set `fetchEntry: true` under `unifiedRuntime` in `vite.config.ts`.
+The build then emits `.output/server/fetch.mjs` alongside `.output/server/index.mjs`, exporting
+`default { fetch, close, [Symbol.asyncDispose] }` without listening on import, resolving public
+assets from its own chunk `import.meta.url`, and serving the same pages, islands, public assets,
+and API routes as `.output/server/index.mjs`:
 
 ```bash
-deno serve --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+deno serve --allow-read=.output --allow-env=NO_COLOR,TERM,NETSCRIPT_FRESH_SSR_PASSES --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
 ```
 
-Programmatic hosts using `Deno.serve` should call `await server.shutdown()` followed by
-`await app.close()` so pending `ctx.waitUntil` tasks and unified-service shutdown hooks complete
-before exit. To gate static assets under `/assets/*` before Nitro serves them, check the session in
-a wrapper around `app.fetch(req, info)`. See
+Add any application-specific environment variables or file paths your routes read to `--allow-env`
+and `--allow-read`. Programmatic hosts using `Deno.serve` should call `await server.shutdown()`
+followed by `await app.close()` so active requests, pending `ctx.waitUntil` tasks, and
+unified-service shutdown hooks complete before exit. To gate static assets under `/assets/*` before
+Nitro serves them, validate the caller's session in a wrapper around `app.fetch(req, info)`. See
 [`@netscript/fresh-runtime`](/reference/fresh-runtime/#production-server-entrypoints) for the full
 entrypoint contract.
 

@@ -123,6 +123,11 @@ export interface NetScriptVitePluginOptions {
      * production builds so Rolldown prunes `_ssr/kv.mjs` (`@netscript/kv`). Defaults to `true`.
      */
     serverCache?: boolean;
+    /**
+     * Emit a non-listening `.output/server/fetch.mjs` entrypoint alongside `server/index.mjs`.
+     * Defaults to `false`.
+     */
+    fetchEntry?: boolean;
   };
   /** Route files or directories excluded from discovery. */
   ignore?: readonly RegExp[];
@@ -531,6 +536,7 @@ export function createNetScriptVitePlugin(
       fresh({
         serverDir: options.unifiedRuntime?.serverDir,
         preset: options.unifiedRuntime?.preset,
+        fetchEntry: options.unifiedRuntime?.fetchEntry,
         serverExternals: SERVER_EXTERNALS,
         outputDir: options.outputDir,
         islandSpecifiers: options.islandSpecifiers,

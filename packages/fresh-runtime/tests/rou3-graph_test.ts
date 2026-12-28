@@ -13,6 +13,8 @@ import {
   verifyDevCommonJs,
   verifyDevPreact,
 } from '../scripts/graph-fixture.ts';
+import { nitroFetchEdgeCaseTests } from '../scripts/nitro-fetch-edge-cases.ts';
+import { verifyDefaultBuildNotices } from '../scripts/nitro-fetch-fixture.ts';
 import { nitroFetchTests, verifyFetchEntryBasics } from '../scripts/nitro-fetch-runtime.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
@@ -261,6 +263,9 @@ for (const preset of ['deno-server', 'node-server', 'bun']) {
       assertStringIncludes(await read('server/_routes/api/demo.mjs'), 'custom-server-dir');
       const workspace = JSON.parse(await Deno.readTextFile(new URL('../../deno.json', root)));
       assertEquals(metadata.framework.version, workspace.catalog.nitro);
+      await verifyDefaultBuildNotices(out, notices);
+      const withFetch = await build(dir, preset, { fetchEntry: true });
+      assert(withFetch.success, withFetch.log);
       await verifyFetchEntryBasics(out, notices, true);
       if (preset === 'deno-server') {
         assertStringIncludes(await read('deno.json'), '--unstable-no-legacy-abort');
@@ -388,7 +393,7 @@ for (const format of ['source', 'pack'] as const) {
         assert((await read('public' + path)).length > 0, path);
       }
       const notices = await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root));
-      await verifyFetchEntryBasics(out, notices);
+      await verifyDefaultBuildNotices(out, notices);
       if (format === 'source') {
         await Deno.writeTextFile(
           client,
@@ -488,4 +493,4 @@ Deno.test('scan rejects ambiguous patterns across route groups and additional ro
   }
 });
 
-for (const [name, fn] of nitroFetchTests) Deno.test(name, fn);
+for (const [name, fn] of [...nitroFetchTests, ...nitroFetchEdgeCaseTests]) Deno.test(name, fn);
