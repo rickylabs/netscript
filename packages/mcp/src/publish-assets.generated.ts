@@ -2,7 +2,7 @@
 // Do not edit by hand. Run `deno task gen:publish-assets`.
 
 /** Version of the published MCP package. */
-export const MCP_PACKAGE_VERSION: string = '0.0.12';
+export const MCP_PACKAGE_VERSION: string = '0.1.0-beta.2';
 
 /** Published MCP README embedded as the default documentation corpus. */
 const MCP_PACKAGE_README_GZIP_BASE64: string =
@@ -381,7 +381,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 4064428,
+    sourceBytes: 4065164,
     documentCount: 360,
-    sha256: '62fb43a5697420c0fd59686ac92ce9d0b6297c4e2443d12ca6d1bceb985e328e',
+    sha256: '77e48cab7b08dbd5f6bab1bfac0175c801cb7ed252054aa45fec5d1b15335440',
   };

@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database-drizzle",
-  "version": "0.0.12",
+  "version": "0.1.0-beta.2",
   "description": "Compose Drizzle database spaces, typed views and extensions, validated DTOs, query telemetry and reviewed migrations for NetScript.",
   "license": "Apache-2.0",
   "exclude": [
@@ -16,8 +16,8 @@
     "./prisma-source": "./src/prisma-source/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-beta.2",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.1.0-beta.2",
     "@babel/parser": "catalog:",
     "@opentelemetry/api": "catalog:",
     "drizzle-kit": "catalog:",

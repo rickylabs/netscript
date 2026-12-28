@@ -2108,7 +2108,7 @@
         "button"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "type": "registry:component",
       "files": [
@@ -2203,7 +2203,7 @@
       "description": "Native checkbox with a label and a hint.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2386,7 +2386,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -2595,7 +2595,7 @@
       ],
       "dependencies": [
         "npm:highlight.js@^11",
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "type": "registry:component",
       "files": [
@@ -2634,7 +2634,7 @@
       "description": "Menu to choose the model for a chat.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -2676,7 +2676,7 @@
       "description": "Call of a tool by an agent: name, state, input and result. It opens on a click.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2903,7 +2903,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -2911,7 +2911,7 @@
       "description": "Button that looks like a search field and shows a shortcut. Your app opens the command palette with it.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -2954,7 +2954,7 @@
       "description": "Area that takes files by drag and drop. A click opens the file dialog.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -3070,7 +3070,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -3113,7 +3113,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -3379,7 +3379,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -3387,7 +3387,7 @@
       "description": "Key figures in a grid of cards, each with an optional change and its meaning.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3587,7 +3587,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -3712,7 +3712,7 @@
       "description": "Button that opens the sidebar of SidebarShell on a phone.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3769,7 +3769,7 @@
       "description": "Message that disappears after a few seconds, also after a redirect.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3961,7 +3961,7 @@
       "description": "Title bar of a desktop window with its buttons.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -4008,7 +4008,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.12/auto-update"
+        "jsr:@netscript/sdk@0.1.0-beta.2/auto-update"
       ],
       "type": "registry:component",
       "files": [
@@ -4050,7 +4050,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.12/desktop",
+        "jsr:@netscript/sdk@0.1.0-beta.2/desktop",
         "npm:preact@^11.3.0"
       ],
       "type": "registry:component",
@@ -4079,7 +4079,7 @@
       "description": "Shows an MCP ui:// page in a sandboxed frame. By default the frame reloads when the theme changes. With a sandbox proxy and resource HTML, it uses McpAppFrame.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -4129,7 +4129,7 @@
         "card"
       ],
       "dependencies": [
-        "jsr:@netscript/ai@0.0.12",
+        "jsr:@netscript/ai@0.1.0-beta.2",
         "npm:preact@^11.3.0"
       ],
       "type": "registry:lib",
@@ -6320,7 +6320,7 @@
       "description": "Month view to choose a day or a range of days with mouse or keyboard.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -6400,7 +6400,7 @@
         "calendar"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6449,7 +6449,7 @@
       "description": "Links for the top of a website. Groups open as menus, one at a time.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -6493,7 +6493,7 @@
       "description": "Steps of a process with the state of each one, in a row or a column.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -6573,7 +6573,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6698,7 +6698,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6742,7 +6742,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6787,7 +6787,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6832,7 +6832,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6875,7 +6875,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -6924,7 +6924,7 @@
       "description": "Title that opens and closes its content, based on the native details element.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -6967,7 +6967,7 @@
       "description": "Slides in a row or a column, moved by buttons, dots or scrolling. They never move on their own.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -7130,7 +7130,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7160,7 +7160,7 @@
       "description": "Navigation of SidebarShell.",
       "type": "registry:lib",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "cn",
@@ -7243,7 +7243,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7286,7 +7286,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7329,7 +7329,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7360,7 +7360,7 @@
       "description": "Question of an agent with answers to choose or a text field.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -7415,7 +7415,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7498,7 +7498,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -7627,7 +7627,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -7677,7 +7677,7 @@
       "description": "Cards in two to four columns, divided by lines.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -7760,7 +7760,7 @@
       "description": "Bar with the actions of a page or a selection. It floats at the bottom edge or stays in the page.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -7882,7 +7882,7 @@
       "description": "Number with a button for one less and one for one more, as a form field or as a form action.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -7965,7 +7965,7 @@
       "description": "Field for a password or a key. It never shows the stored value, and the form says whether to keep, replace or clear it.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -8008,7 +8008,7 @@
       "description": "Table of keys and values to edit, for example environment variables. A row can be secret, and duplicate or invalid keys are marked.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -8051,7 +8051,7 @@
       "description": "Text field for several values. Each one becomes a chip, checked by your own function, and suggestions are optional.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ],
       "files": [
         {
@@ -8094,8 +8094,8 @@
       "description": "Draws an interface that an agent sends in the A2UI format, and sends its actions back.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12",
-        "jsr:@netscript/ai@0.0.12",
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2",
+        "jsr:@netscript/ai@0.1.0-beta.2",
         "npm:preact@^11.3.0"
       ],
       "registryDependencies": [
@@ -8161,7 +8161,7 @@
       "description": "Runs an MCP app in a sandboxed frame on a separate origin.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12",
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2",
         "npm:preact@^11.3.0"
       ],
       "registryDependencies": [
@@ -8204,7 +8204,7 @@
       "description": "Asks a person to approve or reject an action. It shows the risk and when the request expires. The app can supply its own controls.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12",
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2",
         "npm:preact@^11.3.0"
       ],
       "registryDependencies": [
@@ -8248,7 +8248,7 @@
       "description": "Diagram of steps and the connections between them, with the state of each step.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12",
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2",
         "npm:preact@^11.3.0"
       ],
       "registryDependencies": [
@@ -8347,7 +8347,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8377,7 +8377,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8407,7 +8407,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8440,7 +8440,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8478,7 +8478,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8511,7 +8511,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8541,7 +8541,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8574,7 +8574,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8604,7 +8604,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8635,7 +8635,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8667,7 +8667,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8697,7 +8697,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8728,7 +8728,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8759,7 +8759,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     },
     {
@@ -8791,7 +8791,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.12"
+        "jsr:@netscript/fresh-ui@0.1.0-beta.2"
       ]
     }
   ],
