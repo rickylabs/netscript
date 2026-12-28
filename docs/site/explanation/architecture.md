@@ -111,10 +111,10 @@ contract, and all started together by Aspire. Two kinds of process run here:
 
 The topology below is a fully loaded workspace, with every first-party plugin enabled.
 
-{{ comp.diagram({ src: "/assets/diagrams/workspace-topology.svg", alt: "A workspace with every first-party plugin. The Aspire AppHost provisions Postgres and Redis and wires env, ports and resources into the users example service and into the plugin services: workers, sagas, triggers and auth. Both build on the @netscript packages. The packages produce durable change-data events for the streams service and use Postgres and Redis." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/workspace-topology.svg", alt: "A workspace with every first-party plugin. The Aspire AppHost provisions Postgres and Garnet and wires env, ports and resources into the users example service and into the plugin services: workers, sagas, triggers and auth. Both build on the @netscript packages. The packages produce durable change-data events for the streams service and use Postgres and Garnet." }) }}
 
 Read the picture in three bands. **Aspire** sits on top as the local orchestrator:
-`cd aspire && aspire start` brings up Postgres and Redis (the default cache backend; `garnet` or
+`cd aspire && aspire start` brings up Postgres and Garnet (the default cache backend; `redis` or
 `deno-kv` are selectable via `--cache-backend`) and starts every service *before* any
 `netscript db` command runs. Traces, logs, and health land in the dashboard at
 `the URL Aspire prints`. **Plugin services** sit in the middle, each owning exactly one service;

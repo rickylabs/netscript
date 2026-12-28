@@ -93,7 +93,7 @@ This route runs one turn and persists it. It reads the transcript so far through
 instead of touching `ctx.params` by hand:
 
 ```ts
-// apps/dashboard/routes/api/chat/[sessionId].ts
+// apps/chat-app-web/routes/api/chat/[sessionId].ts
 import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 import { resolveChatSnapshot, toNetScriptChatResponse } from '@netscript/fresh/ai';
@@ -156,7 +156,7 @@ directly. It reads through one proxy that attaches auth on the server. Mount
 `createNetScriptChatStreamProxy` once as a catch-all:
 
 ```ts
-// apps/dashboard/routes/api/chat-stream/[...path].ts
+// apps/chat-app-web/routes/api/chat-stream/[...path].ts
 import { createNetScriptChatStreamProxy } from '@netscript/fresh/ai';
 
 const proxy = createNetScriptChatStreamProxy({

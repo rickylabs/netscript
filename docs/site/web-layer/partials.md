@@ -110,7 +110,7 @@ export const orderStatsPartial = defineStatsPartial<{ open: number }, PartialCtx
 });
 ```
 
-The scaffolded dashboard ships one in `routes/partials/examples/<service>-summary.tsx`, the smallest
+The scaffolded app ships one in `routes/partials/examples/<service>-summary.tsx`, the smallest
 complete partial in the codebase.
 
 ## `route.withPartial()`: one typed source for both URLs
