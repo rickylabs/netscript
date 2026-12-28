@@ -85,10 +85,10 @@ async function createFixture() {
 }
 
 /**
- * A TCP proxy that keeps back each answer of the server from the moment a client sends `text`. The
+ * A TCP proxy that keeps back each answer of the server from the moment a client sends `statement`. The
  * server still gets and runs the statement.
  */
-function createProxy(url: string, text: string) {
+function createProxy(url: string, statement: RegExp) {
   const upstream = new URL(url);
   const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
   const connections = new Set<Deno.Conn>();
@@ -116,7 +116,7 @@ function createProxy(url: string, text: string) {
       let silent = false;
       void Promise.race([
         forward(client, async (chunk) => {
-          silent ||= new TextDecoder().decode(chunk).includes(text);
+          silent ||= statement.test(new TextDecoder().decode(chunk));
           await server.write(chunk);
           if (silent) reached.resolve();
         }),
@@ -147,6 +147,15 @@ function assertSanitized(error: unknown): asserts error is DbError {
   assertEquals(error.cause, undefined);
   assertEquals(error.message, error.code);
   assertFalse(Deno.inspect(error, { showHidden: true }).includes(PRIVATE_TEXT));
+}
+
+/** A hook that keeps the default error and records what it got. */
+function recorder() {
+  const phases: string[] = [];
+  const mapError: DbDriverErrorMapper = (_raw, { phase, defaultError }) => {
+    phases.push(`${phase} ${defaultError.sqlState ?? defaultError.code}`);
+  };
+  return { phases, mapError };
 }
 
 function observers() {
@@ -265,7 +274,8 @@ Deno.test({
     await using fixture = await createFixture();
     const { seen, hooks } = observers();
     await using db = await fixture.connect({ hooks });
-    await using commands = fixture.commands();
+    const { phases, mapError } = recorder();
+    await using commands = fixture.commands({ mapError });
     const audit: string[] = [];
     await using system = createSystemDbCapability({
       target: 'main',
@@ -297,6 +307,7 @@ Deno.test({
     );
     assertSanitized(command);
     assertEquals([command.code, command.sqlState], ['db.constraint.unique', '23505']);
+    assertEquals(phases, ['query 23505', 'query 25P02']);
 
     const audited = await assertRejects(() =>
       system.run(
@@ -324,7 +335,7 @@ Deno.test({
     const reasons = [undefined, new Error('of the application'), new DbError('db.policy.denied')];
     let id = 0;
     for (const reason of reasons) {
-      await using proxy = createProxy(fixture.url, 'COMMIT');
+      await using proxy = createProxy(fixture.url, /\bcommit\b/i);
       await using db = await fixture.connect({ mapError }, proxy.url);
       const controller = new AbortController();
       void proxy.reached.then(() => controller.abort(reason));
@@ -338,7 +349,7 @@ Deno.test({
       assertEquals([error.code, error.retryable], ['db.tx.unknown_commit_outcome', false]);
     }
 
-    await using lost = createProxy(fixture.url, 'COMMIT');
+    await using lost = createProxy(fixture.url, /\bcommit\b/i);
     await using db = await fixture.connect({ mapError }, lost.url);
     void lost.reached.then(lost.cut);
     const closed = await assertRejects(() =>
@@ -350,7 +361,7 @@ Deno.test({
     assertEquals(closed.code, 'db.tx.unknown_commit_outcome');
 
     for (const timeout of [undefined, 500]) {
-      await using proxy = createProxy(fixture.url, 'COMMIT');
+      await using proxy = createProxy(fixture.url, /\bcommit\b/i);
       const commands = fixture.commands({ mapError }, proxy.url);
       if (timeout === undefined) void proxy.reached.then(proxy.cut);
       const error = await assertRejects(() =>
@@ -374,7 +385,7 @@ Deno.test({
   ignore,
   async fn() {
     await using fixture = await createFixture();
-    await using proxy = createProxy(fixture.url, 'never sent');
+    await using proxy = createProxy(fixture.url, /never sent/);
     await using db = await fixture.connect({}, proxy.url);
     const error = await assertRejects(() =>
       db.transaction(async (tx) => {
@@ -397,7 +408,7 @@ Deno.test({
   async fn() {
     await using fixture = await createFixture();
     const reason = new Error('of the application');
-    await using proxy = createProxy(fixture.url, 'ROLLBACK');
+    await using proxy = createProxy(fixture.url, /\brollback\b/i);
     const commands = fixture.commands({ max: 1 }, proxy.url);
     void proxy.reached.then(proxy.cut);
     const command = await assertRejects(() =>
@@ -411,7 +422,7 @@ Deno.test({
     assertEquals(await commands.transactions.$transaction((tx) => tx.$queryRawUnsafe(stored)), []);
     await commands.close();
 
-    await using second = createProxy(fixture.url, 'ROLLBACK');
+    await using second = createProxy(fixture.url, /\brollback\b/i);
     await using db = await fixture.connect({ max: 1 }, second.url);
     void second.reached.then(second.cut);
     const adapter = await assertRejects(() => db.transaction(() => Promise.reject(reason)));
@@ -549,7 +560,8 @@ Deno.test({
   ignore,
   async fn() {
     await using fixture = await createFixture();
-    await using commands = fixture.commands({ max: 1 });
+    const { phases, mapError } = recorder();
+    await using commands = fixture.commands({ max: 1, mapError });
     const { $transaction } = commands.transactions;
     const occupied = Promise.withResolvers<void>();
     const finished = Promise.withResolvers<void>();
@@ -571,13 +583,16 @@ Deno.test({
       () =>
         $transaction(async (tx) => {
           await tx.$executeRawUnsafe('INSERT INTO orders.items VALUES (1)');
-          await tx.$executeRawUnsafe('SELECT pg_catalog.pg_sleep(20)');
+          const sleep = tx.$executeRawUnsafe('SELECT pg_catalog.pg_sleep(20)');
+          // A callback that catches the error and goes on gets the same one again.
+          await sleep.catch(() => tx.$executeRawUnsafe('SELECT 1'));
         }, { timeout: 200 }),
       DbError,
     );
     assertEquals(late.code, 'db.connection.timeout');
     assert(performance.now() - started < 5_000);
     assertEquals(await fixture.ids(), []);
+    assertEquals(phases, ['acquire db.connection.timeout', 'transaction db.connection.timeout']);
     // The connection is free again.
     assertEquals(await $transaction(() => Promise.resolve(1), { maxWait: 5_000 }), 1);
   },
