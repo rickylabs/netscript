@@ -42,7 +42,7 @@ async function pointAt(link: Locator, steps = 3): Promise<void> {
 
 /** One more link comes into the text, and its island renders again. */
 async function addLink(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Add a link' }).evaluate((it) => it.click());
+  await page.getByRole('button', { name: 'Add a link' }).evaluate((it: HTMLElement) => it.click());
   await expect(page.locator('#arrives')).toBeAttached();
 }
 
@@ -136,7 +136,7 @@ test('link-preview/opens-for-the-keyboard', async ({ page }, info) => {
   await isClosed(page);
   await page.locator('#states').focus();
   await expect(title(page)).toHaveText('States of an order');
-  await page.getByRole('heading', { name: 'Handbook' }).evaluate((it) => it.click());
+  await page.getByRole('heading', { name: 'Handbook' }).evaluate((it: HTMLElement) => it.click());
   await isClosed(page);
 });
 
@@ -1266,7 +1266,7 @@ test('link-preview/finds-its-place-on-every-page', async ({ page }, info) => {
   let { card, lines, text: around, title: letters } = await placeOf(page, link);
   isAt(await start(), lines[0].left);
   expect(letters).toBeGreaterThan(lines[0].left + 40);
-  await style.evaluate((it) => it.remove());
+  await style.evaluate((it) => (it as Element).remove());
 
   // A motion can start with a smaller card.
   const motion = await page.addStyleTag({
@@ -1280,7 +1280,7 @@ test('link-preview/finds-its-place-on-every-page', async ({ page }, info) => {
   const large = (await preview(page).boundingBox())!;
   isAt(large.x + large.width, around.right + await start() - large.x);
   isAt(large.y, lines[0].bottom + 1);
-  await motion.evaluate((it) => it.remove());
+  await motion.evaluate((it) => (it as Element).remove());
 
   // The first part of a link can be empty, at the end of the line before.
   await link.evaluate((it) => it.replaceChildren(document.createElement('br'), 'order'));
@@ -1342,7 +1342,7 @@ test('link-preview/keeps-its-words-clear-of-its-marks', async ({ page }, info) =
   }
   await pointAway(page);
   await isClosed(page);
-  await bloom.evaluate((it) => it.remove());
+  await bloom.evaluate((it) => (it as Element).remove());
 
   // Code runs from left to right on every page.
   await page.locator('#refund').evaluate((it: HTMLAnchorElement) => it.hash = '#sample');
@@ -1493,3 +1493,24 @@ test('link-preview/a-tap-opens-the-page @touch', async ({ page }, info) => {
   await expect(page).toHaveURL(/\/linked\/orders/);
   expect((await reads(page)).at(-1)).toEqual({ page: 'orders', by: 'browser' });
 });
+
+test(
+  'link-preview/Tactile keeps its raised surface and returns focus to the link',
+  async ({ page }, info) => {
+    await open(page, info, '&preset=tactile');
+    const link = page.locator('#refund');
+    await page.locator('#states').focus();
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await expect(title(page)).toHaveText('Limits');
+    const card = shown(page);
+    await expect(card).toHaveCSS('box-shadow', /6px 6px 12px/);
+    await expect(card).toHaveCSS('background-image', /linear-gradient/);
+    const box = await card.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.keyboard.press('Escape');
+    await isClosed(page);
+    await expect(link).toBeFocused();
+  },
+);

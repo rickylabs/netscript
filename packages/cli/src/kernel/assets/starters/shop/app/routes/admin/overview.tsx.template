@@ -112,7 +112,7 @@ function OverviewView(
               data={salesSeries(sales, 'Revenue', locale).mix}
               name='category'
               value='amount'
-              form='bar'
+              suggest='bar'
               format={{ style: 'currency', currency: sales.currency }}
               message='No paid orders in this period.'
             />
