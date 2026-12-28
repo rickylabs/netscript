@@ -8,7 +8,13 @@
 import type { CatalogDifference } from '../../../../application/database/adopt-schema-plan.ts';
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
 import { alignCatalog } from './catalog-alignment.ts';
-import type { CatalogColumn, CatalogTable, SchemaCatalog } from './schema-catalog.ts';
+import type { OutsideReference } from './catalog-dependencies.ts';
+import {
+  type CatalogColumn,
+  type CatalogTable,
+  OWN_SEQUENCE,
+  type SchemaCatalog,
+} from './schema-catalog.ts';
 import type { CatalogInspector, ShadowSchema } from './shadow-schema.ts';
 
 /** Result of the comparison. */
@@ -22,10 +28,15 @@ export interface AppSchemaComparison {
   readonly onlyInDatabase: readonly CatalogDifference[];
   /** Statements that add the definitions from the database to the generated migration. */
   readonly statements: readonly string[];
+  /** What the migration needs from the database and does not create. */
+  readonly outside: readonly OutsideReference[];
 }
 
+const PRISMA_JOURNAL = '_prisma_migrations';
 /** Tables that belong to a migration tool. */
-const TOOL_TABLES = new Set(['_prisma_migrations', '__ns_migrations', '__ns_seeds']);
+const TOOL_TABLES = new Set([PRISMA_JOURNAL, '__ns_migrations', '__ns_seeds']);
+/** The tables of the comparison are in a shadow schema, so they have no rows. */
+const EMPTY_TABLES = { emptyTables: true } as const;
 /** Statements for a generated column also drop its indexes, which the next round adds. */
 const MAX_ROUNDS = 3;
 
@@ -53,6 +64,11 @@ function collect(compare: (report: Reports) => void): Differences {
     onlyInDatabase: reportTo(onlyInDatabase),
   });
   return { conflicts, fromDatabase, onlyInDatabase };
+}
+
+/** Whether a value comes from a sequence that belongs to the column. */
+function countsUp(value: string | undefined): boolean {
+  return value === OWN_SEQUENCE || value?.endsWith(' AS IDENTITY') === true;
 }
 
 /** Default or generation clause of a column. */
@@ -86,6 +102,14 @@ function compareColumns(
       });
       continue;
     }
+    if (actual.collation !== column.collation) {
+      report.fromDatabase({
+        table,
+        part: `collation of ${part}`,
+        ...(column.collation === undefined ? {} : { expected: column.collation }),
+        ...(actual.collation === undefined ? {} : { actual: actual.collation }),
+      });
+    }
     const wanted = valueOf(column);
     const found = valueOf(actual);
     if (wanted === found) continue;
@@ -95,7 +119,10 @@ function compareColumns(
       ...(wanted === undefined ? {} : { expected: wanted }),
       ...(found === undefined ? {} : { actual: found }),
     };
-    (found === undefined ? report.conflict : report.fromDatabase)(difference);
+    // The code of a table cannot say that a column counts up in another way than its schema.
+    (found === undefined || countsUp(wanted) || countsUp(found)
+      ? report.conflict
+      : report.fromDatabase)(difference);
   }
   for (const [name, column] of live.columns) {
     if (!expected.columns.has(name)) {
@@ -145,6 +172,9 @@ function compareEnums(expected: SchemaCatalog, live: SchemaCatalog, report: Repo
       expected: labels.join(', '),
       ...(actual ? { actual: actual.join(', ') } : {}),
     });
+  }
+  for (const name of live.enums.keys()) {
+    if (!expected.enums.has(name)) report.onlyInDatabase({ part: `enum ${quoteIdentifier(name)}` });
   }
 }
 
@@ -252,13 +282,13 @@ async function takeOver(
 ): Promise<TakeOver> {
   const statements: string[] = [];
   let result = current;
-  let next = alignCatalog(current, live).statements;
+  let next = alignCatalog(current, live, EMPTY_TABLES).statements;
   for (let round = 0; round < MAX_ROUNDS && next.length > 0; round++) {
     await shadow.run(next);
     statements.push(...next);
     result = await shadow.read();
     // Each definition that was different comes from the text of the live database now.
-    next = alignCatalog(useLiveTexts(result, live, () => true), live).statements;
+    next = alignCatalog(useLiveTexts(result, live, () => true), live, EMPTY_TABLES).statements;
   }
   return { statements, result, complete: next.length === 0 };
 }
@@ -276,8 +306,8 @@ async function createShadow(
  * Compare the generated migration with the schema `public` of the live database.
  *
  * @param inspector Inspection of the live database.
- * @param options Statements of the generated migration and names of its tables, and a test for the
- *   tables that a plugin owns.
+ * @param options Statements of the generated migration, names of its tables, and a test for the tables
+ *   that a plugin owns. With `needsTables`, a database with only other tables is a difference.
  */
 export async function compareAppSchema(
   inspector: CatalogInspector,
@@ -285,6 +315,7 @@ export async function compareAppSchema(
     readonly statements: readonly string[];
     readonly tables: readonly string[];
     readonly isPluginTable: (table: string) => boolean;
+    readonly needsTables?: boolean;
   },
 ): Promise<AppSchemaComparison> {
   const catalog = await inspector.read('public');
@@ -297,13 +328,24 @@ export async function compareAppSchema(
     }
     for (const part of catalog.objects) report.onlyInDatabase({ part });
   });
-  const none = { conflicts: [], fromDatabase: [], statements: [] };
-  if (!options.tables.some((name) => catalog.tables.has(name))) {
-    return { database: 'empty', ...none, onlyInDatabase: others };
-  }
-
+  const none = { conflicts: [], fromDatabase: [], statements: [], outside: [] };
   const shadow = await createShadow(inspector, options.statements);
   const expected = await shadow.read();
+  const isUsed =
+    [...catalog.tables.keys()].some((name) =>
+      name === PRISMA_JOURNAL || !TOOL_TABLES.has(name) && !options.isPluginTable(name)
+    ) || [...expected.enums.keys()].some((name) => catalog.enums.has(name));
+  if (
+    !options.tables.some((name) => catalog.tables.has(name)) && !(options.needsTables && isUsed)
+  ) {
+    return {
+      ...none,
+      database: 'empty',
+      onlyInDatabase: others,
+      outside: await shadow.outsideReferences(),
+    };
+  }
+
   const live = selectAppTables(catalog, expected);
   const compare = (schema: SchemaCatalog): Differences => {
     const found = collect((report) => {
@@ -315,6 +357,7 @@ export async function compareAppSchema(
   const differences = compare(expected);
   if (differences.conflicts.length > 0) return { ...none, database: 'differs', ...differences };
 
+  let last = shadow;
   let taken = await takeOver(shadow, expected, live);
   // A definition that comes out the same from the text of the database only differs in its text.
   const { tables } = taken.result;
@@ -323,13 +366,21 @@ export async function compareAppSchema(
     const after = tables.get(table);
     return before !== undefined && after !== undefined && read(before) === read(after);
   });
-  const needed = alignCatalog(compared, live).statements;
-  if (needed.length !== alignCatalog(expected, live).statements.length) {
-    taken = await takeOver(await createShadow(inspector, options.statements), compared, live);
+  const needed = alignCatalog(compared, live, EMPTY_TABLES).statements;
+  if (needed.length !== alignCatalog(expected, live, EMPTY_TABLES).statements.length) {
+    last = await createShadow(inspector, options.statements);
+    taken = await takeOver(last, compared, live);
   }
   const { fromDatabase, onlyInDatabase } = compare(compared);
   return taken.complete
-    ? { ...none, database: 'matches', fromDatabase, onlyInDatabase, statements: taken.statements }
+    ? {
+      ...none,
+      database: 'matches',
+      fromDatabase,
+      onlyInDatabase,
+      statements: taken.statements,
+      outside: await last.outsideReferences(),
+    }
     // The migration cannot take these definitions over.
     : { ...none, database: 'differs', conflicts: fromDatabase, onlyInDatabase };
 }

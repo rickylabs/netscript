@@ -5,13 +5,14 @@
  * them with the live database. Nothing is written.
  */
 
-import { dirname, resolve, SEPARATOR } from '@std/path';
 import { runKit } from '@netscript/database-drizzle/control-plane';
 import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
+import type { PrismaSource } from '@netscript/database-drizzle/prisma-source';
 import type {
   AdoptPluginModel,
   AdoptSchemaModel,
   AdoptSchemaProblem,
+  AdoptWorkspaceRequest,
 } from '../../../../application/database/adopt-schema-plan.ts';
 import { renderSpaceSnapshotJson } from '../../drizzle/control-plane-adapter.ts';
 import { readKitSnapshotCatalog } from '../../drizzle/kit-snapshot.ts';
@@ -21,7 +22,6 @@ import { inspectCatalog, ShadowStatementError } from '../catalog/shadow-schema.t
 import { emitDrizzleSchema, emitZodDtos } from '../drizzle/schema-emitter.ts';
 import type { ResolvedSchema } from '../prisma/resolved-schema.ts';
 import { type PrismaSchemaResolution, resolvePrismaSchema } from '../prisma/schema-resolver.ts';
-import type { PrismaSchemaSource } from '../prisma/schema-source.ts';
 import type { PublicSpaceFiles } from './workspace-files.ts';
 
 /** ID of the migration that creates the adopted tables in a new database. */
@@ -44,29 +44,36 @@ export function pluginSpaceOf(table: string): string | undefined {
   return PLUGIN_ADOPT_CATALOG.find(({ legacyTables }) => legacyTables.includes(table))?.spaceId;
 }
 
-/** Report `.prisma` files outside the schema, without the ones that a generator wrote. */
-function reportUnreadFiles(
-  source: PrismaSchemaSource,
-  outputs: PrismaSchemaResolution['outputs'],
+/** Report `.prisma` files outside the schema, because their models would be missing. */
+function reportUnreadFiles(source: PrismaSource): readonly AdoptSchemaProblem[] {
+  return source.unread.map(({ file }) => ({
+    file,
+    message: source.location === undefined
+      ? 'This file is not part of a Prisma schema. Set its folder as `schema` in the Prisma config file.'
+      : `Prisma does not read this file, because it is outside ${source.location}. Move it there or delete it.`,
+  }));
+}
+
+/** Report what a new database would lack, because the Prisma schema does not have it. */
+function reportOutsideObjects(
+  comparison: AppSchemaComparison,
+  models: readonly AdoptSchemaModel[],
+  fallback: string,
 ): readonly AdoptSchemaProblem[] {
-  const paths = new Map(source.files.map(({ file, path }) => [file, path]));
-  const generated = outputs.flatMap(({ file, path }) => {
-    const from = paths.get(file);
-    return from ? [resolve(dirname(from), path) + SEPARATOR] : [];
+  return comparison.outside.map(({ table, part, object }) => {
+    const model = models.find((entry) => entry.table === table);
+    return {
+      file: model?.file ?? fallback,
+      ...(model && { model: model.model }),
+      message: `The ${part} needs the ${object}, which the Prisma schema does not have. ` +
+        'Replace this part, or remove it from the database and the schema.',
+    };
   });
-  return source.unread
-    .filter(({ path }) => !generated.some((folder) => path.startsWith(folder)))
-    .map(({ file }) => ({
-      file,
-      message: source.location === undefined
-        ? 'This file is not part of a Prisma schema. Set its folder as `schema` in the Prisma config file.'
-        : `Prisma does not read this file, because it is outside ${source.location}. Move it there or delete it.`,
-    }));
 }
 
 /** Check with a second reading that no model of the files is missing in the result. */
 function reportMissingModels(
-  source: PrismaSchemaSource,
+  source: PrismaSource,
   resolution: PrismaSchemaResolution,
   tables: ReadonlySet<string>,
 ): readonly AdoptSchemaProblem[] {
@@ -151,18 +158,21 @@ function appendStatements(sql: string, statements: readonly string[]): string {
  * Convert the Prisma schema and compare it with the live database.
  *
  * @param source Files of the schema.
- * @param database Target name and URL of the database owner.
+ * @param database Target name, URL of the database owner, and tables that the plugin spaces take.
  */
 export async function draftAppSchema(
-  source: PrismaSchemaSource,
-  database: { readonly target: string; readonly ownerUrl: string },
+  source: PrismaSource,
+  database: Pick<AdoptWorkspaceRequest, 'target' | 'ownerUrl' | 'pluginTables'>,
 ): Promise<AppSchemaDraft> {
-  const resolution = resolvePrismaSchema(source.files, pluginSpaceOf);
+  const resolution = resolvePrismaSchema(source.files, {
+    spaceOf: pluginSpaceOf,
+    isTaken: (table) => database.pluginTables.includes(table),
+  });
   const { models, pluginModels } = resolution;
   const { extensions } = resolution.schema;
   const problems = [
     ...source.problems,
-    ...reportUnreadFiles(source, resolution.outputs),
+    ...reportUnreadFiles(source),
     ...resolution.problems,
   ];
   const { schema } = resolution;
@@ -170,11 +180,12 @@ export async function draftAppSchema(
     const missing = problems.length > 0 ? [] : reportMissingModels(source, resolution, new Set());
     return { models, pluginModels, extensions, problems: [...problems, ...missing] };
   }
+  const location = source.location ?? source.files[0].file;
   const failed = (message: string): AppSchemaDraft => ({
     models,
     pluginModels,
     extensions,
-    problems: [{ file: source.location ?? source.files[0].file, message }],
+    problems: [{ file: location, message }],
   });
 
   const { enums } = await inspectCatalog(database, (inspector) => inspector.read('public'));
@@ -193,12 +204,13 @@ export async function draftAppSchema(
         statements: splitPostgresSql(migration.sql),
         tables: schema.tables.map(({ name }) => name),
         isPluginTable: (table) => pluginSpaceOf(table) !== undefined,
+        needsTables: true,
       }));
     return {
       models,
       pluginModels,
       extensions,
-      problems: [],
+      problems: reportOutsideObjects(comparison, models, location),
       comparison,
       space: {
         schema: migration.schema,

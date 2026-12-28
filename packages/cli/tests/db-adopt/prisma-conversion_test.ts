@@ -9,10 +9,10 @@ import { pluginSpaceOf } from '../../src/kernel/adapters/database/adoption/works
 
 const DATASOURCE = 'datasource db {\n  provider = "postgresql"\n}\n';
 
-function resolveText(text: string): PrismaSchemaResolution {
+function resolveText(text: string, taken = true): PrismaSchemaResolution {
   return resolvePrismaSchema(
     [{ file: 'schema/app.prisma', content: DATASOURCE + text }],
-    pluginSpaceOf,
+    { spaceOf: pluginSpaceOf, isTaken: () => taken },
   );
 }
 
@@ -109,6 +109,10 @@ Deno.test('what the conversion does not know stops with the file, the model and 
       'T.user: The model AuthUser moves to the plugin space ns_auth. ' +
       'Remove this relation and keep its column.',
     ],
+    [
+      'model T {\n  id String @id\n  @@map("auth_users")\n  @@schema("crm")\n}',
+      'T: It is in the PostgreSQL schema "crm". Only the schema "public" can be adopted.',
+    ],
     ['widget T {\n}', 'Unknown block "widget".'],
     ['model T {\n  id Int @id', 'Expected the end of the line, but found the end of the file.'],
   ];
@@ -120,6 +124,19 @@ Deno.test('what the conversion does not know stops with the file, the model and 
     })
   );
   assertEquals(found, cases.map(([, problem]) => [problem]));
+});
+
+Deno.test('a model belongs to a plugin only when the plugin space takes its table', () => {
+  const text = 'model AuthUser {\n  id String @id\n  @@map("auth_users")\n}';
+  const model = { file: 'schema/app.prisma', model: 'AuthUser', table: 'auth_users' };
+  const { pluginModels, models, problems } = resolveText(text);
+  assertEquals([pluginModels, models, problems], [[{ ...model, space: 'ns_auth' }], [], []]);
+  const missing = resolveText(text, false);
+  assertEquals(missing.pluginModels, []);
+  assertEquals(missing.problems.map(({ file, model }) => [file, model]), [[
+    'schema/app.prisma',
+    'AuthUser',
+  ]]);
 });
 
 const RELATED = `

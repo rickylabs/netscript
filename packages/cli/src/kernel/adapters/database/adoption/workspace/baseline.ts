@@ -5,32 +5,28 @@
  * that `netscript db migrate` starts with the next one.
  */
 
-import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
-import { migrationDigest, splitPostgresSql } from '@netscript/database-drizzle/migrations';
+import { type MigrationState, splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
-import type { AdoptBaseline } from '../../../../application/database/adopt-schema-plan.ts';
+import { AdoptPlanChangedError } from '../../../../application/database/adopt-prisma-database.ts';
 import { type AppSchemaComparison, compareAppSchema } from '../catalog/app-schema-comparison.ts';
-import { inspectCatalog } from '../catalog/shadow-schema.ts';
-import { quoteIdentifier, sqlLiteral } from '../drizzle/schema-code.ts';
+import { type CatalogDatabase, inspectCatalog } from '../catalog/shadow-schema.ts';
 import { pluginSpaceOf } from './app-schema-draft.ts';
 
 /** First migration of the space `public`. */
 export interface BaselineMigration {
   readonly id: string;
   readonly sql: string;
+  readonly digest: string;
   readonly tables: readonly string[];
 }
 
-/** Database that is adopted. */
-export interface AdoptDatabase {
-  readonly target: string;
-  readonly ownerUrl: string;
-}
+/** Migrations that a database recorded for one space, with their digests by ID. */
+export type MigrationJournal = ReadonlyMap<string, string>;
 
 /** Compare a finished migration, which cannot take over anything more, with the live database. */
 export async function compareBaseline(
-  database: AdoptDatabase,
+  database: CatalogDatabase,
   migration: BaselineMigration,
 ): Promise<AppSchemaComparison> {
   const comparison = await inspectCatalog(database, (inspector) =>
@@ -53,58 +49,62 @@ export async function compareBaseline(
       ...comparison.fromDatabase.filter(({ expected }) => expected === undefined),
     ],
     statements: [],
+    outside: [],
   };
 }
 
-/** Read whether the journal of the space `public` has a migration. */
-export async function isRecorded(
-  database: AdoptDatabase,
-  migration: Pick<BaselineMigration, 'id' | 'sql'>,
-): Promise<boolean> {
-  await using store = createPostgresMigrationStore({
-    target: database.target,
-    connection: normalizePostgresConnectionString(database.ownerUrl),
+function openStore({ target, ownerUrl }: CatalogDatabase): ReturnType<
+  typeof createPostgresMigrationStore
+> {
+  return createPostgresMigrationStore({
+    target,
+    connection: normalizePostgresConnectionString(ownerUrl),
   });
-  const { journal } = await store.inspect('public');
-  const digest = await migrationDigest(migration.sql);
-  return journal.some((entry) => entry.id === migration.id && entry.digest === digest);
+}
+
+const journalOf = ({ journal }: MigrationState): MigrationJournal =>
+  new Map(journal.map(({ id, digest }) => [id, digest]));
+
+/** Read the journal of the space `public`. */
+export async function readPublicJournal(database: CatalogDatabase): Promise<MigrationJournal> {
+  await using store = openStore(database);
+  return journalOf(await store.inspect('public'));
+}
+
+/** Say why a journal does not fit the first migration of a workspace. */
+export function describeJournalConflict(
+  { id, digest }: Pick<BaselineMigration, 'id' | 'digest'>,
+  journal: MigrationJournal,
+): string | undefined {
+  const recorded = journal.get(id);
+  if (recorded === digest || journal.size === 0) return undefined;
+  return recorded === undefined
+    ? `The database has other migrations of the space "public": ${
+      [...journal.keys()].join(', ')
+    }. ` +
+      'Use the workspace that they belong to.'
+    : `The database recorded another version of the migration "${id}". ` +
+      'Use the workspace that adopted this database, or restore its files.';
 }
 
 /**
  * Record a migration as applied without running it.
  *
- * The database is compared again under the migration lock, because a person can take a while to
- * confirm the plan.
+ * The journal and the tables are read again under the migration lock.
+ *
+ * @throws AdoptPlanChangedError when the database changed after the plan was made.
  */
 export async function recordBaseline(
-  database: AdoptDatabase,
+  database: CatalogDatabase,
   migration: BaselineMigration,
-): Promise<AdoptBaseline> {
-  const { target } = database;
-  const digest = await migrationDigest(migration.sql);
-  await using store = createPostgresMigrationStore({
-    target,
-    connection: normalizePostgresConnectionString(database.ownerUrl),
-  });
-  return await store.withLock(async (session) => {
-    const { journal } = await session.inspect('public');
-    const entry = journal.find(({ id }) => id === migration.id);
-    if (entry?.digest === digest) return { migration: migration.id, status: 'present' };
+): Promise<void> {
+  const { id, digest } = migration;
+  await using store = openStore(database);
+  await store.withLock(async (session) => {
+    const journal = journalOf(await session.inspect('public'));
+    if (journal.get(id) === digest) return;
     const { database: state } = await compareBaseline(database, migration);
-    if (state === 'empty') return { migration: migration.id, status: 'pending' };
-    if (state === 'differs') throw new DbError('db.policy.denied', { target });
-    await session.commit({
-      namespace: 'public',
-      id: migration.id,
-      digest,
-      // A first run that stopped before its end can have recorded an earlier version of the file.
-      statements: entry
-        ? [
-          `DELETE FROM ${quoteIdentifier('public')}.${quoteIdentifier('__ns_migrations')} ` +
-          `WHERE id = ${sqlLiteral(migration.id)}`,
-        ]
-        : [],
-    });
-    return { migration: migration.id, status: 'recorded' };
+    if (journal.size > 0 || state !== 'matches') throw new AdoptPlanChangedError('The database');
+    await session.commit({ namespace: 'public', id, digest, statements: [] });
   });
 }

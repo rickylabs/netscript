@@ -5,7 +5,7 @@
  * so that the command does not stop halfway on a folder it cannot write.
  */
 
-import { dirname, relative, SEPARATOR } from '@std/path';
+import { basename, dirname, join, relative, SEPARATOR } from '@std/path';
 import type {
   AdoptFileChange,
   AdoptSchemaProblem,
@@ -74,7 +74,9 @@ export async function checkFileChanges(
   for (const { path } of files) {
     const message = await failure(async () => {
       if (await statIfExists(path)) {
-        (await Deno.open(path, { write: true })).close();
+        const real = await Deno.realPath(path);
+        (await Deno.open(real, { write: true })).close();
+        folders.add(dirname(real));
       } else folders.add(await existingFolder(path));
     });
     report(path, message);
@@ -106,13 +108,50 @@ export async function describeFileChanges(
   ];
 }
 
+/** Write a file in one step, so that a reader never finds a part of it. */
+async function writeFile({ path, content }: WorkspaceFile): Promise<void> {
+  await Deno.mkdir(dirname(path), { recursive: true });
+  const info = await statIfExists(path);
+  // The file behind a link changes, not the link.
+  const target = info ? await Deno.realPath(path) : path;
+  const temporary = join(dirname(target), `.${basename(target)}.${crypto.randomUUID()}.tmp`);
+  try {
+    await Deno.writeTextFile(temporary, content);
+    if (info?.mode != null && Deno.build.os !== 'windows') {
+      await Deno.chmod(temporary, info.mode & 0o777);
+    }
+    await Deno.rename(temporary, target);
+  } catch (error) {
+    await Deno.remove(temporary).catch(() => {});
+    throw error;
+  }
+}
+
 /** Write the files and return their paths. */
 export async function writeWorkspaceFiles(
   files: readonly WorkspaceFile[],
 ): Promise<readonly string[]> {
-  for (const { path, content } of files) {
-    await Deno.mkdir(dirname(path), { recursive: true });
-    await Deno.writeTextFile(path, content);
-  }
+  for (const file of files) await writeFile(file);
   return files.map(({ path }) => path);
+}
+
+/**
+ * Remove files that still have the given text.
+ *
+ * @returns Paths of the files that were removed, and of the ones that have another text now.
+ */
+export async function removeUnchangedFiles(files: readonly WorkspaceFile[]): Promise<{
+  readonly removed: readonly string[];
+  readonly kept: readonly string[];
+}> {
+  const removed: string[] = [];
+  const kept: string[] = [];
+  for (const { path, content } of files) {
+    if (await statIfExists(path) === undefined) continue;
+    if (await Deno.readTextFile(path) === content) {
+      await Deno.remove(path);
+      removed.push(path);
+    } else kept.push(path);
+  }
+  return { removed, kept };
 }

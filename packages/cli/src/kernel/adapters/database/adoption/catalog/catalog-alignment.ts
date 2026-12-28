@@ -7,7 +7,12 @@
 
 import type { AdoptExtraDefinition } from '../../../../application/database/adopt-prisma-database.ts';
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
-import type { CatalogConstraint, CatalogTable, SchemaCatalog } from './schema-catalog.ts';
+import {
+  type CatalogConstraint,
+  type CatalogTable,
+  describeColumnKind,
+  type SchemaCatalog,
+} from './schema-catalog.ts';
 
 /** How to align. */
 export interface AlignmentOptions {
@@ -18,6 +23,17 @@ export interface AlignmentOptions {
    * read back as the same one, such as `IN (...)` on a `varchar` column.
    */
   readonly constraintTexts?: ReadonlyMap<string, string>;
+  /**
+   * The tables have no rows, so a column can be created again with another generation clause or
+   * collation. With rows, its values would be lost.
+   */
+  readonly emptyTables?: boolean;
+}
+
+/** An index or a constraint of a table. */
+export interface TableDefinition {
+  readonly table: string;
+  readonly name: string;
 }
 
 /** Statements to align tables, and the definitions that stay without a counterpart. */
@@ -25,6 +41,8 @@ export interface Alignment {
   readonly statements: readonly string[];
   /** Definitions that only the current table has and that stay. */
   readonly kept: readonly AdoptExtraDefinition[];
+  /** Constraints and indexes that the statements drop. */
+  readonly dropped: readonly TableDefinition[];
 }
 
 interface TableAlignment {
@@ -71,15 +89,23 @@ function takesIndex(current: CatalogTable, name: string, wanted: CatalogConstrai
     index.endsWith(` USING btree ${wanted.definition.slice('UNIQUE '.length)}`);
 }
 
-function alignColumns(current: CatalogTable, target: CatalogTable, out: string[]): void {
+function alignColumns(
+  table: string,
+  current: CatalogTable,
+  target: CatalogTable,
+  emptyTables: boolean,
+  out: string[],
+): void {
   for (const [name, column] of target.columns) {
     const from = current.columns.get(name);
     if (!from) continue;
-    if (from.generated !== column.generated) {
+    if (from.generated !== column.generated || from.collation !== column.collation) {
+      if (!emptyTables) {
+        throw new TypeError(`The column "${table}"."${name}" cannot change and keep its values.`);
+      }
       // PostgreSQL cannot turn a column into a generated one, or back.
       const definition = [
-        column.type,
-        ...(column.generated ? [column.generated] : []),
+        describeColumnKind(column),
         ...(column.default === undefined ? [] : [`DEFAULT ${column.default}`]),
         ...(column.notNull ? ['NOT NULL'] : []),
       ].join(' ');
@@ -212,8 +238,8 @@ export function alignCatalog(
     };
     alignConstraints(from, wanted, replaceForeignKeys, options.constraintTexts, out, keep);
     alignIndexes(from, wanted, options.obsoleteIndexes ?? new Set(), out, keep);
-    alignColumns(from, wanted, out.columns);
-    return { alter: `ALTER TABLE ${quoteIdentifier(name)}`, out };
+    alignColumns(name, from, wanted, options.emptyTables ?? false, out.columns);
+    return { name, alter: `ALTER TABLE ${quoteIdentifier(name)}`, out };
   });
   const drop = (name: string): string => `DROP CONSTRAINT ${quoteIdentifier(name)}`;
   const each = (
@@ -231,5 +257,9 @@ export function alignCatalog(
       ...each((out, alter) => out.addForeignKeys.map((clause) => `${alter} ${clause}`)),
     ],
     kept,
+    dropped: tables.flatMap(({ name: table, out }) =>
+      [...out.dropForeignKeys, ...out.dropConstraints, ...out.dropIndexes]
+        .map((name) => ({ table, name }))
+    ),
   };
 }

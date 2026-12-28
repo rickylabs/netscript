@@ -4,12 +4,9 @@
  *
  * Active when `DRIZZLE_POSTGRES_URL` is set.
  */
-import { assert, assertEquals, assertMatch } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import { join, resolve } from '@std/path';
-import {
-  runDrizzleCheck,
-  runDrizzleMigrate,
-} from '../../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import { runDrizzleMigrate } from '../../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { PLUGIN_ADOPT_CATALOG } from '../../src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts';
 import type { AdoptPrismaDatabaseResult } from '../../src/kernel/application/database/adopt-prisma-database.ts';
 import {
@@ -20,8 +17,8 @@ import {
   readTree,
   withAdoptDatabase,
   withPrismaProject,
-  writePrismaFiles,
 } from '../support/adopt-workspace.ts';
+import { checkLive, PLUGIN_SQL, SHOP, SHOP_SQL } from '../support/adopt-shop.ts';
 import { useLocalWorkspaceImports } from '../support/local-workspace-imports.ts';
 
 const ADMIN_URL = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ?? '';
@@ -58,18 +55,6 @@ async function netscript<T>(
   const result = await run(['run', '--allow-all', '--unstable-kv', bin, ...args, '--json']);
   assertEquals(result.code, expectedCode, result.output);
   return JSON.parse(result.stdout) as T;
-}
-
-async function check(root: string, url: string, plugins: readonly string[] = []) {
-  return await runDrizzleCheck({
-    projectRoot: root,
-    workspaceDir: join(root, 'database', 'postgres'),
-    target: 'main',
-    engine: 'postgres',
-    live: true,
-    connectionUrl: url,
-    includePluginSpaces: plugins,
-  });
 }
 
 async function loadFixture(database: AdoptTestDatabase): Promise<void> {
@@ -134,15 +119,16 @@ Deno.test({
             0,
           );
           assertEquals(done.execution?.adoptedSpaces, PLUGIN_SPACES);
-          assertEquals(done.workspaceCutover?.baseline, {
-            migration: '0001_init',
-            status: 'recorded',
-          });
+          assertEquals(done.workspaceCutover?.baseline, schema.baseline);
+          assertEquals(
+            [schema.baseline?.migration, schema.baseline?.status],
+            ['0001_init', 'recorded'],
+          );
           const adopted = await readTree(root);
           assertEquals(Object.keys(adopted).filter((path) => path.endsWith('.prisma')), []);
           assertEquals(adopted['appsettings.json'].includes('prisma-studio'), false);
 
-          const live = await netscript<{ data: Awaited<ReturnType<typeof check>> }>([
+          const live = await netscript<{ data: Awaited<ReturnType<typeof checkLive>> }>([
             'db',
             'check',
             '--live',
@@ -163,7 +149,7 @@ Deno.test({
               await readDefinitions(database, ALL_SCHEMAS),
               await readDefinitions(fresh, ALL_SCHEMAS),
             );
-            assertEquals((await check(root, fresh.url)).exitCode, 0);
+            assertEquals((await checkLive(root, fresh.url)).exitCode, 0);
           });
 
           // The scripts of the workspace use the packages of this checkout and its lock file.
@@ -196,203 +182,17 @@ Deno.test({
           const migration = Object.entries(await readTree(join(spaces, 'public', 'migrations')))
             .find(([file]) => file.endsWith('phone/migration.sql'))?.[1];
           assertEquals(migration?.trim(), 'ALTER TABLE "Customer" ADD COLUMN "phone" text;');
-          assertEquals((await check(root, database.url)).exitCode, 4);
+          assertEquals((await checkLive(root, database.url)).exitCode, 4);
           await runDrizzleMigrate({
             target: 'main',
             workspaceDir: workspace,
             engine: 'postgres',
             connectionUrl: database.url,
           });
-          assertEquals((await check(root, database.url)).exitCode, 0);
+          assertEquals((await checkLive(root, database.url)).exitCode, 0);
         }),
     ),
 });
-
-const SHOP = {
-  'schema/schema.prisma': `datasource db {
-  provider = "postgresql"
-}
-`,
-  'schema/shop/item.prisma': `model Item {
-  id     Int    @id
-  state  String @db.VarChar(20)
-  amount Int
-  items  Entry[]
-
-  @@index([amount], map: "item_amount")
-}
-`,
-  'schema/shop/deep/entry.prisma': `model Entry {
-  id     Int  @id
-  itemId Int
-  item   Item @relation(fields: [itemId], references: [id])
-}
-`,
-  'schema/auth.prisma': `model AuthVerification {
-  id String @id @db.VarChar(191)
-
-  @@map("auth_verifications")
-}
-`,
-};
-const SHOP_SQL = `CREATE TABLE "Item" (
-    "id" INTEGER NOT NULL,
-    "state" VARCHAR(20) NOT NULL,
-    "amount" INTEGER NOT NULL,
-
-    CONSTRAINT "Item_pkey" PRIMARY KEY ("id")
-);
-CREATE TABLE "Entry" (
-    "id" INTEGER NOT NULL,
-    "itemId" INTEGER NOT NULL,
-
-    CONSTRAINT "Entry_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX "item_amount" ON "Item"("amount");
-ALTER TABLE "Entry" ADD CONSTRAINT "Entry_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "Item"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-`;
-/** A plugin table, so that each test also sees whether the plugin spaces changed. */
-const PLUGIN_SQL = `CREATE TABLE "auth_verifications" (
-    "id" VARCHAR(191) NOT NULL,
-    "identifier" VARCHAR(255) NOT NULL,
-    "value" TEXT NOT NULL,
-    "expires_at" TIMESTAMP(3) NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "auth_verifications_pkey" PRIMARY KEY ("id")
-);
-`;
-
-Deno.test({
-  name: 'db adopt changes neither the database nor a file when something would get lost',
-  ignore: !ADMIN_URL,
-  fn: () =>
-    withPrismaProject(
-      SHOP,
-      ({ root, workspace }) =>
-        withAdoptDatabase(ADMIN_URL, async (database) => {
-          await database.run(SHOP_SQL + PLUGIN_SQL);
-          const before = await readDefinitions(database, ALL_SCHEMAS);
-          const stops = async (message: RegExp): Promise<void> => {
-            const files = await readTree(root);
-            const result = await adopt({ projectRoot: root, ownerUrl: database.url });
-            assertEquals([result.exitCode, result.stage], [2, 'preflight_failed']);
-            assertMatch(
-              JSON.stringify([result.schema?.problems, result.schema?.conflicts]),
-              message,
-            );
-            assertEquals(await readTree(root), files);
-            assertEquals(await readDefinitions(database, ALL_SCHEMAS), before);
-          };
-          const extra = async (path: string, text: string, message: RegExp): Promise<void> => {
-            await writePrismaFiles(workspace, { [path]: text });
-            await stops(message);
-            await Deno.remove(join(workspace, path));
-          };
-          const model = (body: string): string => `model Late {\n  id Int @id\n  ${body}\n}\n`;
-
-          await extra('old/late.prisma', model(''), /old\/late\.prisma.*Prisma does not read/);
-          await extra('schema/late.prisma', model('a Int @odd'), /late\.prisma.*"Late".*odd/);
-          await extra(
-            'schema/late.prisma',
-            model('@@schema("sales")'),
-            /late\.prisma.*"Late".*sales/,
-          );
-          await extra('schema/late.prisma', model(''), /"table":"Late","expected":"table"/);
-          await extra('schema/late.prisma', 'model Late {', /late\.prisma/);
-          await Deno.writeTextFile(join(workspace, 'mod.ts'), '');
-          if (Deno.uid() !== 0) {
-            await Deno.chmod(join(workspace, 'mod.ts'), 0o444);
-            await stops(/"file":"database\/postgres\/mod\.ts","message":"The command cannot write/);
-            await Deno.chmod(join(workspace, 'mod.ts'), 0o644);
-            await Deno.chmod(join(root, 'database'), 0o555);
-            await stops(/"file":"database","message":"The command cannot write/);
-            await Deno.chmod(join(root, 'database'), 0o755);
-          }
-          assertEquals((await adopt({ projectRoot: root, ownerUrl: database.url })).exitCode, 0);
-        }),
-    ),
-});
-
-Deno.test({
-  name: 'db adopt finishes in a second run, whatever step the first one stopped at',
-  ignore: !ADMIN_URL,
-  fn: () =>
-    withPrismaProject(
-      SHOP,
-      ({ root, workspace }) =>
-        withAdoptDatabase(ADMIN_URL, async (database) => {
-          await database.run(SHOP_SQL + PLUGIN_SQL);
-          const request = { projectRoot: root, ownerUrl: database.url };
-          const files = await readTree(root);
-
-          // The process ends after the plugin tables moved and before the first file.
-          await assertStops(() =>
-            adopt(request, { applyWorkspace: () => Promise.reject(new Error('stop')) })
-          );
-          assertEquals(await readTree(root), files);
-          assert((await readDefinitions(database, ['ns_auth'])).length > 0);
-
-          // Without the workspace part, the folder does not have to be writable.
-          const databaseOnly = await adopt({ ...request, skipWorkspaceCutover: true });
-          assertEquals(databaseOnly.exitCode, 0);
-          assertEquals(databaseOnly.execution?.skippedSpaces, ['ns_auth']);
-          assertEquals(await readTree(root), files);
-
-          const second = await adopt(request);
-          assertEquals(second.exitCode, 0);
-          assertEquals(second.workspaceCutover?.baseline?.status, 'recorded');
-          const adopted = await readTree(root);
-          assertEquals((await check(root, database.url, ['ns_auth'])).exitCode, 0);
-
-          // The process ends after the files are written and before the Prisma files are removed.
-          await writePrismaFiles(workspace, SHOP);
-          const third = await adopt(request);
-          assertEquals(third.exitCode, 0);
-          assertEquals(third.workspaceCutover?.baseline?.status, 'present');
-          assertEquals(withoutSnapshotIds(await readTree(root)), withoutSnapshotIds(adopted));
-          const last = await readTree(root);
-
-          // The process ends while it removes them.
-          await writePrismaFiles(workspace, {
-            'schema/shop/item.prisma': SHOP['schema/shop/item.prisma'].replace(/ {2}items.*\n/, ''),
-          });
-          const partial = await adopt(request);
-          assertEquals(partial.exitCode, 2);
-          assertMatch(
-            partial.schema!.problems[0].message,
-            /tables that the Prisma files do not have: Entry/,
-          );
-          await Deno.remove(join(workspace, 'schema'), { recursive: true });
-
-          // A finished workspace adopts the next database, and changes nothing in the first one.
-          const again = await adopt(request);
-          assertEquals([again.exitCode, again.schema?.status], [0, 'converted']);
-          await withAdoptDatabase(ADMIN_URL, async (production) => {
-            await production.run(SHOP_SQL + PLUGIN_SQL);
-            const other = await adopt({ projectRoot: root, ownerUrl: production.url });
-            assertEquals(other.workspaceCutover?.baseline?.status, 'recorded');
-            assertEquals((await check(root, production.url, ['ns_auth'])).exitCode, 0);
-          });
-          assertEquals(await readTree(root), last);
-        }),
-    ),
-});
-
-/** Drizzle Kit gives each snapshot a random id. */
-function withoutSnapshotIds(files: Readonly<Record<string, string>>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(files).map((
-      [path, text],
-    ) => [path, path.endsWith('snapshot.json') ? text.replace(/^ {2}"id": .*$/m, '') : text]),
-  );
-}
-
-async function assertStops(work: () => Promise<unknown>): Promise<void> {
-  const error = await work().then(() => undefined, (cause: unknown) => cause);
-  assert(error instanceof Error && error.message === 'stop', String(error));
-}
 
 Deno.test({
   name: 'db adopt takes over or names every definition that only the database has',
@@ -457,7 +257,7 @@ Deno.test({
             assertEquals(refused, true);
           });
 
-          const drift = await check(root, database.url);
+          const drift = await checkLive(root, database.url);
           assertEquals(drift.exitCode, 4);
           assertEquals(drift.differences, [{
             space: 'public',
@@ -470,10 +270,10 @@ Deno.test({
             space,
             text.replace('dependsOn:', `unmanagedTables: ['Audit Log'],\n  dependsOn:`),
           );
-          assertEquals((await check(root, database.url)).exitCode, 0);
+          assertEquals((await checkLive(root, database.url)).exitCode, 0);
 
           await database.run([`ALTER TABLE "Entry" ALTER COLUMN "id" TYPE bigint`]);
-          const changed = await check(root, database.url);
+          const changed = await checkLive(root, database.url);
           assertEquals(changed.exitCode, 4);
           assertEquals(changed.differences, [{
             space: 'public',

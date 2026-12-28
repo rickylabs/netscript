@@ -37,8 +37,14 @@ export interface PrismaSchemaResolution {
   readonly models: readonly AdoptSchemaModel[];
   readonly pluginModels: readonly AdoptPluginModel[];
   readonly problems: readonly AdoptSchemaProblem[];
-  /** Output folders of the generators, relative to the file that names them. */
-  readonly outputs: readonly { readonly file: string; readonly path: string }[];
+}
+
+/** Tables of the first-party plugins. */
+export interface PluginTables {
+  /** Space of the plugin that has a table with this name, if any. */
+  spaceOf(table: string): string | undefined;
+  /** Whether the database has this table and the space of the plugin takes it. */
+  isTaken(table: string): boolean;
 }
 
 function parseFiles(
@@ -118,15 +124,16 @@ function resolveEnum(
   };
 }
 
+/** Report a block of another PostgreSQL schema, and say whether it is in `public`. */
 function requirePublic(
   block: PrismaEnumBlock | PrismaModelBlock,
   diagnostics: SchemaDiagnostics,
-): void {
+): boolean {
   const report = diagnostics.at(block);
   const schema = readName(block.attributes, 'schema', report);
-  if (schema !== undefined && schema !== 'public') {
-    report(`It is in the PostgreSQL schema "${schema}". Only the schema "public" can be adopted.`);
-  }
+  if (schema === undefined || schema === 'public') return true;
+  report(`It is in the PostgreSQL schema "${schema}". Only the schema "public" can be adopted.`);
+  return false;
 }
 
 function resolveTable(block: PrismaModelBlock, name: string, code: SchemaCode): ResolvedTable {
@@ -187,12 +194,12 @@ function reportDuplicates(
  * Resolve a Prisma schema.
  *
  * @param files Files of the schema.
- * @param pluginSpaceOf Space of the plugin that owns a table in `public`, if any.
+ * @param plugins Tables that belong to a plugin.
  * @returns The application schema, its models, and every reason not to convert it.
  */
 export function resolvePrismaSchema(
   files: readonly PrismaSchemaText[],
-  pluginSpaceOf: (table: string) => string | undefined,
+  plugins: PluginTables,
 ): PrismaSchemaResolution {
   const diagnostics = new SchemaDiagnostics();
   const blocks = parseFiles(files, diagnostics);
@@ -220,14 +227,21 @@ export function resolvePrismaSchema(
   const pluginBlocks: PrismaModelBlock[] = [];
   const names = new Map(modelBlocks.map((block) => [block, tableName(block)]));
   for (const [block, table] of names) {
-    const space = pluginSpaceOf(table);
+    const isPublic = requirePublic(block, diagnostics);
+    const space = isPublic ? plugins.spaceOf(table) : undefined;
     if (space !== undefined) {
       pluginBlocks.push(block);
       pluginSpaces.set(block.name, space);
-      pluginModels.push({ file: block.file, model: block.name, table, space });
+      if (plugins.isTaken(table)) {
+        pluginModels.push({ file: block.file, model: block.name, table, space });
+      } else {
+        diagnostics.at(block)(
+          `The plugin space "${space}" replaces the table "${table}", but the database does not ` +
+            'have this table. Use a database that has it, or delete the model.',
+        );
+      }
       continue;
     }
-    requirePublic(block, diagnostics);
     if (block.fields.length > 0) tables.set(block.name, resolveTable(block, table, code));
     else diagnostics.at(block)('The model has no fields.');
   }
@@ -280,9 +294,5 @@ export function resolvePrismaSchema(
     })),
     pluginModels,
     problems: diagnostics.problems,
-    outputs: blocks.flatMap((block) => {
-      const output = block.kind === 'generator' ? block.settings.get('output') : undefined;
-      return output?.kind === 'string' ? [{ file: block.file, path: output.text }] : [];
-    }),
   };
 }

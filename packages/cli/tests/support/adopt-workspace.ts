@@ -91,12 +91,17 @@ export interface AdoptTestDatabase {
   run(statements: string | readonly string[]): Promise<readonly Record<string, unknown>[]>;
 }
 
-/** Create an empty database, and drop it after the test. */
+/** Create a database, empty or as a copy of another one, and drop it after the test. */
 export async function withAdoptDatabase(
   adminUrl: string,
   work: (database: AdoptTestDatabase) => Promise<void>,
+  original?: AdoptTestDatabase,
 ): Promise<void> {
-  const database = await createTestDatabase({ adminUrl, prefix: 'db_adopt' });
+  const database = await createTestDatabase({
+    adminUrl,
+    prefix: 'db_adopt',
+    ...(original && { template: new URL(original.url).pathname.slice(1) }),
+  });
   try {
     await work({
       url: database.url,

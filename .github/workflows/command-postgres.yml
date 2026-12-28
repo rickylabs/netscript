@@ -30,7 +30,7 @@ on:
       - 'packages/cli/tests/db-adopt/**'
       - 'packages/cli/tests/drizzle-w6-postgres_live_test.ts'
       - 'packages/cli/tests/fixtures/db-adopt/**'
-      - 'packages/cli/tests/support/adopt-workspace.ts'
+      - 'packages/cli/tests/support/adopt-*.ts'
       - 'packages/cli/tests/drizzle-w7-cli_test.ts'
       - 'packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts'
       - 'packages/cli/e2e/src/application/gates/drizzle/**'
@@ -119,7 +119,11 @@ jobs:
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
             packages/database-drizzle-postgres/tests/realtime_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
+            packages/cli/tests/db-adopt/adopt-continue_live_test.ts \
             packages/cli/tests/db-adopt/adopt-plugin-tables_live_test.ts \
+            packages/cli/tests/db-adopt/adopt-refusals_live_test.ts \
+            packages/cli/tests/db-adopt/adopt-spaces_live_test.ts \
+            packages/cli/tests/db-adopt/adopt-workspace-refusals_live_test.ts \
             packages/cli/tests/db-adopt/adopt-workspace_live_test.ts \
             packages/cli/tests/drizzle-w6-postgres_live_test.ts \
             packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts

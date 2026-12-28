@@ -51,6 +51,9 @@ function describeSchema(schema: AdoptSchemaPlan): readonly string[] {
     ...list('Definitions taken from the database:', schema.fromDatabase.map(describeDifference)),
     ...list('Only in the database, unchanged:', schema.onlyInDatabase.map(describeDifference)),
     ...list('Extensions that a new database needs:', schema.extensions),
+    ...(schema.baseline?.status === 'recorded'
+      ? [`\nRecord the migration "${schema.baseline.migration}" of the space "public" as applied.`]
+      : []),
     ...list('Files:', schema.changes.map(({ file, action }) => `${action} ${file}`)),
   ];
 }
@@ -64,6 +67,13 @@ export function formatAdoptConfirmationSummary(
   const lines: string[] = [
     `Adoption plan for target "${preflight.target}" (${ready.length} space(s)):`,
     ...(ready.length > 0 ? [`LOCK NOTICE: ${preflight.lockNotice}`] : []),
+    ...(preflight.eventTriggers.length === 0 ? [] : [
+      'These event triggers of the database run for each statement. They also ran for this plan, ' +
+      'which was rolled back:',
+      ...preflight.eventTriggers.map((trigger) =>
+        `  "${trigger.name}" (${trigger.event}) calls ${trigger.function}`
+      ),
+    ]),
   ];
   for (const space of ready) {
     lines.push(
@@ -71,6 +81,9 @@ export function formatAdoptConfirmationSummary(
     );
     for (const stmt of space.plannedSql) {
       lines.push(`  ${stmt.replace(/\s+/g, ' ').trim()};`);
+    }
+    for (const difference of space.differences ?? []) {
+      lines.push(`  Differs from the plugin: ${describeDifference(difference)}`);
     }
     for (const { table, definition } of space.keptDefinitions ?? []) {
       lines.push(`  Stays on the table: "${table}" ${definition}`);
@@ -122,14 +135,13 @@ export function createDbAdoptCommand(
     .action(async (options: AdoptDbOptions): Promise<void> => {
       const confirm = confirmOverride ??
         (async (preflight: AdoptPreflightReport, schema?: AdoptSchemaPlan): Promise<boolean> => {
+          if (!(deps.isInteractive?.() ?? false)) return false;
           const changes = [
             ...preflight.spaces.filter(({ status }) => status === 'ready')
               .map(({ spaceId }) => spaceId),
-            ...(schema && schema.models.length > 0 ? ['public'] : []),
+            ...(schema?.baseline?.status === 'recorded' ? ['public'] : []),
           ];
-          const files = schema?.changes.length ?? 0;
-          if (changes.length === 0 && files === 0) return true;
-          if (!(deps.isInteractive?.() ?? false)) return false;
+          const files = schema?.changes.filter(({ action }) => action !== 'keep').length ?? 0;
           outputText(formatAdoptConfirmationSummary(preflight, schema));
           return await Confirm.prompt({
             message: `Adopt space(s) [${

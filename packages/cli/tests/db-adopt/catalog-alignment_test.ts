@@ -1,5 +1,5 @@
 /** Statements that give a table the definitions of another one. */
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import { alignCatalog } from '../../src/kernel/adapters/database/adoption/catalog/catalog-alignment.ts';
 import type {
   CatalogTable,
@@ -124,4 +124,15 @@ Deno.test('foreign keys leave before a key changes and come back after it', () =
     'ALTER TABLE "t" ADD CONSTRAINT "t_id" UNIQUE (id)',
     'ALTER TABLE "child" ADD CONSTRAINT "child_fk" FOREIGN KEY (t) REFERENCES t(id)',
   ]);
+});
+
+Deno.test('a column with rows is never dropped to change how its value comes about', () => {
+  const generated = catalog({
+    t: { columns: { a: { type: 'text', notNull: false, generated: 'ALWAYS AS (b) STORED' } } },
+  });
+  const plain = catalog({ t: { columns: { a: { type: 'text', notNull: false } } } });
+  for (const [from, to] of [[generated, plain], [plain, generated]] as const) {
+    assertThrows(() => alignCatalog(from, to), TypeError, '"t"."a" cannot change');
+    assertEquals(alignCatalog(from, to, { emptyTables: true }).statements.length, 1);
+  }
 });

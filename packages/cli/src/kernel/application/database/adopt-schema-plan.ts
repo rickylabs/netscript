@@ -45,7 +45,8 @@ export interface CatalogDifference {
 /** File that the command writes or removes, relative to the project root. */
 export interface AdoptFileChange {
   readonly file: string;
-  readonly action: 'create' | 'replace' | 'remove';
+  /** `keep` is a Prisma file that changed after an earlier run converted it. */
+  readonly action: 'create' | 'replace' | 'remove' | 'keep';
 }
 
 /** Conversion plan of the application schema. */
@@ -77,14 +78,18 @@ export interface AdoptSchemaPlan {
   readonly fromDatabase: readonly CatalogDifference[];
   /** Tables, columns and other objects that only the database has. They stay as they are. */
   readonly onlyInDatabase: readonly CatalogDifference[];
+  /** What the command does with the first migration. Absent without a space `public`. */
+  readonly baseline?: AdoptBaseline;
   readonly changes: readonly AdoptFileChange[];
 }
 
-/** What `db adopt` did with the first migration of the space `public`. */
+/** First migration of the space `public` in the journal of the database. */
 export interface AdoptBaseline {
   readonly migration: string;
+  /** Digest of the migration. */
+  readonly digest: string;
   /**
-   * - `recorded`: the database has the tables, so the migration counts as applied.
+   * - `recorded`: the database has the tables, so this run records the migration as applied.
    * - `present`: an earlier run recorded it.
    * - `pending`: the database does not have the tables, so `netscript db migrate` creates them.
    */
@@ -96,6 +101,8 @@ export interface AdoptWorkspaceRequest {
   readonly projectRoot: string;
   readonly target: string;
   readonly ownerUrl: string;
+  /** Tables of the database that the plugin spaces take, or that are in them already. */
+  readonly pluginTables: readonly string[];
 }
 
 /** Prepared change of a workspace. The adapter that made it adds the text of the files. */

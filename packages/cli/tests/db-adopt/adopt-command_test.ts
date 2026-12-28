@@ -21,13 +21,23 @@ const PREFLIGHT: AdoptPreflightReport = {
     plannedSql: ['ALTER TABLE "public"."auth_users"\n  SET SCHEMA "ns_auth"'],
     keptDefinitions: [{ table: 'auth_users', definition: 'index "mine"', text: 'CREATE …' }],
     droppedDefinitions: [{ table: 'auth_users', definition: 'index "old"', text: 'CREATE …' }],
+    differences: [{
+      space: 'ns_auth',
+      table: 'auth_users',
+      part: 'column "name"',
+      expected: 'text NOT NULL',
+      actual: 'text',
+    }],
   }],
   unknownColumns: [],
   incompatibleColumns: [],
   checkViolations: [],
   duplicateTables: [],
+  blockers: [],
+  eventTriggers: [{ name: 'audit_ddl', event: 'ddl_command_end', function: 'audit.log_ddl' }],
   lockNotice: 'ALTER COLUMN TYPE rewrites tables under ACCESS EXCLUSIVE lock.',
 };
+const BASELINE = { migration: '0001_init', digest: 'b'.repeat(64), status: 'recorded' } as const;
 const PLAN: AdoptSchemaPlan = {
   ok: true,
   status: 'convert',
@@ -50,6 +60,7 @@ const PLAN: AdoptSchemaPlan = {
     actual: 'CREATE INDEX orders_open ON orders USING btree (id) WHERE open',
   }],
   onlyInDatabase: [{ space: 'public', table: 'audit', actual: 'table' }],
+  baseline: BASELINE,
   changes: [
     { file: 'database/postgres/mod.ts', action: 'create' },
     { file: 'database/postgres/schema/shop/orders.prisma', action: 'remove' },
@@ -80,14 +91,19 @@ async function run(
     confirm: () => step('confirm', options.confirm ?? true),
     executeSpaces: () =>
       step('database', { target: 'main', adoptedSpaces: ['ns_auth'], skippedSpaces: [] }),
-    applyWorkspace: () => step('files', { filesWritten: [], filesRemoved: [] }),
+    applyWorkspace: () => step('files', { filesWritten: [], filesRemoved: [], filesKept: [] }),
   });
   return [result.exitCode, result.stage, steps];
 }
 
 Deno.test('db adopt plans the database and the files before the first change', async () => {
   const plan = ['preflight', 'draft'];
-  assertEquals(await run(), [0, 'completed', [...plan, 'confirm', 'database', 'files']]);
+  // The plan is made again after the answer of a person.
+  assertEquals(await run(), [
+    0,
+    'completed',
+    [...plan, 'confirm', 'draft', 'database', 'files'],
+  ]);
   assertEquals(await run({ request: { yes: true } }), [
     0,
     'completed',
@@ -95,6 +111,17 @@ Deno.test('db adopt plans the database and the files before the first change', a
   ]);
   assertEquals(await run({ request: { dryRun: true } }), [0, 'dry_run', plan]);
   assertEquals(await run({ confirm: false }), [3, 'aborted', [...plan, 'confirm']]);
+  // The journal of the database is a change too, and without any change nobody is asked.
+  const idle = { preflight: { spaces: [] }, confirm: false } as const;
+  assertEquals(await run({ ...idle, plan: { changes: [] } }), [
+    3,
+    'aborted',
+    [...plan, 'confirm'],
+  ]);
+  assertEquals(
+    await run({ ...idle, plan: { changes: [], baseline: { ...BASELINE, status: 'present' } } }),
+    [0, 'completed', [...plan, 'database', 'files']],
+  );
   const violation = {
     space: 'ns_sagas',
     table: 'saga_instances',
@@ -125,6 +152,8 @@ Deno.test('the plan names the SQL, the models, the files and what only the datab
     const line of [
       'ACCESS EXCLUSIVE',
       '  ALTER TABLE "public"."auth_users" SET SCHEMA "ns_auth";\n',
+      '  "audit_ddl" (ddl_command_end) calls audit.log_ddl\n',
+      '  Differs from the plugin: "auth_users" column "name"',
       '  Stays on the table: "auth_users" index "mine"\n',
       '  Goes with a column that the space does not have: "auth_users" index "old"\n',
       'Models to convert (1):\n  Order -> "orders" (database/postgres/schema/shop/orders.prisma)\n',

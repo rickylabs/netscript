@@ -9,9 +9,17 @@ import { sql } from 'drizzle-orm';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
+import { type OutsideReference, readOutsideReferences } from './catalog-dependencies.ts';
 import { type CatalogQuery, readSchemaCatalog, type SchemaCatalog } from './schema-catalog.ts';
 
 const INSPECT_SPACE = 'ns_adopt_inspect';
+
+/** Message of PostgreSQL, which the driver and Drizzle wrap in their own errors. */
+function reasonOf(error: unknown): string {
+  let current = error;
+  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
+  return current instanceof Error ? current.message : String(current);
+}
 
 /** A statement that the live database refuses. */
 export class ShadowStatementError extends Error {
@@ -20,17 +28,32 @@ export class ShadowStatementError extends Error {
    * @param options Original error.
    */
   constructor(readonly statement: string, options: ErrorOptions) {
-    super(`PostgreSQL refuses this statement: ${statement}`, options);
+    super(`PostgreSQL refuses this statement: ${statement} (${reasonOf(options.cause)})`, options);
     this.name = 'ShadowStatementError';
   }
+}
+
+/** Database that is inspected or changed. */
+export interface CatalogDatabase {
+  readonly target: string;
+  /** URL of the database owner. */
+  readonly ownerUrl: string;
 }
 
 /** Schema in which migrations can run without a trace. */
 export interface ShadowSchema {
   readonly name: string;
-  /** Run statements whose names have no schema. */
+  /**
+   * Run statements whose names have no schema.
+   *
+   * A statement that fails undoes all of them, and the inspection can continue.
+   *
+   * @throws ShadowStatementError with the statement that failed.
+   */
   run(statements: readonly string[]): Promise<void>;
   read(): Promise<SchemaCatalog>;
+  /** Find what the schema needs from outside, such as a sequence of the application. */
+  outsideReferences(): Promise<readonly OutsideReference[]>;
 }
 
 /** Reads the live database, and creates shadow schemas next to it. */
@@ -42,73 +65,113 @@ export interface CatalogInspector {
   readonly query: CatalogQuery;
 }
 
-/**
- * Inspect a database in one transaction that is rolled back at the end.
- *
- * @param options Target name and URL of the database owner.
- * @param work Reads catalogs and fills shadow schemas.
- */
-export async function inspectCatalog<T>(
-  options: { readonly target: string; readonly ownerUrl: string },
-  work: (inspector: CatalogInspector) => Promise<T>,
-): Promise<T> {
-  const connection = normalizePostgresConnectionString(options.ownerUrl);
+/** Run work in one transaction of the database owner. */
+async function withTransaction(
+  { target, ownerUrl }: CatalogDatabase,
+  work: (query: CatalogQuery) => Promise<void>,
+): Promise<void> {
   const handle = await defineDatabase({
-    targets: { [options.target]: postgres({ connection, max: 1 }) },
+    targets: {
+      [target]: postgres({ connection: normalizePostgresConnectionString(ownerUrl), max: 1 }),
+    },
     spaces: {
-      [options.target]: [
+      [target]: [
         defineDbSpace(INSPECT_SPACE, { schema: {}, migrations: [], rls: { enabled: false } }),
       ],
     },
   }).connect();
   try {
-    let outcome: { readonly result: T } | undefined;
-    try {
-      await handle.transaction(() =>
-        handle.spaces[INSPECT_SPACE]!.execute(async (db) => {
-          const query: CatalogQuery = async (statement) =>
-            (await db.execute(sql.raw(statement))).rows as Record<string, unknown>[];
-          const lookIn = async (...schemas: readonly string[]): Promise<void> => {
-            await query(`SET LOCAL search_path = ${schemas.map(quoteIdentifier).join(', ')}`);
-          };
-          outcome = {
-            result: await work({
-              query,
-              async read(schema) {
-                await lookIn(schema);
-                return await readSchemaCatalog(query, schema);
-              },
-              async shadow() {
-                const name = `ns_shadow_${crypto.randomUUID().replaceAll('-', '')}`;
-                await query(`CREATE SCHEMA ${quoteIdentifier(name)}`);
-                return {
-                  name,
-                  async run(statements) {
-                    await lookIn(name, 'public');
-                    for (const statement of statements) {
-                      try {
-                        await query(statement);
-                      } catch (cause) {
-                        throw new ShadowStatementError(statement, { cause });
-                      }
-                    }
-                  },
-                  async read() {
-                    await lookIn(name, 'public');
-                    return await readSchemaCatalog(query, name);
-                  },
-                };
-              },
-            }),
-          };
-          // A transaction only rolls back when its work fails.
-          throw new Error('Roll back the catalog inspection.');
-        }), { spaces: [INSPECT_SPACE] });
-    } catch (error) {
-      if (!outcome) throw error;
-    }
-    return outcome!.result;
+    await handle.transaction(
+      () =>
+        handle.spaces[INSPECT_SPACE]!.execute((db) =>
+          work(async (statement) =>
+            (await db.execute(sql.raw(statement))).rows as Record<string, unknown>[]
+          )
+        ),
+      { spaces: [INSPECT_SPACE] },
+    );
   } finally {
     await handle.close();
   }
+}
+
+async function lookIn(query: CatalogQuery, ...schemas: readonly string[]): Promise<void> {
+  await query(`SET LOCAL search_path = ${schemas.map(quoteIdentifier).join(', ')}`);
+}
+
+/** Run statements, and undo all of them when one fails. */
+async function runStatements(query: CatalogQuery, statements: readonly string[]): Promise<void> {
+  await query('SAVEPOINT ns_adopt');
+  for (const statement of statements) {
+    try {
+      await query(statement);
+    } catch (cause) {
+      await query('ROLLBACK TO SAVEPOINT ns_adopt');
+      throw new ShadowStatementError(statement, { cause });
+    }
+  }
+  await query('RELEASE SAVEPOINT ns_adopt');
+}
+
+async function createShadow(query: CatalogQuery): Promise<ShadowSchema> {
+  const name = `ns_shadow_${crypto.randomUUID().replaceAll('-', '')}`;
+  await runStatements(query, [`CREATE SCHEMA ${quoteIdentifier(name)}`]);
+  return {
+    name,
+    async run(statements) {
+      await lookIn(query, name, 'public');
+      await runStatements(query, statements);
+    },
+    async read() {
+      await lookIn(query, name, 'public');
+      return await readSchemaCatalog(query, name);
+    },
+    async outsideReferences() {
+      await lookIn(query, name, 'public');
+      return await readOutsideReferences(query, name);
+    },
+  };
+}
+
+/**
+ * Inspect a database in one transaction that is rolled back at the end.
+ *
+ * @param database Target name and URL of the database owner.
+ * @param work Reads catalogs and fills shadow schemas.
+ */
+export async function inspectCatalog<T>(
+  database: CatalogDatabase,
+  work: (inspector: CatalogInspector) => Promise<T>,
+): Promise<T> {
+  let outcome: { readonly result: T } | undefined;
+  try {
+    await withTransaction(database, async (query) => {
+      const result = await work({
+        query,
+        async read(schema) {
+          await lookIn(query, schema);
+          return await readSchemaCatalog(query, schema);
+        },
+        shadow: () => createShadow(query),
+      });
+      outcome = { result };
+      // A transaction only rolls back when its work fails.
+      throw new Error('Roll back the catalog inspection.');
+    });
+  } catch (error) {
+    if (!outcome) throw error;
+  }
+  return outcome!.result;
+}
+
+/** Run statements in one transaction, with the given schema first in the search path. */
+export async function changeSchema(
+  database: CatalogDatabase,
+  schema: string,
+  statements: readonly string[],
+): Promise<void> {
+  await withTransaction(database, async (query) => {
+    await lookIn(query, schema, 'pg_catalog');
+    for (const statement of statements) await query(statement);
+  });
 }

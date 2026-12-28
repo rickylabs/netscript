@@ -9,14 +9,6 @@
  * via `packages/cli/tests/drizzle-plugin-adopt-catalog_test.ts`.
  */
 
-/** Pre-mutation CHECK constraint probe executed in Phase 0 before DDL runs. */
-export interface AdoptCheckProbe {
-  readonly table: string;
-  readonly constraint: string;
-  /** SQL `WHERE` predicate identifying violating rows (returns count > 0 on failure). */
-  readonly violationWhere: string;
-}
-
 /** Single ordered migration belonging to a first-party plugin space. */
 export interface PluginAdoptMigrationSpec {
   readonly id: string;
@@ -32,12 +24,13 @@ export interface PluginAdoptSpaceSpec {
   readonly legacyTables: readonly string[];
   /** Drizzle-only tables created fresh via `CREATE TABLE IF NOT EXISTS`. */
   readonly w5OnlyTables: readonly string[];
-  /** Allowlisted legacy-only columns present in 0.0.x Prisma before reconciliation drops them. */
-  readonly legacyOnlyColumns: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Columns of 0.0.x that the space does not have, by table, with the type in PostgreSQL. Their
+   * values go into another column, and a column with another type is refused.
+   */
+  readonly legacyOnlyColumns: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Indexes of 0.0.x that the space does not have. All other extra indexes stay. */
   readonly legacyIndexes: readonly string[];
-  /** Drizzle CHECK constraints verified against existing rows before mutation. */
-  readonly checkProbes: readonly AdoptCheckProbe[];
   /** Canonical `0001_init` SQL matching `plugins/<plugin>/database/postgres/emission.ts`. */
   readonly initSql: string;
   /** Full ordered migration list matching `plugins/<plugin>/database/postgres/emission.ts`. */
@@ -425,7 +418,6 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       legacyIndexes: [
         'auth_accounts_provider_id_account_id_key',
       ],
-      checkProbes: [],
       initSql: NS_AUTH_INIT_SQL,
       migrations: Object.freeze([{ id: '0001_init', sql: NS_AUTH_INIT_SQL }]),
     }),
@@ -461,29 +453,6 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         'saga_execution_history_saga_name_correlation_id_idx',
         'saga_execution_history_saga_name_saga_id_idx',
       ],
-      checkProbes: [
-        {
-          table: 'saga_instances',
-          constraint: 'saga_instances_status_check',
-          violationWhere:
-            `"status" IS NULL OR "status" NOT IN ('pending', 'running', 'completed', 'failed', 'compensating', 'compensated', 'cancelled')`,
-        },
-        {
-          table: 'netscript_command_outbox',
-          constraint: 'netscript_command_outbox_attempt_count_check',
-          violationWhere: `"attempt_count" < 0`,
-        },
-        {
-          table: 'netscript_command_outbox',
-          constraint: 'command_outbox_acceptance',
-          violationWhere: `("acceptance_identity" IS NULL) <> ("accepted_at" IS NULL)`,
-        },
-        {
-          table: 'netscript_command_outbox',
-          constraint: 'command_outbox_lease',
-          violationWhere: `("claim_token" IS NULL) <> ("claim_until" IS NULL)`,
-        },
-      ],
       initSql: NS_SAGAS_INIT_SQL,
       migrations: Object.freeze([{ id: '0001_init', sql: NS_SAGAS_INIT_SQL }]),
     }),
@@ -504,13 +473,13 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       ],
       w5OnlyTables: ['worker_idempotency'],
       legacyOnlyColumns: {
-        job_execution_history: [
-          'worker_id',
-          'attempt',
-          'payload',
-          'correlation_id',
-          'archived_at',
-        ],
+        job_execution_history: {
+          worker_id: 'character varying(100)',
+          attempt: 'integer',
+          payload: 'jsonb',
+          correlation_id: 'character varying(100)',
+          archived_at: 'timestamp(3) without time zone',
+        },
       },
       legacyIndexes: [
         'job_definitions_tags_idx',
@@ -518,7 +487,6 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         'job_execution_history_completed_at_idx',
         'job_execution_history_correlation_id_idx',
       ],
-      checkProbes: [],
       initSql: NS_WORKERS_INIT_SQL,
       migrations: Object.freeze([{ id: '0001_init', sql: NS_WORKERS_INIT_SQL }]),
     }),
@@ -537,7 +505,6 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         'trigger_definitions_tags_idx',
         'trigger_events_trigger_id_status_idx',
       ],
-      checkProbes: [],
       initSql: NS_TRIGGERS_INIT_SQL,
       migrations: Object.freeze([
         { id: '0001_init', sql: NS_TRIGGERS_INIT_SQL },
