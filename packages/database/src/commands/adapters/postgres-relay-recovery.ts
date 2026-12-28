@@ -145,7 +145,10 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
       const values = [...claimValues(input), bounded(input.maxRecoveries, 10000)];
       const rows = await transaction(
         (tx) =>
-          tx.$queryRawUnsafe<(Raw<CommandRecoveryRow> & { park: boolean })[]>(sql.claimDue, ...values),
+          tx.$queryRawUnsafe<(Raw<CommandRecoveryRow> & { park: boolean })[]>(
+            sql.claimDue,
+            ...values,
+          ),
         signal,
       );
       const claimed = [];
@@ -195,7 +198,10 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
           : bounded(outcome.retryDelayMs, 86400000),
         outcome === 'unstarted',
       ];
-      return await transaction((tx) => tx.$executeRawUnsafe(sql.settlePending, ...values), signal) ===
+      return await transaction(
+        (tx) => tx.$executeRawUnsafe(sql.settlePending, ...values),
+        signal,
+      ) ===
         1;
     },
   });

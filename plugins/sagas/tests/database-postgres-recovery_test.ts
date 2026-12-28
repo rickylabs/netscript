@@ -22,7 +22,11 @@ const table = `"${nsSagasSpace.namespace}".netscript_command_outbox`;
 
 async function migrate(url: string, count = nsSagasMigrations.length): Promise<void> {
   const space = { ...nsSagasSpace, migrations: nsSagasMigrations.slice(0, count) };
-  const migrator = createPostgresMigrationPort({ target: 'main', connection: url, spaces: [space] });
+  const migrator = createPostgresMigrationPort({
+    target: 'main',
+    connection: url,
+    spaces: [space],
+  });
   try {
     await migrator.apply(await migrator.plan('main'));
   } finally {
@@ -83,7 +87,9 @@ Deno.test({
       spaces: { main: [nsSagasSpace] },
     }).connect();
     try {
-      await createDrizzlePostgresSagaTransitionStore(database).commitTransition(transitionRequest());
+      await createDrizzlePostgresSagaTransitionStore(database).commitTransition(
+        transitionRequest(),
+      );
     } finally {
       await database.close();
     }
@@ -138,7 +144,8 @@ FROM (VALUES
  ('published', 1, NULL, NULL, now(), NULL, NULL),
  ('terminal', 5, NULL, NULL, NULL, now(), 'rejected')
 ) AS state(id, attempts, token, expiry, published, terminal, failure)`);
-    const columns = `id, attempt_count, claim_token, claim_until, published_at, terminal_at, last_failure`;
+    const columns =
+      `id, attempt_count, claim_token, claim_until, published_at, terminal_at, last_failure`;
     const read = () => client.root.$queryRawUnsafe(`SELECT ${columns} FROM ${table} ORDER BY id`);
     const before = await read();
 
@@ -189,9 +196,7 @@ Deno.test({
     await using manualClient = createPostgresCommandClient({ connectionString: manual.url });
 
     await migrate(fresh.url, 2);
-    const unproven = (await describeOutbox(freshClient)).filter((line) =>
-      line.includes('valid=f')
-    );
+    const unproven = (await describeOutbox(freshClient)).filter((line) => line.includes('valid=f'));
     assertEquals(unproven.length, 4, 'the first step must not scan the table under its lock');
     await migrate(fresh.url);
 

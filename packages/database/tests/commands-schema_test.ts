@@ -264,7 +264,9 @@ Deno.test({
         'schema',
       );
     } finally {
-      await root.$transaction((tx) => tx.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`));
+      await root.$transaction((tx) =>
+        tx.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
+      );
     }
   },
 });
