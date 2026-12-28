@@ -373,7 +373,7 @@ on PostgreSQL. Prepare each workspace and each deployment before you write the f
    folder:
 
    ```bash
-   netscript init reference --db postgres --yes
+   netscript init my-app --db postgres --yes
    ```
 
    Copy its `database/<engine>/scripts/migrate.ts` over yours. Keep your values of `TARGET` and
