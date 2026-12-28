@@ -4,7 +4,7 @@ const breakpoint = '--> statement-breakpoint';
 const continuation = /[a-zA-Z0-9_$\u0080-\uFFFF]/;
 const tag = /\$(?:[a-zA-Z_\u0080-\uFFFF][a-zA-Z0-9_\u0080-\uFFFF]*)?\$/y;
 
-function quoted(sql: string, start: number, escapes: boolean): number {
+export function quoted(sql: string, start: number, escapes: boolean): number {
   const delimiter = sql[start];
   for (let i = start + 1; i < sql.length; i++) {
     if (escapes && sql[i] === '\\') i++;
@@ -16,7 +16,7 @@ function quoted(sql: string, start: number, escapes: boolean): number {
   throw new SyntaxError('Unterminated quoted SQL.');
 }
 
-function comment(sql: string, start: number): number {
+export function comment(sql: string, start: number): number {
   let depth = 1;
   for (let i = start + 2; i < sql.length; i++) {
     if (sql.startsWith('/*', i)) {
@@ -30,7 +30,7 @@ function comment(sql: string, start: number): number {
   throw new SyntaxError('Unterminated block comment.');
 }
 
-function lineEnd(sql: string, start: number): number {
+export function lineEnd(sql: string, start: number): number {
   let i = start + 2;
   while (i < sql.length && sql[i] !== '\r' && sql[i] !== '\n') i++;
   return Math.min(i + 1, sql.length);

@@ -296,18 +296,117 @@ const { data: items } = useLiveQuery((q) =>
 | `streamPath` | Stream path relative to the streams server root, for example `/workers/executions`. |
 | `schema` | The `NetScriptStateSchema` for the durable stream database. |
 | `baseUrl` | Optional base stream server URL; defaults to the env-resolved `getStreamsUrl()`. |
+| `headers` | Optional reader headers; a value can be a function that runs for each request. Any record, also an empty one, replaces the credentials from the environment. |
+| `fetch` | Optional fetch function for every read. Defaults to `globalThis.fetch`. |
 | `createStreamDB` | Optional factory port for tests or alternate stream DB adapters. |
-| `reconnect` | Optional finite outage policy: `maxRetries`, `initialDelayMs` and `maxDelayMs`. Defaults are five retries, a 100 ms initial delay and a 5,000 ms cap. Zero retries disables recovery; a consumed batch resets the outage budget. |
+| `reconnect` | Optional finite outage policy: `maxRetries`, `initialDelayMs` and `maxDelayMs`. Defaults are five retries, a 100 ms initial delay and a 5,000 ms cap. Zero retries disables recovery. |
 
 Call `await db.preload?.()` to start the default consumer. The same collections stay mounted across
 network failures, missing-stream startup responses, rate limits and server errors. Reads resume from
 the last consumed batch offset; they do not recreate the DB or replay the retained log.
 
-`db.status` is `idle`, `connecting`, `live`, `retrying`, `failed` or `stopped`. Authentication
+`maxRetries` limits the retries that follow each other without a completed read. Long polls that fail
+one after another have a count of their own with the same limit, because catch-up reads can succeed
+while long polls do not. A completed long poll or a batch with events sets that count to zero.
+
+`db.status` is `idle`, `connecting`, `live`, `retrying`, `failed` or `stopped`. After a failed long
+poll it stays `retrying` until events arrive or a long poll completes. On a stream without new events
+that takes as long as the server holds a long poll open. Authentication
 errors, malformed payloads, subscriber failures and invalid or expired retained offsets fail without
 retry. Exhausted startup recovery rejects preload; terminal failures after startup stay visible
 through `status`. `db.stop?.()` and `db.dispose?.()` cancel active reads and pending backoff and are
 safe to call repeatedly. Alternate factory adapters may omit these hooks.
+
+### Send cookies with stream reads
+
+The `fetch` option receives every read: the catch-up reads and the long polls that follow them. Pass
+the received `init` on, because it carries the reader headers and the signal that cancels the read.
+The recovery of the default adapter stays active.
+
+```ts
+import { createNetScriptStreamDB } from "@netscript/fresh/streams";
+import { myStreamSchema } from "../schemas.ts";
+
+const db = createNetScriptStreamDB({
+  streamPath: "/my-service/my-stream",
+  schema: myStreamSchema,
+  fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
+});
+```
+
+Requests carry `redirect: 'manual'`, so headers and cookies do not reach the target of a redirect. A
+redirect ends the read without a retry, and the status changes to `failed`. The error is a
+`FetchError` of `@durable-streams/client` with the status `403`. Check `baseUrl` or the streams URL in
+the environment, or whether the reader has to sign in. A custom adapter receives the same function as
+`input.streamOptions.fetch`.
+
+### Follow the status and restart after an outage
+
+`db.onStatusChange?.(listener)` calls the listener once for each later change, in order, and returns
+a function that ends the subscription. The subscribe call itself does not run the listener. A
+listener that throws does not stop the stream or the other listeners. After `stop()` the listener
+receives `stopped` and nothing else.
+
+For `failed` the listener receives a second argument with two fields. `error` is the cause, and
+`restartable` tells whether `restart()` can continue the handle.
+
+`db.restart?.()` resets the retry budget and reads again from the last consumed batch. The
+collections stay the same, and no batch is applied twice or left out. Call it when a page becomes
+visible or online again. When the status is `failed`, the second argument decides what the page
+offers:
+
+```ts
+import type {
+  NetScriptStreamDB,
+  NetScriptStreamStateDefinition,
+} from "@netscript/fresh/streams";
+
+export function followPage<TDef extends NetScriptStreamStateDefinition>(
+  db: NetScriptStreamDB<TDef>,
+  view: {
+    showStatus(status: string): void;
+    offerReconnect(reconnect: () => void): void;
+    signIn(): void;
+    openNewHandle(): void;
+  },
+): () => void {
+  const page = new AbortController();
+  const resume = () => {
+    if (document.visibilityState === "visible") db.restart?.();
+  };
+  document.addEventListener("visibilitychange", resume, { signal: page.signal });
+  addEventListener("online", resume, { signal: page.signal });
+  const unsubscribe = db.onStatusChange?.((status, failure) => {
+    view.showStatus(status);
+    if (!failure) return;
+    const { error, restartable } = failure;
+    const code = error instanceof Error && "status" in error ? error.status : undefined;
+    if (code === 401 || code === 403) view.signIn();
+    else if (restartable) view.offerReconnect(() => db.restart?.());
+    else view.openNewHandle();
+  });
+  return () => {
+    page.abort();
+    unsubscribe?.();
+  };
+}
+```
+
+| Status | What `restart()` does | Returns |
+| --- | --- | --- |
+| `idle` | Nothing. `preload()` starts the consumer. | `false` |
+| `connecting` | Keeps the open request and resets the budget. Two calls at the same time therefore open one connection. | `true` |
+| `live` | Cancels the waiting long poll and reads at once. | `true` |
+| `retrying` | Ends the backoff and connects at once. | `true` |
+| `failed` after a used-up budget, an HTTP error or a malformed body | Connects again. After a `401`, a `403` or a refused redirect the read succeeds when the user has signed in again. | `true` |
+| `failed` because the server refused the offset with `400` | Requests the same offset again. It never moves to another offset. | `true` |
+| `failed` because the server no longer holds the offset, or the collections refused a batch | Nothing. Create a new handle to load the stream from the start. | `false` |
+| `stopped` | Nothing. | `false` |
+
+The server no longer holds the offset when it answers `410`, or when it answers with an earlier
+offset because the stream was deleted and created again. The protocol has no ID for the new stream.
+When the end of the new stream has reached or passed the consumed offset, reads continue from that
+offset. Use a new `streamPath` when you replace a stream that readers still follow.
 
 ### Live queries in islands
 
@@ -352,7 +451,8 @@ additional upstream fields.
 | --- | --- | --- |
 | `createNetScriptStreamDB` | function | Create a NetScript-configured TanStack DB-backed StreamDB. |
 | `NetScriptStreamDBOptions<TDef>` | interface | Options for `createNetScriptStreamDB`. |
-| `NetScriptStreamDB<TDef>` | interface | Stream database handle with reactive `collections` plus optional `stop`/`dispose`. |
+| `NetScriptStreamDB<TDef>` | interface | Stream database handle with reactive `collections` plus optional `preload`, `status`, `onStatusChange`, `restart`, `stop` and `dispose`. |
+| `NetScriptStreamDBStatus` | type | `"idle"` \| `"connecting"` \| `"live"` \| `"retrying"` \| `"stopped"` \| `"failed"`. |
 | `useLiveQuery` | function | Run a TanStack DB live query through the streams surface. |
 | `useLiveSuspenseQuery` | function | Suspense variant of the live query. |
 | `NetScriptLiveQueryResult<TData>` | interface | Result with `data`, `status`, `error`, and `details`. |

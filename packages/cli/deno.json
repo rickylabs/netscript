@@ -13,8 +13,8 @@
   },
   "tasks": {
     "dev": "deno run --allow-all bin/netscript.ts",
-    "build": "deno compile --allow-all --target=x86_64-pc-windows-msvc --output=../../.deploy/windows/scripts/deploy-cli bin/netscript.ts",
-    "build:cli": "deno compile --allow-all --target=x86_64-pc-windows-msvc --output=../../.deploy/windows/bin/netscript-cli bin/netscript.ts",
+    "build": "deno compile --allow-all --include=src/kernel/adapters/database/drizzle/migration-file-findings.ts --target=x86_64-pc-windows-msvc --output=../../.deploy/windows/scripts/deploy-cli bin/netscript.ts",
+    "build:cli": "deno compile --allow-all --include=src/kernel/adapters/database/drizzle/migration-file-findings.ts --target=x86_64-pc-windows-msvc --output=../../.deploy/windows/bin/netscript-cli bin/netscript.ts",
     "install": "deno install --allow-all --name=netscript bin/netscript.ts",
     "check": "deno check --unstable-kv bin/netscript.ts bin/netscript-dev.ts mod.ts maintainer.ts scaffolding.ts testing.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty --no-check=remote",

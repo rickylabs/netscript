@@ -64,11 +64,13 @@ Deno.test('createNetScriptVitePlugin attaches server-cache pruner only when unif
 async function buildDefineFreshAppFixture(
   dir: string,
   serverCache: boolean,
+  options: { preset?: 'deno-server' | 'node-server' | 'bun'; fetchEntry?: boolean } = {},
 ): Promise<{ success: boolean; log: string }> {
   const freshPkgRoot = new URL('../', import.meta.url);
   const script = `
     import { createBuilder } from "vite";
     import { createNetScriptVitePlugin } from "./src/application/vite/vite.ts";
+    const extra = JSON.parse(Deno.args[2] || "{}");
     const builder = await createBuilder({
       configFile: false,
       root: Deno.args[0],
@@ -76,8 +78,9 @@ async function buildDefineFreshAppFixture(
         appRoot: Deno.args[0],
         unifiedRuntime: {
           serverDir: false,
-          preset: "bun",
+          preset: extra.preset ?? "bun",
           serverCache: Deno.args[1] === "true",
+          ...(extra.fetchEntry ? { fetchEntry: true } : {}),
         },
       }),
     });
@@ -85,7 +88,15 @@ async function buildDefineFreshAppFixture(
   `;
   const child = await new Deno.Command(Deno.execPath(), {
     cwd: freshPkgRoot,
-    args: ['eval', '--frozen', '--unstable-kv', script, dir, String(serverCache)],
+    args: [
+      'eval',
+      '--frozen',
+      '--unstable-kv',
+      script,
+      dir,
+      String(serverCache),
+      JSON.stringify(options),
+    ],
     env: { ...Deno.env.toObject(), DENO_NO_PROMPT: '1' },
     stdout: 'piped',
     stderr: 'piped',
@@ -185,6 +196,51 @@ export const app = defineFreshApp({ name: 'conflict-fixture', telemetry: false, 
       new TextDecoder().decode(boot.stderr),
       'defineFreshApp({ serverCache: true }) conflicts with Vite unifiedRuntime.serverCache: false.',
     );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('createNetScriptVitePlugin emits server/fetch.mjs only when unifiedRuntime.fetchEntry is true', async () => {
+  const tmpBase = fileURLToPath(new URL('../../../.llm/tmp', import.meta.url));
+  await Deno.mkdir(tmpBase, { recursive: true });
+  const dir = await Deno.makeTempDir({ dir: tmpBase, prefix: 'fresh-fetch-entry-' });
+  try {
+    const files: Record<string, string> = {
+      'main.ts': `import { defineFreshApp } from '@netscript/fresh/server';
+export const app = defineFreshApp({ name: 'fetch-entry-fixture', telemetry: false });`,
+      'routes/index.tsx': `export default function Home() { return <h1>fetch-entry ok</h1>; }`,
+    };
+    for (const [rel, content] of Object.entries(files)) {
+      const target = join(dir, rel);
+      await Deno.mkdir(dirname(target), { recursive: true });
+      await Deno.writeTextFile(target, content);
+    }
+
+    const withoutOpt = await buildDefineFreshAppFixture(dir, false, { preset: 'deno-server' });
+    assert(withoutOpt.success, withoutOpt.log);
+    const outDir = join(dir, '.output');
+    const defaultFiles = await listServerFiles(join(outDir, 'server'));
+    assert(!defaultFiles.includes('fetch.mjs'), 'Expected no fetch.mjs without fetchEntry: true');
+    assert(
+      !defaultFiles.includes('fetch.d.mts'),
+      'Expected no fetch.d.mts without fetchEntry: true',
+    );
+
+    await Deno.remove(outDir, { recursive: true });
+    const withOpt = await buildDefineFreshAppFixture(dir, false, {
+      preset: 'deno-server',
+      fetchEntry: true,
+    });
+    assert(withOpt.success, withOpt.log);
+    const optFiles = await listServerFiles(join(outDir, 'server'));
+    assert(optFiles.includes('fetch.mjs'), 'Expected fetch.mjs with fetchEntry: true');
+    assert(optFiles.includes('fetch.d.mts'), 'Expected fetch.d.mts with fetchEntry: true');
+    const mod = (await import(pathToFileURL(join(outDir, 'server/fetch.mjs')).href)).default;
+    const res = await mod.fetch(new Request('https://example.org/'));
+    assertEquals(res.status, 200);
+    assertStringIncludes(await res.text(), 'fetch-entry ok');
+    await mod.close();
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

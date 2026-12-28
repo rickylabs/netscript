@@ -14,4 +14,10 @@ export { runKit } from './run-kit.ts';
 export type { KitDecision, KitRequest, KitResult, StagedFiles } from '../ports/kit-runner.ts';
 export { normalizePull } from './pull.ts';
 export { emitDto, type WireFields } from './emit-dto.ts';
+export { type MigrationMode, migrationMode } from '../domain/migration-mode.ts';
 export { emitSpace, type GeneratedSpace, type SpaceEmission, verifyEmission } from './emit.ts';
+export {
+  type MigrationFiles,
+  type RecordedMigrations,
+  recordMigrations,
+} from './record-migrations.ts';
