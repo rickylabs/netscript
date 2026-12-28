@@ -271,8 +271,46 @@ In a Fresh loader, pass `transportPolicy: { cookieJar: () => request }` to `crea
 Return the same Fetch `Request` for all calls in that loader. The SDK keeps response cookies
 separate by client, request identity and destination origin. It does not copy incoming headers
 or set browser cookies. Calls with a jar use `no-store` and skip GET deduplication. Call the client
-directly. To protect each visitor’s data, `createQueryFactory` and `createServiceQueryUtils`
-reject clients with a cookie jar. Both options default to off and require HTTP.
+directly or through [`createDirectQueryFactory`](#queries-of-one-signed-in-user). To protect each
+visitor’s data, `createQueryFactory` and `createServiceQueryUtils` reject clients with a cookie jar,
+and `defineServices` leaves such a service out of `queries` and `queryUtils`. Both options default
+to off and require HTTP.
+
+### Browser cookies for a service on another origin
+
+Set `transportPolicy: { credentials: 'include' }` when a page calls a service on another origin and
+the service reads a session cookie. The value is the Fetch credentials mode of every HTTP request:
+`'omit'`, `'same-origin'` or `'include'`. Fetch applies `'same-origin'` when you leave it out.
+
+```ts
+import { createServiceClient } from '@netscript/sdk/client';
+import { oc } from '@orpc/contract';
+import { z } from 'zod';
+
+const membersContract = {
+  list: oc.input(z.object({ limit: z.number() })).output(z.array(z.string())),
+};
+
+export const membersClient = createServiceClient({
+  contract: membersContract,
+  serviceName: 'members',
+  transportPolicy: { credentials: 'include' },
+});
+```
+
+The service allows the origin of the page and its cookies with
+`withCors({ origin: ['https://app.example'], credentials: true })`. A `SameSite=Lax` cookie reaches
+a service on the same site, such as `api.app.example`. A service on another site needs
+`SameSite=None; Secure` and [RPC calls over POST](/services-sdk/how-to/handle-sdk-errors/).
+
+With `'include'`, an answer depends on the session in the browser. The calls use `no-store` and skip
+GET deduplication. `createQueryFactory` and `createServiceQueryUtils` reject the client, and
+`defineServices` leaves the service out of `queries` and `queryUtils`. Build query options with
+[`createDirectQueryFactory`](#queries-of-one-signed-in-user).
+
+A client takes cookies from the browser or from `cookieJar`. Setting both throws a `TypeError`. The
+SDK rejects a redirect in every mode, so a cookie never follows one to another address. The option
+requires the HTTP transport.
 
 ## In-process service link (`@netscript/sdk/in-process`)
 
@@ -305,16 +343,76 @@ import this subpath.
 | ---------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `createQueryFactory`   | function   | Query factory for an oRPC contract. Signature: `createQueryFactory<TContract>(resource, contract, client, defaultOptions): QueryFactory<TContract>`. |
 | `createQueryFactories` | function   | Create multiple query factories at once from a resource-to-config map.                                                                               |
+| `createDirectQueryFactory` | function | TanStack Query helpers for one signed-in user, without the server cache. Signature: `createDirectQueryFactory(resource, contract, client, { scope, staleTime? })`. |
 | `createCompositeQuery` | function   | Combine multiple endpoints under one cache key.                                                                                                      |
 | `setCacheProvider`     | function   | Register the cache engine (server bootstrap).                                                                                                        |
 | `hasCacheProvider`     | function   | Check whether a cache provider has been registered.                                                                                                  |
 | `QueryFactory`         | type alias | Generated query helpers for a contract resource.                                                                                                     |
 | `ActionMethod`         | interface  | Query helper bound to a specific resource action.                                                                                                    |
+| `DirectQueryFactory`   | type alias | Query helpers of a contract resource for one signed-in user. |
+| `DirectActionMethod`   | interface  | One action of a direct factory: call it, or use `queryOptions`, `mutationOptions` and `clientKey`. |
+| `DirectQueryFactoryOptions` | interface | `scope` of the answers and default `staleTime` in milliseconds. |
 | `CompositeQuery`       | interface  | Composite query helper contract for multi-endpoint aggregations.                                                                                     |
 | `FactoryConfig`        | interface  | Configuration for a single query factory.                                                                                                            |
 | `CacheProvider`        | interface  | Minimal interface the query-factory layer needs from the cache engine.                                                                               |
 | `ProcedureInput`       | type alias | Input payload for a contract procedure.                                                                                                              |
 | `ProcedureOutput`      | type alias | Output payload for a contract procedure.                                                                                                             |
+
+### Queries of one signed-in user
+
+`createDirectQueryFactory` accepts every service client, including one with a `direct-only`
+contribution, a `cookieJar` or `credentials: 'include'`. Every call and every query function goes to
+the service, also when the process has a cache provider. The factory has no `key`, `prefetch`,
+`getCachedData`, `getCachedEntry` or `invalidate`.
+
+```ts
+import { createDirectQueryFactory } from '@netscript/sdk/query';
+import { createServiceClient } from '@netscript/sdk/client';
+import { oc } from '@orpc/contract';
+import { z } from 'zod';
+
+const membersContract = {
+  list: oc.input(z.object({ limit: z.number() })).output(z.array(z.string())),
+};
+const membersClient = createServiceClient({
+  contract: membersContract,
+  serviceName: 'members',
+  transportPolicy: { credentials: 'include' },
+});
+
+export const membersFor = (userId: string) =>
+  createDirectQueryFactory('members', membersContract, membersClient, { scope: userId });
+
+const members = membersFor('user-7');
+members.list.queryOptions({ limit: 20 }).queryKey;
+// ['members', 'list', '$netscript.scope', 'user-7', { input: { limit: 20 } }]
+members.list.clientKey(); // ['members', 'list', '$netscript.scope', 'user-7']
+```
+
+`scope` names the user or account that owns the answers. It is part of every query and mutation key,
+so two users in one `QueryClient` read separate entries. Keys are visible in the page and in
+developer tools: use a stable id of 1 to 256 printable ASCII characters, never a token, a session id
+or an email address. A blank or invalid scope throws a `TypeError`.
+
+| Key | Entries it matches |
+| --- | --- |
+| `members.list.clientKey(input)` | One input of this user |
+| `members.list.clientKey()` | Every input of this user |
+| `bridgeInvalidation('members', 'list').queryKey` or `clientKey()` of `createQueryFactory` | Every user, and the entries of `createQueryFactory` |
+| `clientKey(input)` of `createQueryFactory` | The entry of `createQueryFactory` only |
+
+The query function hands TanStack Query's abort signal to the request, together with a `signal` in
+the call context. A cancelled query, an expired loader deadline or an aborted context stops the call.
+
+The factory covers the procedures at the first level of the contract. For a nested router, pass the
+same part of the contract and the client:
+`createDirectQueryFactory('rooms', contract.rooms, client.rooms, { scope })`.
+
+Create one factory per user: per request on the server, per signed-in user in the browser. A
+`partitioned` contribution adds its partition to the key as it does in `createQueryFactory`. Remove
+the entries of a user with `queryClient.removeQueries({ queryKey: members.list.clientKey() })`, or
+clear the client when the user signs out. The
+[query bridge](/web-layer/query-bridge/#queries-of-a-signed-in-user) shows the loader and the island.
 
 ## Cache engine (`@netscript/sdk/cache`)
 

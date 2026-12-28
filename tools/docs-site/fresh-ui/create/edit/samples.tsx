@@ -347,7 +347,9 @@ interface SampleProps {
 
 /** What a value looks like. */
 export function Sample({ name, value, settings, charts: usual }: SampleProps): VNode {
-  if (isForm(name)) return <div {...{ [`data-form-${name}`]: value }}>{FORMS[name](value)}</div>;
+  if (isForm(name)) {
+    return <div {...{ [`data-form-${name}`]: value || undefined }}>{FORMS[name](value)}</div>;
+  }
   if (isChart(name)) {
     const { ChartSample } = charts.now!;
     return <ChartSample {...{ name, value, settings, usual }} />;

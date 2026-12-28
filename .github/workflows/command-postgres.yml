@@ -67,7 +67,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U postgres"
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -100,13 +100,14 @@ jobs:
             -p 127.0.0.1:5432:5432 \
             postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5 \
             postgres -c wal_level=logical -c max_replication_slots=20 -c max_wal_senders=20
+          # Ask over TCP: the temporary server of the image's first start listens on the socket only.
           for i in $(seq 1 40); do
-            if docker exec netscript-pg18-logical pg_isready -U postgres >/dev/null 2>&1; then
+            if docker exec netscript-pg18-logical pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
               break
             fi
             sleep 0.5
           done
-          docker exec netscript-pg18-logical pg_isready -U postgres
+          docker exec netscript-pg18-logical pg_isready -h 127.0.0.1 -U postgres
       - name: Concurrent SQL span attribution (#3057), W5 plugin acceptance, W6 Drizzle PG 18 CLI acceptance, & live CDC/RLS suites
         env:
           DRIZZLE_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
@@ -150,7 +151,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U postgres"
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10

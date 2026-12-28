@@ -23,6 +23,9 @@
   `defineDbSpace` in `space.ts`. Text in comments and strings does not count. A name that is not
   written as a string is an error with the file and the option.
 - `db:generate` keeps the `[]` of array types in `snapshot.json`.
+- The generated AppHost starts again in a workspace with two or more web apps, and in one where a
+  service or plugin declares its own `NETSCRIPT_CORS_ORIGINS`. Repeated and empty declared origins
+  are left out. Run `netscript generate aspire` to update an existing workspace.
 - **Breaking:** Removed the overdue `0.0.8` deprecated plugin compatibility shims:
   `AUTH_API_DEFAULT_PORT`, `SAGAS_API_DEFAULT_PORT`, `TRIGGERS_API_DEFAULT_PORT`, internal
   `DEFAULT_STREAMS_PORT`, and the singular `WORKER_CONCURRENCY` fallback. Use Aspire service
