@@ -262,26 +262,18 @@ export function openNodeSqliteConnection(config: {
     }
   }
 
-  /** Wait for the connection. The next caller gets it when the returned function has run. */
-  async function lock(options?: SqliteCallOptions): Promise<() => void> {
+  /** Wait for the connection. The next caller gets it when `work` has ended. */
+  async function alone<T>(work: () => T | Promise<T>, options?: SqliteCallOptions): Promise<T> {
     const previous = queue;
     const { promise, resolve: release } = Promise.withResolvers<void>();
     queue = previous.then(() => promise);
     try {
       await untilAborted(previous, options?.signal);
-      return release;
     } catch (error) {
       release();
-      throw errors.translate(error, {
-        phase: 'acquire',
-        space: options?.space,
-        signal: options?.signal,
-      });
+      const { signal, space } = options ?? {};
+      throw errors.translate(error, { phase: 'acquire', space, signal });
     }
-  }
-
-  async function alone<T>(work: () => T | Promise<T>, options?: SqliteCallOptions): Promise<T> {
-    const release = await lock(options);
     try {
       return await work();
     } finally {
