@@ -24,7 +24,15 @@ const SDK_ASSERTION_BUDGETS: readonly AssertionBudget[] = [
   },
   {
     file: new URL('../src/query/query-factory.ts', import.meta.url),
-    expected: 5,
+    expected: 3,
+  },
+  {
+    file: new URL('../src/query/action-options.ts', import.meta.url),
+    expected: 2,
+  },
+  {
+    file: new URL('../src/query/direct-query-factory.ts', import.meta.url),
+    expected: 2,
   },
 ];
 

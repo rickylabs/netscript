@@ -48,7 +48,10 @@ export interface ResolvedTransportPolicy {
   readonly streamingTimeout?: number;
   readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
   readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly credentials?: SdkClientTransportPolicy['credentials'];
   readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
+  /** Whether answers depend on a cookie, which no response-cache partition declares. */
+  readonly directOnly: boolean;
   /** Resolve one immutable decision for a logical call epoch. */
   readonly resolveCall: (
     path: readonly string[],
@@ -78,6 +81,16 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
   'DELETE',
 ]);
 
+const TRANSPORT_POLICY_FIELDS: ReadonlySet<string> = new Set([
+  'method',
+  'timeout',
+  'streamingTimeout',
+  'retryAfter',
+  'cookieJar',
+  'credentials',
+  'requestCompression',
+]);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -91,6 +104,7 @@ interface ValidatedTransportPolicy {
   readonly streamingTimeout?: number;
   readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
   readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly credentials?: SdkClientTransportPolicy['credentials'];
   readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
   readonly method?: (
     options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0],
@@ -101,13 +115,10 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
   if (value === undefined) return Object.freeze({});
   if (
     !isRecord(value) ||
-    Object.keys(value).some((key) =>
-      !['method', 'timeout', 'streamingTimeout', 'retryAfter', 'cookieJar', 'requestCompression']
-        .includes(key)
-    )
+    Object.keys(value).some((key) => !TRANSPORT_POLICY_FIELDS.has(key))
   ) {
     throw new TypeError(
-      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter, cookieJar and requestCompression',
+      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter, cookieJar, credentials and requestCompression',
     );
   }
   function duration(name: string, ms: unknown): number | undefined {
@@ -162,6 +173,20 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     }
     return request;
   };
+  const credentials = value.credentials;
+  if (
+    credentials !== undefined && credentials !== 'omit' && credentials !== 'same-origin' &&
+    credentials !== 'include'
+  ) {
+    throw new TypeError(
+      "SDK transportPolicy.credentials must be 'omit', 'same-origin' or 'include'",
+    );
+  }
+  if (credentials !== undefined && cookieJar !== undefined) {
+    throw new TypeError(
+      'SDK transportPolicy accepts credentials or cookieJar: a client has one source of cookies',
+    );
+  }
   const candidate = value.method;
   if (candidate !== undefined && typeof candidate !== 'function') {
     throw new TypeError('SDK transportPolicy.method must be a function');
@@ -174,6 +199,7 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     retryAfter,
     requestCompression,
     cookieJar,
+    credentials,
     timeout: duration('timeout', value.timeout),
     streamingTimeout: duration('streamingTimeout', value.streamingTimeout),
     ...(method === undefined ? {} : { method }),
@@ -212,6 +238,17 @@ function resolveCache(
   return procedure.meta.policy?.cache ?? 'default';
 }
 
+/** Reject transport options that only an HTTP request can carry out. */
+export function assertTransportIndependentPolicy(policy: ResolvedTransportPolicy): void {
+  if (
+    policy.cookieJar || policy.credentials || policy.retryAfter || policy.requestCompression
+  ) {
+    throw new TypeError(
+      'cookieJar, credentials, retryAfter and requestCompression require the HTTP transport',
+    );
+  }
+}
+
 /** Resolve the single NetScript-owned transport policy for a service contract. */
 export function resolveTransportPolicy<TContract extends ContractLike>(
   contract: TContract,
@@ -223,6 +260,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
     throw new TypeError('Service client contracts must contain oRPC contract procedures');
   }
   const configuredPolicy = validateTransportPolicy(options.transportPolicy);
+  const directOnly = configuredPolicy.cookieJar !== undefined ||
+    configuredPolicy.credentials === 'include';
   const describeProcedure = createOrpcProcedureMetadataPort();
   const scopes = new WeakMap<Request, object>();
 
@@ -255,7 +294,7 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
       ...(cookieScope && { cookieScope }),
       procedure,
       method,
-      cache: cookieScope ? 'no-store' : resolveCache(context, procedure),
+      cache: directOnly ? 'no-store' : resolveCache(context, procedure),
     });
   };
 
@@ -277,6 +316,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   return Object.freeze({
     resolveCall,
     cookieJar: configuredPolicy.cookieJar,
+    credentials: configuredPolicy.credentials,
+    directOnly,
     requestCompression: configuredPolicy.requestCompression,
     retryAfter: configuredPolicy.retryAfter,
     timeout: configuredPolicy.timeout,
