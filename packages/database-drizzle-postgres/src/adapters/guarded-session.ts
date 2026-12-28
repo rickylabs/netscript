@@ -1,6 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
 import { callbackError, driverFailure } from '@netscript/database/driver';
-import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import { DrizzleQueryError, is } from 'drizzle-orm';
 import type { PgTransactionConfig, PreparedQueryConfig } from 'drizzle-orm/pg-core';
 import {
