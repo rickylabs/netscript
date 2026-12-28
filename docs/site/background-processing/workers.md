@@ -371,6 +371,9 @@ An event holds the state that is stored when it is sent. A stream never goes bac
 and never repeats one. States that follow each other quickly can arrive as one event, so read the
 result from the last state and don't wait for a particular state in between.
 
+An open stream remembers the 10,000 executions that changed most recently. For an execution that is
+no longer among them, a removal sends no `execution.deleted`, so reconnect to get a fresh snapshot.
+
 Each `*.ts` handler file in the jobs directory (`workers/jobs` by default) compiles into one
 generated registry, `.netscript/generated/plugin-workers/job-registry.ts`, keyed by filename:
 `workers/jobs/process-payment.ts` registers as `process-payment`. The API service and the
