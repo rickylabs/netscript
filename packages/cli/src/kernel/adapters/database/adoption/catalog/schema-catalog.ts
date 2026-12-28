@@ -42,6 +42,11 @@ export interface CatalogTable {
   readonly constraints: ReadonlyMap<string, CatalogConstraint>;
   /** Triggers, row security and its policies, such as `trigger "touch"`. */
   readonly attachments: readonly string[];
+  /**
+   * Text of each `index …` and `constraint …` with all brackets, which PostgreSQL reads back as the
+   * same definition. It is empty for an index whose build did not finish.
+   */
+  readonly sources?: ReadonlyMap<string, string>;
 }
 
 /** Tables and enums of one PostgreSQL schema. */
@@ -77,6 +82,8 @@ function readColumn(row: Record<string, unknown>): CatalogColumn {
     const kind = row.generated === 's' ? 'STORED' : 'VIRTUAL';
     return { ...column, generated: `GENERATED ALWAYS AS (${expression}) ${kind}` };
   }
+  // `DEFAULT NULL` is the same as no default.
+  if (/^NULL::[^(]*(?:\([\d,]+\))?[^(]*$/.test(expression)) return column;
   return {
     ...column,
     default: row.own_sequence === true && expression.startsWith('nextval(')
@@ -100,6 +107,7 @@ export async function readSchemaCatalog(
     indexes: Map<string, string>;
     constraints: Map<string, CatalogConstraint>;
     attachments: string[];
+    sources: Map<string, string>;
   }>();
   const text = (value: unknown): string => String(value);
 
@@ -114,11 +122,16 @@ export async function readSchemaCatalog(
       indexes: new Map(),
       constraints: new Map(),
       attachments: [],
+      sources: new Map(),
     });
   }
   for (
     const row of await query(`
-    SELECT c.relname AS "table", a.attname AS name, a.attnotnull AS not_null,
+    SELECT c.relname AS "table", a.attname AS name,
+           a.attnotnull AND NOT EXISTS (
+             SELECT 1 FROM pg_catalog.pg_constraint n
+              WHERE n.conrelid = a.attrelid AND n.contype = 'n' AND NOT n.convalidated
+                AND a.attnum = ANY (n.conkey)) AS not_null,
            pg_catalog.format_type(a.atttypid, a.atttypmod) AS type,
            pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS expression,
            a.attgenerated::text AS generated, a.attidentity::text AS identity,
@@ -141,7 +154,9 @@ export async function readSchemaCatalog(
   for (
     const row of await query(`
     SELECT c.relname AS "table", i.relname AS name,
-           pg_catalog.pg_get_indexdef(i.oid, 0, true) AS definition
+           pg_catalog.pg_get_indexdef(i.oid, 0, true) AS definition,
+           CASE WHEN x.indisvalid AND x.indisready THEN pg_catalog.pg_get_indexdef(i.oid)
+                ELSE '' END AS source
       FROM pg_catalog.pg_index x
       JOIN pg_catalog.pg_class c ON c.oid = x.indrelid
       JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
@@ -150,12 +165,15 @@ export async function readSchemaCatalog(
                         WHERE o.conindid = i.oid AND o.contype IN ('p', 'u', 'x'))
      ORDER BY 1, 2`)
   ) {
-    tables.get(text(row.table))?.indexes.set(text(row.name), text(row.definition));
+    const table = tables.get(text(row.table));
+    table?.indexes.set(text(row.name), text(row.definition));
+    table?.sources.set(`index ${row.name}`, text(row.source));
   }
   for (
     const row of await query(`
     SELECT c.relname AS "table", o.conname AS name, o.contype::text AS kind,
            pg_catalog.pg_get_constraintdef(o.oid, true) AS definition,
+           pg_catalog.pg_get_constraintdef(o.oid) AS source,
            CASE WHEN r.relnamespace = c.relnamespace THEN r.relname
                 WHEN r.oid IS NOT NULL THEN r.relnamespace::regnamespace || '.' || r.relname
            END AS "references"
@@ -165,7 +183,9 @@ export async function readSchemaCatalog(
      WHERE c.relnamespace = ${namespace} AND o.contype IN ('p', 'u', 'f', 'c', 'x')
      ORDER BY 1, 2`)
   ) {
-    tables.get(text(row.table))?.constraints.set(text(row.name), {
+    const table = tables.get(text(row.table));
+    table?.sources.set(`constraint ${row.name}`, text(row.source));
+    table?.constraints.set(text(row.name), {
       kind: text(row.kind) as CatalogConstraint['kind'],
       definition: text(row.definition),
       ...(row.references === null ? {} : { references: text(row.references) }),

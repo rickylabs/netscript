@@ -76,18 +76,30 @@ function assertNoSentinels(value: unknown): void {
 }
 
 Deno.test('only the exception that a migration raises itself keeps its text', () => {
-  const raised = { code: 'P0001', message: 'Column "a" differs', hint: 'Drop it', detail: 'row 1' };
-  const check = `DO $$ BEGIN RAISE EXCEPTION 'Column "a" differs'; END $$`;
+  const raised = {
+    code: 'P0001',
+    message: 'Column "a" differs',
+    hint: 'Drop it',
+    detail: 'row 1',
+    where: 'PL/pgSQL function inline_code_block line 3 at RAISE',
+  };
   for (const error of [raised, new Error('Failed query', { cause: raised })]) {
-    assertEquals(raisedByMigration(error, check)?.message, 'Column "a" differs\nDrop it');
-    // A trigger can raise an exception too, with the values of a row.
-    assertEquals(raisedByMigration(error, 'UPDATE "a" SET "b" = 1'), undefined);
+    assertEquals(raisedByMigration(error)?.message, 'Column "a" differs\nDrop it');
     // An application query never shows it.
     assertEquals(mapPostgresError(error).message, 'db.query.failed');
   }
   for (const code of ['42601', '23514', '57014', undefined]) {
-    assertEquals(raisedByMigration({ ...raised, code }, check), undefined, code);
+    assertEquals(raisedByMigration({ ...raised, code }), undefined, code);
   }
+  for (
+    const where of [
+      undefined,
+      'PL/pgSQL function guard_t() line 3 at RAISE',
+      'PL/pgSQL function inline_code_block() line 3 at RAISE',
+      'PL/pgSQL function guard_t() line 3 at RAISE\nSQL statement "UPDATE t SET v = 1"\n' +
+      'PL/pgSQL function inline_code_block line 1 at SQL statement',
+    ]
+  ) assertEquals(raisedByMigration({ ...raised, where }), undefined, where);
 });
 
 Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2 sanitize.ts and leaks zero sentinels', () => {

@@ -35,17 +35,20 @@ export class MigrationRaisedError extends Error {
 }
 
 /**
- * Read the text of a `RAISE EXCEPTION` in a migration statement.
+ * Context of an exception that a `DO` block raises itself. A trigger or a function that the block
+ * starts has its own line, and PostgreSQL writes `()` after the name of a function.
+ */
+const RAISED_BY_BLOCK = /^[^\n]*\binline_code_block\b(?!\()[^\n]*\bRAISE\b[^\n]*$/;
+
+/**
+ * Read the text of a `RAISE EXCEPTION` in a `DO` block of a migration.
  *
  * Returns `undefined` for a failure of PostgreSQL itself, and for the exception of a trigger or a
- * function that the statement only starts, because that text can contain values of a row.
+ * function that the migration only starts, because that text can contain values of a row.
  */
-export function raisedByMigration(
-  error: unknown,
-  statement: string,
-): MigrationRaisedError | undefined {
-  if (!/\bRAISE\b/i.test(statement)) return undefined;
+export function raisedByMigration(error: unknown): MigrationRaisedError | undefined {
   const raised = unwrapChain(error).find((entry) => readProp(entry, 'code') === 'P0001');
+  if (!RAISED_BY_BLOCK.test(String(readProp(raised, 'where')))) return undefined;
   const text = [readProp(raised, 'message'), readProp(raised, 'hint')]
     .filter((part) => typeof part === 'string' && part !== '');
   return text.length ? new MigrationRaisedError(text.join('\n')) : undefined;

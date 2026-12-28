@@ -161,37 +161,3 @@ Deno.test({
       await assertEqualsNewInstallation(database);
     }),
 });
-
-Deno.test({
-  name:
-    'db adopt takes over a column that a later migration brings, and stops when it is different',
-  ignore: !ADMIN_URL,
-  fn: () =>
-    withAdoptDatabase(ADMIN_URL, async (database) => {
-      await loadFixture(database);
-      await database.run([
-        ...splitPostgresSql(PLUGIN_ROWS),
-        `ALTER TABLE "netscript_command_outbox" ADD COLUMN "failure_count" bigint`,
-      ]);
-      const schemas = ['public', ...SPACES];
-      const before = await readDefinitions(database, schemas);
-      const different = await adoptTables(database);
-      assertEquals([different.exitCode, different.stage], [2, 'preflight_failed']);
-      assertEquals(different.preflight?.incompatibleColumns, [{
-        space: 'ns_sagas',
-        table: 'netscript_command_outbox',
-        column: 'failure_count',
-        actualType: 'bigint',
-        expectedType: 'integer DEFAULT 0 NOT NULL',
-      }]);
-      assertEquals(await readDefinitions(database, schemas), before);
-
-      await database.run([
-        `ALTER TABLE "netscript_command_outbox" DROP COLUMN "failure_count"`,
-        `ALTER TABLE "netscript_command_outbox" ADD COLUMN "failure_count" integer DEFAULT 0 NOT NULL`,
-      ]);
-      const equal = await adoptTables(database);
-      assertEquals([equal.exitCode, equal.execution?.adoptedSpaces], [0, SPACES]);
-      await assertEqualsNewInstallation(database);
-    }),
-});

@@ -90,7 +90,7 @@ async function call<T>(send: () => Promise<T>): Promise<T> {
   }
 }
 
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** Read the acceptance of an answer. Anything but a full receipt leaves the command unsettled. */
 function acceptance(
@@ -100,7 +100,9 @@ function acceptance(
   const at = typeof acceptedAt === 'string' && ISO_DATE_TIME.test(acceptedAt)
     ? new Date(acceptedAt)
     : undefined;
-  if (triggered !== true || typeof runId !== 'string' || !runId || !at || Number.isNaN(+at)) {
+  if (
+    triggered !== true || typeof runId !== 'string' || !runId.trim() || !at || Number.isNaN(+at)
+  ) {
     throw new CommandRelayError('invalid_response');
   }
   return { runId, acceptedAt: at };

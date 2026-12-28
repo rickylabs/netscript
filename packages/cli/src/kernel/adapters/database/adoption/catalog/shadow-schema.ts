@@ -8,7 +8,8 @@
 import { sql } from 'drizzle-orm';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
-import { quoteIdentifier } from '../drizzle/schema-code.ts';
+import { maskSql } from '../../drizzle/source-text.ts';
+import { quoteIdentifier, sqlLiteral } from '../drizzle/schema-code.ts';
 import { type OutsideReference, readOutsideReferences } from './catalog-dependencies.ts';
 import { type CatalogQuery, readSchemaCatalog, type SchemaCatalog } from './schema-catalog.ts';
 
@@ -89,12 +90,34 @@ async function lookIn(query: CatalogQuery, ...schemas: readonly string[]): Promi
   await query(`SET LOCAL search_path = ${schemas.map(quoteIdentifier).join(', ')}`);
 }
 
+/**
+ * Run a `DO` block, which can stop itself with `RAISE EXCEPTION`.
+ *
+ * @returns The text of that exception, which the errors of a query do not have, or an empty text.
+ */
+async function runBlock(query: CatalogQuery, block: string): Promise<string> {
+  await query(`
+    DO $ns_adopt$
+    DECLARE reason text; hint text;
+    BEGIN
+      PERFORM set_config('ns_adopt.refusal', '', true);
+      EXECUTE ${sqlLiteral(block)};
+    EXCEPTION WHEN raise_exception THEN
+      GET STACKED DIAGNOSTICS reason = MESSAGE_TEXT, hint = PG_EXCEPTION_HINT;
+      PERFORM set_config('ns_adopt.refusal', concat_ws(E'\\n', reason, nullif(hint, '')), true);
+    END $ns_adopt$`);
+  const [row] = await query(`SELECT current_setting('ns_adopt.refusal', true) AS reason`);
+  return String(row?.reason ?? '');
+}
+
 /** Run statements, and undo all of them when one fails. */
 async function runStatements(query: CatalogQuery, statements: readonly string[]): Promise<void> {
   await query('SAVEPOINT ns_adopt');
   for (const statement of statements) {
+    let refusal = '';
     try {
-      await query(statement);
+      if (/^\s*DO\b/i.test(maskSql(statement))) refusal = await runBlock(query, statement);
+      else await query(statement);
     } catch (cause) {
       await query('ROLLBACK TO SAVEPOINT ns_adopt');
       throw new ShadowStatementError(
@@ -103,6 +126,10 @@ async function runStatements(query: CatalogQuery, statements: readonly string[])
         })`,
         { cause },
       );
+    }
+    if (refusal) {
+      await query('ROLLBACK TO SAVEPOINT ns_adopt');
+      throw new ShadowStatementError(refusal);
     }
   }
   await query('RELEASE SAVEPOINT ns_adopt');

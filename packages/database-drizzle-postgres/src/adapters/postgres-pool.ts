@@ -144,7 +144,7 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
             command: result.command ?? null,
           };
         } catch (error) {
-          throw (options.migration ? raisedByMigration(error, sqlText) : undefined) ??
+          throw (options.migration ? raisedByMigration(error) : undefined) ??
             mapPostgresError(error, { target });
         }
       },

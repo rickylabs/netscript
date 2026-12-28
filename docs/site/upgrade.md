@@ -147,7 +147,7 @@ from `@netscript/fresh/query/ssr`.
 [Trigger a job from a typed client](/background-processing/workers/#trigger-a-job-from-a-typed-client)
 shows the call.
 
-Upgrade the processes in this order:
+Upgrade in this order:
 
 1. All background workers. A worker of the previous release records a run under another id.
 2. All workers API processes. An API of the previous release ignores the `idempotencyKey` and

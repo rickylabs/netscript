@@ -32,15 +32,14 @@ import { type CatalogInspector, ShadowStatementError } from '../adoption/catalog
 import { quoteIdentifier } from '../adoption/drizzle/schema-code.ts';
 import type { TableWork } from './adopt-lock-notice.ts';
 import { rehearse, useSchema } from './adopt-rehearsal.ts';
+import { canChangeRows } from './adopt-row-changes.ts';
 import {
   buildSpaceReconciliationStatements,
   LEGACY_VALUES_COLUMN,
   legacyColumnCast,
 } from './adopt-sql-builder.ts';
 import type { PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
-import { maskSql } from './source-text.ts';
 
-const CHANGES_ROWS = /^\s*(?:INSERT|UPDATE|DELETE|MERGE|WITH|DO)\b/i;
 const EMPTY: SchemaCatalog = { tables: new Map(), enums: new Map(), objects: [] };
 
 /** One migration of a space with the statements that adopt it. */
@@ -276,11 +275,17 @@ function describeDifferences(
 }
 
 /** Add the rules of the later migrations for the columns that the tables have already. */
-function mergeRules(wanted: SchemaCatalog, final: SchemaCatalog): SchemaCatalog {
+function mergeRules(
+  live: SchemaCatalog,
+  wanted: SchemaCatalog,
+  final: SchemaCatalog,
+): SchemaCatalog {
   const tables = new Map<string, CatalogTable>();
   for (const [name, table] of wanted.tables) {
     const later = final.tables.get(name);
-    const added = [...later?.columns.keys() ?? []].filter((column) => !table.columns.has(column));
+    const added = [...later?.columns.keys() ?? []].filter((column) =>
+      !table.columns.has(column) && !live.tables.get(name)?.columns.has(column)
+    );
     const usable = (definition: string): boolean =>
       !added.some((column) => new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(definition));
     tables.set(name, {
@@ -414,9 +419,9 @@ export async function planSpace(
 
   const schemaOf = (table: string): string =>
     starts && tablesInPublic.includes(table) ? 'public' : spaceId;
-  const rules = later.flat().some((statement) => CHANGES_ROWS.test(maskSql(statement)))
+  const rules = later.flat().some((statement) => canChangeRows(statement, final.tables))
     ? wanted
-    : mergeRules(wanted, final);
+    : mergeRules(live, wanted, final);
   const probes = buildRowProbes(live, rules, (table) => first.rowsOf(table, schemaOf(table)));
   for (const { table, constraint, sql } of probes) {
     const [row] = await inspector.query(sql);
