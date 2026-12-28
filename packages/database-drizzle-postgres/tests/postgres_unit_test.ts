@@ -160,6 +160,9 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
     ['08006', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
     ['53300', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
     ['57P05', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
+    // 5-char POSIX socket error code (must not be mistaken for an unknown SQLSTATE)
+    ['EPIPE', 'db.connection.unavailable'],
+    ['EPIPE', 'db.tx.unknown_commit_outcome', { commitPhase: true }],
     // Authentication failures
     ['28000', 'db.policy.denied'],
     ['28P01', 'db.policy.denied'],

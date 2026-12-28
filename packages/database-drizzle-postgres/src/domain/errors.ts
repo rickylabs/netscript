@@ -254,7 +254,12 @@ export function knownPostgresError(
     const code = readProp(entry, 'code');
     if (typeof code === 'string' && code.length > 0) {
       hasAnyCode = true;
-      if (sqlstate === undefined && SQLSTATE_PATTERN.test(code)) {
+      if (
+        sqlstate === undefined &&
+        SQLSTATE_PATTERN.test(code) &&
+        !CONNECTION_DRIVER_CODES.has(code) &&
+        !TIMEOUT_DRIVER_CODES.has(code)
+      ) {
         sqlstate = code;
       }
     }
