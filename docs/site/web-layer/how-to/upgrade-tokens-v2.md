@@ -8,7 +8,7 @@ order: 105
 
 # Upgrade an app to tokens v2
 
-Paths are relative to your Fresh app, such as `apps/dashboard/`. For the current theme chain,
+Paths are relative to your Fresh app, such as `apps/my-app-web/`. For the current theme chain,
 presets, and semantic overrides, see [Theme your app](/web-layer/how-to/theme-your-app/).
 
 Older apps keep working. `[data-theme='dark']` and `[data-theme='light']` still resolve NS One, and

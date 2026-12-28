@@ -87,7 +87,7 @@ Aspire receive the OTLP endpoint through environment variables, so they export t
 per-service configuration.
 
 That is why {{ comp.xref({ key: "explain:aspire", text: "Aspire is step two" }) }} of the
-development flow: `cd aspire && aspire start` brings the receiver up, with Postgres and Redis,
+development flow: `cd aspire && aspire start` brings the receiver up, with Postgres and Garnet,
 before the first handler runs. Without it, handlers still run, but their telemetry has no receiver.
 
 {{ comp.apiTable({

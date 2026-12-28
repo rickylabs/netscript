@@ -50,7 +50,7 @@ typed end to end against the cart contract from chapter 3.
 
 {{ comp callout { type: "note", title: "The cart page goes in your Fresh app" } }}
 Chapter 1 scaffolded a Fresh app next to the services; routes and islands live there. This chapter
-uses the default <code>apps/dashboard/</code> app: use that folder throughout this chapter. If you stopped
+uses the default <code>apps/my-shop-web/</code> app: use that folder throughout this chapter. If you stopped
 chapter 3 at the contract and have no running <code>cart</code> service, the checkout mutation still
 type-checks end to end, because the client is built from the contract alone. To run it live, serve
 the cart handlers with the <code>defineService</code> loop from chapter 2.
@@ -118,7 +118,7 @@ A client needs only a contract to be fully typed. Keep each service's client and
 factory together in `lib/<service>.ts`, the layout `service add <name> --with-client` generates:
 
 ```ts
-// apps/dashboard/lib/products.ts
+// apps/my-shop-web/lib/products.ts
 import { ProductsContractV1 } from '@my-shop/contracts/versions/v1';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
@@ -133,7 +133,7 @@ export const productsQueries = createQueryFactories({
   products: { contract: ProductsContractV1, client: productsClient },
 }).products;
 
-// apps/dashboard/lib/cart.ts follows the same generated shape:
+// apps/my-shop-web/lib/cart.ts follows the same generated shape:
 // cartClient + createQueryFactories({ cart: ... }).cart → cartQueries.
 ```
 
@@ -156,7 +156,7 @@ a cart. Both come from `@netscript/fresh/query`; island code imports query hooks
 from TanStack directly, so the dependency stays in one place:
 
 ```tsx
-// apps/dashboard/islands/CheckoutIsland.tsx
+// apps/my-shop-web/islands/CheckoutIsland.tsx
 import {
   QueryIsland,
   useIslandMutation,
@@ -254,7 +254,7 @@ resolved once per request; see [Request-scoped resources](/web-layer/resources/)
 guarantees:
 
 ```tsx
-// apps/dashboard/routes/cart/[customer].tsx
+// apps/my-shop-web/routes/cart/[customer].tsx
 import { definePage } from '@app/utils.ts';
 import { cartRoute } from '../../../../contracts/routes/cart-page.ts';
 import CheckoutIsland from '../../islands/CheckoutIsland.tsx';
@@ -327,7 +327,7 @@ cart** button wired to the typed checkout mutation.
 
 - [ ] `contracts/routes/cart-page.ts` exports `cartRoute`, a bound route contract with a typed
       `{ customer }` param and pagination search.
-- [ ] `apps/dashboard/lib/products.ts` and `lib/cart.ts` export their service-derived clients and
+- [ ] `apps/my-shop-web/lib/products.ts` and `lib/cart.ts` export their service-derived clients and
       query factories.
 - [ ] `CheckoutIsland.tsx` reads with `useIslandQuery` and mutates with `useIslandMutation`, keyed off
       the contract-derived helpers.

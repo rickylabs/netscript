@@ -135,7 +135,7 @@ Leave `aspire start` running in this terminal. It is your control plane for the 
    A clean check confirms the scaffold and plugin wiring line up.
 
 - [ ] `netscript --help` lists the public command groups.
-- [ ] `chat-app/` exists with `apps/dashboard/` and a `plugins/` entry for `streams`.
+- [ ] `chat-app/` exists with `apps/chat-app-web/` and a `plugins/` entry for `streams`.
 - [ ] `ANTHROPIC_API_KEY` is set in the app environment.
 - [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists the streams runtime and the Fresh app.
 - [ ] `deno task check` is clean.

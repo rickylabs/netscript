@@ -88,7 +88,7 @@ hop. Each chapter adds one link:
   },
   {
     title: "6. Run it all under Aspire",
-    body: "Bring up the service, the Fresh app, the streams runtime, Postgres and Redis with one <code>aspire start</code>, and see what local orchestration is and is not.",
+    body: "Bring up the service, the Fresh app, the streams runtime, Postgres and Garnet with one <code>aspire start</code>, and see what local orchestration is and is not.",
     href: "/tutorials/live-dashboard/06-deploy/"
   }
 ] }) }}
