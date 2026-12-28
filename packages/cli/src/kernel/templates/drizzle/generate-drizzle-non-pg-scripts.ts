@@ -831,6 +831,13 @@ async function main(): Promise<void> {
       .replace(/[^a-z0-9_]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'generated';
     const kitName = (/^[a-z]/.test(rawName) ? rawName : \`m_\${rawName}\`).slice(0, 63);
+    // Before Drizzle Kit, which does not say which folder it rejects.
+    const recorded = await recordMigrations({
+      dialect: ${JSON.stringify(engine)},
+      space: targetSpace.id,
+      entries: targetSpace.migrations,
+      files: existing,
+    });
     const result = await runKit({
       operation: 'generate',
       dialect: ${JSON.stringify(engine)},
@@ -838,6 +845,7 @@ async function main(): Promise<void> {
       name: kitName,
       schema,
       migrations: existing,
+      recorded: recorded.entries.map((m) => m.id),
     });
     if (result.status !== 'ok' && result.status !== 'no_changes') {
       Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
@@ -845,12 +853,13 @@ async function main(): Promise<void> {
       return;
     }
     const { files } = result;
-    const { entries, changed } = await recordMigrations({
+    const { entries, changed: generated } = await recordMigrations({
       dialect: ${JSON.stringify(engine)},
       space: targetSpace.id,
-      entries: targetSpace.migrations,
+      entries: recorded.entries,
       files,
     });
+    const changed = [...recorded.changed, ...generated];
     // Without a schema change only the files that a person wrote or edited are new.
     const output = result.status === 'ok' ? files : Object.fromEntries(
       changed.map((id) => [\`\${id}/migration.sql\`, files[\`\${id}/migration.sql\`]]),
@@ -869,8 +878,16 @@ async function main(): Promise<void> {
     const expectedSnap = buildSpaceSnapshotJson(targetSpace);
     const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
     if (currentSnap !== expectedSnap) await Deno.writeTextFile(snapPath, expectedSnap);
+    const { warnings } = recorded;
+    for (const warning of warnings) console.warn(warning);
     console.log(
-      JSON.stringify(status === result.status ? result : { ...result, status, files: output }, null, 2),
+      JSON.stringify(
+        changed.length > 0
+          ? { ...result, status, files: output, ...(warnings.length > 0 ? { warnings } : {}) }
+          : result,
+        null,
+        2,
+      ),
     );
     return;
   }

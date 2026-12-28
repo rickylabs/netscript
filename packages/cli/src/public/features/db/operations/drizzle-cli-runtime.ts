@@ -58,7 +58,10 @@ import {
   DB_CLI_EXIT_CODES,
   DbCliExitError,
 } from '../../../../kernel/domain/errors/db-cli-exit-codes.ts';
-import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
+import {
+  outputText,
+  outputWarning,
+} from '../../../../kernel/presentation/output/default-output.ts';
 
 const ASPIRE_SUPPORTED_DRIZZLE_VERBS = new Set<DrizzleDbVerb>([
   'plan',
@@ -308,7 +311,11 @@ export async function executeDrizzleCliVerb(options: {
     },
     {
       plan: runDrizzlePlan,
-      generate: runDrizzleGenerate,
+      async generate(input) {
+        const generated = await runDrizzleGenerate(input);
+        for (const warning of generated.warnings ?? []) outputWarning(warning);
+        return generated;
+      },
       migrate: runDrizzleMigrate,
       reset: runDrizzleReset,
       push: runDrizzlePush,

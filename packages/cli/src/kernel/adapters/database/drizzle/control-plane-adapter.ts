@@ -13,7 +13,6 @@ import { DbError } from '@netscript/database/contracts';
 import {
   emitDto,
   type KitResult,
-  migrationMode,
   normalizePull,
   recordMigrations,
   runKit,
@@ -21,7 +20,7 @@ import {
 } from '@netscript/database-drizzle/control-plane';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
-import { parseMigrationsModule } from './fast-schema-parser.ts';
+import { normalizeGeneratedMigrationSql, parseMigrationsModule } from './fast-schema-parser.ts';
 import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
   buildMatchesCatalogCallback,
@@ -37,7 +36,7 @@ import {
 } from './dialect-port-loader.ts';
 import { applyLatestMigrationPlan } from './migration-apply.ts';
 
-export { applyLatestMigrationPlan };
+export { applyLatestMigrationPlan, normalizeGeneratedMigrationSql };
 
 export {
   buildMatchesCatalogCallback,
@@ -577,10 +576,7 @@ export async function runDrizzlePlan(options: {
       sql: entry?.sql ?? '',
     };
   });
-  const withoutTransaction = statements
-    .filter(({ sql }) => migrationMode(engine, sql).kind === 'concurrent')
-    .map(({ id }) => id);
-  return { ...plan, withoutTransaction, physicalTarget, statements };
+  return { ...plan, physicalTarget, statements };
 }
 
 /** Apply planned migrations under the engine's advisory/exclusive lock. */
@@ -884,15 +880,6 @@ export function normalizeKitMigrationName(raw?: string): string {
   return prefixed.slice(0, 63);
 }
 
-/** Make PostgreSQL `CREATE SCHEMA "<ns>";` idempotent for NetScript migration runner commits. */
-export function normalizeGeneratedMigrationSql(engine: DbEngine, sqlText: string): string {
-  if (engine !== 'postgres') return sqlText;
-  return sqlText.replace(
-    /^(\s*)CREATE\s+SCHEMA\s+(?!IF\s+NOT\s+EXISTS\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\s*;)/gim,
-    '$1CREATE SCHEMA IF NOT EXISTS $2',
-  );
-}
-
 /** Build the fast-path `spaces/<space>/snapshot.json` document from canonical SQL DDL. */
 export function buildSpaceSnapshotJson(
   spaceId: string,
@@ -961,7 +948,13 @@ export async function runDrizzleGenerate(options: {
   readonly engine?: DbEngine;
   readonly spaceId: string;
   readonly name?: string;
-}): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+}): Promise<
+  KitResult & {
+    readonly filesWritten?: readonly string[];
+    /** What to know about recorded migrations whose text changed. */
+    readonly warnings?: readonly string[];
+  }
+> {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const spaceDir = join(
     resolve(options.workspaceDir),
@@ -973,8 +966,22 @@ export async function runDrizzleGenerate(options: {
     join(spaceDir, 'migrations.generated.ts'),
   );
   const existingEntries = existingSource ? parseMigrationsModule(existingSource) : [];
-  const stagedMigrations = await collectStagedMigrations(spaceDir, existingEntries);
   const migrationName = normalizeKitMigrationName(options.name);
+  const normalize = (input: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(input).map(([path, text]) => [
+        path,
+        path.endsWith('.sql') ? normalizeGeneratedMigrationSql(engine, text) : text,
+      ]),
+    );
+  // Before Drizzle Kit, which does not say which folder it rejects.
+  const stagedMigrations = normalize(await collectStagedMigrations(spaceDir, existingEntries));
+  const recorded = await recordMigrations({
+    dialect: engine,
+    space: options.spaceId,
+    entries: existingEntries,
+    files: stagedMigrations,
+  });
 
   const result = await runKit({
     operation: 'generate',
@@ -983,21 +990,18 @@ export async function runDrizzleGenerate(options: {
     name: migrationName,
     schema,
     migrations: stagedMigrations,
+    recorded: recorded.entries.map(({ id }) => id),
   });
   if (result.status !== 'ok' && result.status !== 'no_changes') return result;
 
-  const files = Object.fromEntries(
-    Object.entries(result.files).map(([path, text]) => [
-      path,
-      path.endsWith('.sql') ? normalizeGeneratedMigrationSql(engine, text) : text,
-    ]),
-  );
-  const { entries, changed } = await recordMigrations({
+  const files = normalize(result.files);
+  const { entries, changed: generated } = await recordMigrations({
     dialect: engine,
     space: options.spaceId,
-    entries: existingEntries,
+    entries: recorded.entries,
     files,
   });
+  const changed = [...recorded.changed, ...generated];
   const snapshot = buildSpaceSnapshotJson(options.spaceId, engine, joinMigrations(entries));
   const snapPath = join(spaceDir, 'snapshot.json');
   if (result.status === 'no_changes' && !changed.length) {
@@ -1026,7 +1030,14 @@ export async function runDrizzleGenerate(options: {
     };\n`,
   );
   await write(snapPath, snapshot);
-  return { status: 'ok', files: output, statements: result.statements, filesWritten };
+  const { warnings } = recorded;
+  return {
+    status: 'ok',
+    files: output,
+    statements: result.statements,
+    filesWritten,
+    ...(warnings.length ? { warnings } : {}),
+  };
 }
 
 /** Emit pure-Zod `dto.ts` from a space's `schema.ts` declarations (zero ORM imports). */

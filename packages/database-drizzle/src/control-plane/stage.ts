@@ -1,6 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { migrationStepError } from '../application/migration-step-error.ts';
+import { hasHeader, HEADER } from '../domain/migration-mode.ts';
 import type { SpaceDialect } from '../domain/space.ts';
 import type { KitRequest, KitResult, KitRunner } from '../ports/kit-runner.ts';
 import { collectOutput, prepareOutput, writeSchema } from './files.ts';
@@ -103,6 +105,24 @@ async function execute(runner: KitRunner, input: KitRequest, root: string): Prom
   };
 }
 
+/** A caller that does not use `recordMigrations` would leave such a migration out in silence. */
+function refuseUnrecorded(input: KitRequest): void {
+  if (input.operation !== 'generate') return;
+  for (const [path, sql] of Object.entries(input.migrations)) {
+    const id = /^(.+)\/migration\.sql$/.exec(path)?.[1];
+    if (id === undefined || !hasHeader(sql) || input.recorded?.includes(id)) continue;
+    throw migrationStepError({
+      code: 'db.capability.unsupported',
+      migration: `${input.space}.${id}`,
+      problem: `The script behind this command does not record a migration with the first ` +
+        `line \`${HEADER}\`.`,
+      action: 'Update `scripts/migrate.ts` of the database workspace as described at ' +
+        'https://rickylabs.github.io/netscript/upgrade/#database-migrations, ' +
+        'or run `netscript db generate --mode direct`.',
+    });
+  }
+}
+
 export async function stage(input: KitRequest, runner: KitRunner): Promise<KitResult> {
   let request;
   try {
@@ -110,6 +130,7 @@ export async function stage(input: KitRequest, runner: KitRunner): Promise<KitRe
   } catch {
     return { status: 'error', code: 'invalid_request' };
   }
+  refuseUnrecorded(request);
   try {
     const root = await mkdtemp(join(tmpdir(), 'netscript-kit-'));
     try {

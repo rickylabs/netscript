@@ -230,7 +230,6 @@ import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import {
-  migrationMode,
   normalizePull,
   recordMigrations,
   runKit,
@@ -516,34 +515,45 @@ async function main(): Promise<void> {
       .replace(/[^a-z0-9_]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'generated';
     const kitName = (/^[a-z]/.test(rawName) ? rawName : \`m_\${rawName}\`).slice(0, 63);
+    const normalize = (input: Readonly<Record<string, string>>): Record<string, string> =>
+      Object.fromEntries(
+        Object.entries(input).map(([relPath, text]) => [
+          relPath,
+          relPath.endsWith('.sql')
+            ? text.replace(
+              /^(\\s*)CREATE\\s+SCHEMA\\s+(?!IF\\s+NOT\\s+EXISTS\\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\\s*;)/gim,
+              '$1CREATE SCHEMA IF NOT EXISTS $2',
+            )
+            : text,
+        ]),
+      );
+    // Before Drizzle Kit, which does not say which folder it rejects.
+    const staged = normalize(existing);
+    const recorded = await recordMigrations({
+      space: targetSpace.id,
+      entries: targetSpace.migrations,
+      files: staged,
+    });
     const result = await runKit({
       operation: 'generate',
       space: targetSpace.id,
       name: kitName,
       schema,
-      migrations: existing,
+      migrations: staged,
+      recorded: recorded.entries.map((m) => m.id),
     });
     if (result.status !== 'ok' && result.status !== 'no_changes') {
       Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
       console.log(JSON.stringify(result, null, 2));
       return;
     }
-    const files = Object.fromEntries(
-      Object.entries(result.files).map(([relPath, text]) => [
-        relPath,
-        relPath.endsWith('.sql')
-          ? text.replace(
-            /^(\\s*)CREATE\\s+SCHEMA\\s+(?!IF\\s+NOT\\s+EXISTS\\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\\s*;)/gim,
-            '$1CREATE SCHEMA IF NOT EXISTS $2',
-          )
-          : text,
-      ]),
-    );
-    const { entries, changed } = await recordMigrations({
+    const files = normalize(result.files);
+    const { entries, changed: generated } = await recordMigrations({
       space: targetSpace.id,
-      entries: targetSpace.migrations,
+      entries: recorded.entries,
       files,
     });
+    const changed = [...recorded.changed, ...generated];
     // Without a schema change only the files that a person wrote or edited are new.
     const output = result.status === 'ok' ? files : Object.fromEntries(
       changed.map((id) => [\`\${id}/migration.sql\`, files[\`\${id}/migration.sql\`]]),
@@ -562,8 +572,16 @@ async function main(): Promise<void> {
     const expectedSnap = buildSpaceSnapshotJson(targetSpace);
     const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
     if (currentSnap !== expectedSnap) await Deno.writeTextFile(snapPath, expectedSnap);
+    const { warnings } = recorded;
+    for (const warning of warnings) console.warn(warning);
     console.log(
-      JSON.stringify(status === result.status ? result : { ...result, status, files: output }, null, 2),
+      JSON.stringify(
+        changed.length > 0
+          ? { ...result, status, files: output, ...(warnings.length > 0 ? { warnings } : {}) }
+          : result,
+        null,
+        2,
+      ),
     );
     return;
   }
@@ -631,14 +649,7 @@ async function main(): Promise<void> {
 
   if (args.has('--plan') || args.has('--status')) {
     const plan = await port.plan(target);
-    const pending = new Set(plan.migrations.map((m) => m.id));
-    const withoutTransaction = registeredSpaces.flatMap((space) =>
-      space.migrations
-        .filter((m) => migrationMode('postgres', m.sql).kind === 'concurrent')
-        .map((m) => \`\${space.namespace}.\${m.id}\`)
-        .filter((id) => pending.has(id))
-    );
-    console.log(JSON.stringify({ ...plan, withoutTransaction }, null, 2));
+    console.log(JSON.stringify(plan, null, 2));
     return;
   }
 
@@ -665,7 +676,8 @@ async function main(): Promise<void> {
     seedResult = await runSeed({ mode: 'on-empty', target, connectionUrl: ownerUrl });
   }
 
-  console.log(JSON.stringify({ target, applied: receipt.applied, seed: seedResult }));
+  const { applied, alreadyBuilt } = receipt;
+  console.log(JSON.stringify({ target, applied, alreadyBuilt, seed: seedResult }));
 }
 
 if (import.meta.main) {

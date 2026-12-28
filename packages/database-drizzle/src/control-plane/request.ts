@@ -43,6 +43,7 @@ const operations = z.discriminatedUnion('operation', [
     dialect,
     schema,
     migrations,
+    recorded: z.array(z.string()).optional(),
     name: physical,
     fixConflicts: z.boolean().default(false),
     hints,
