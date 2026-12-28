@@ -97,10 +97,13 @@ function acceptance(
   answer: Pick<JobTriggerOutput, 'triggered' | 'runId' | 'acceptedAt'>,
 ): Readonly<{ runId: string; acceptedAt: Date }> {
   const { triggered, runId, acceptedAt } = answer;
-  if (triggered !== true || typeof acceptedAt !== 'string' || !ISO_DATE_TIME.test(acceptedAt)) {
+  const at = typeof acceptedAt === 'string' && ISO_DATE_TIME.test(acceptedAt)
+    ? new Date(acceptedAt)
+    : undefined;
+  if (triggered !== true || typeof runId !== 'string' || !runId || !at || Number.isNaN(+at)) {
     throw new CommandRelayError('invalid_response');
   }
-  return { runId, acceptedAt: new Date(acceptedAt) };
+  return { runId, acceptedAt: at };
 }
 
 /** Worker payloads are objects. `null` is how a command without payload is stored. */

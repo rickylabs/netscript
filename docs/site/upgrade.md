@@ -152,13 +152,14 @@ Upgrade the processes in this order:
 1. All background workers. A worker of the previous release records a run under another id.
 2. All workers API processes. An API of the previous release ignores the `idempotencyKey` and
    returns no `runId`.
-3. The process that relays saga commands.
+3. The PostgreSQL outbox of the sagas plugin. `netscript db migrate` prepares it for the recovery
+   relay.
+4. The process that relays saga commands.
 
 To go back, stop the relay, replace the API, let the job and task queues run empty, and then replace
 the workers.
 
-Run `netscript db migrate` to prepare the PostgreSQL outbox of the sagas plugin for the recovery
-relay. The last step blocks writes to `netscript_command_outbox` while it builds two indexes.
+The last migration blocks writes to `netscript_command_outbox` while it builds two indexes.
 [Outbox migrations](/reference/sagas/#outbox-migrations) lists each step, its lock and the way to
 keep writes running on a large table.
 

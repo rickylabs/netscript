@@ -211,7 +211,7 @@ To keep writes running on a large outbox, build the indexes before you migrate:
 
 1. Run the `sql` of `0002_outbox_recovery` in a transaction.
 2. Create both indexes of `0004_outbox_recovery_indexes` with `CREATE INDEX CONCURRENTLY`.
-3. Run `netscript db migrate`.
+3. Run `netscript db migrate`. `0002` and `0004` still take their lock, but only for a moment.
 
 Pass `nsSagasSpace.namespace` as `schema` to every store that reads this table over a plain
 connection. [Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)

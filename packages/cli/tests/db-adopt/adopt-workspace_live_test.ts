@@ -5,6 +5,7 @@
  * Active when `DRIZZLE_POSTGRES_URL` is set.
  */
 import { assert, assertEquals } from '@std/assert';
+import { splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import { join, resolve } from '@std/path';
 import { runDrizzleMigrate } from '../../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { PLUGIN_ADOPT_CATALOG } from '../../src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts';
@@ -71,7 +72,9 @@ async function installNew(database: AdoptTestDatabase, workspace: string): Promi
     connectionUrl: database.url,
   });
   for (const { migrations } of PLUGIN_ADOPT_CATALOG) {
-    for (const { sql } of migrations) await database.run(sql);
+    for (const { sql } of migrations) {
+      await database.run(['BEGIN', ...splitPostgresSql(sql), 'COMMIT']);
+    }
   }
 }
 

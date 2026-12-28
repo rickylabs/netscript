@@ -34,8 +34,17 @@ export class MigrationRaisedError extends Error {
   override readonly name = 'MigrationRaisedError';
 }
 
-/** Read the text of a `RAISE EXCEPTION`, or `undefined` for a failure of PostgreSQL itself. */
-export function raisedByMigration(error: unknown): MigrationRaisedError | undefined {
+/**
+ * Read the text of a `RAISE EXCEPTION` in a migration statement.
+ *
+ * Returns `undefined` for a failure of PostgreSQL itself, and for the exception of a trigger or a
+ * function that the statement only starts, because that text can contain values of a row.
+ */
+export function raisedByMigration(
+  error: unknown,
+  statement: string,
+): MigrationRaisedError | undefined {
+  if (!/\bRAISE\b/i.test(statement)) return undefined;
   const raised = unwrapChain(error).find((entry) => readProp(entry, 'code') === 'P0001');
   const text = [readProp(raised, 'message'), readProp(raised, 'hint')]
     .filter((part) => typeof part === 'string' && part !== '');

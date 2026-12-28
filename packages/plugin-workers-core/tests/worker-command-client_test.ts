@@ -188,3 +188,26 @@ Deno.test('an error of the workers service is a failure only when it is certain'
     }
   }
 });
+
+Deno.test('the client refuses an incomplete receipt without a sink too', async () => {
+  const receipt = { jobId: job.id, triggered: true, runId: 'run-1', acceptedAt };
+  for (const part of [{ runId: '' }, { acceptedAt: '2026-01-01T99:00:00Z' }]) {
+    const workers = createWorkerCommandClient({
+      triggerJob: () => Promise.resolve({ ...receipt, ...part }),
+      triggerTask: () => Promise.reject(new Error('not used')),
+    });
+    const { dedupeKey: idempotencyKey, correlationId } = delivery('send', null);
+    const error = await assertRejects(
+      () =>
+        workers.triggerJob({
+          jobId: job.id,
+          payload: null,
+          idempotencyKey,
+          correlationId,
+          ...trace,
+        }),
+      CommandRelayError,
+    );
+    assertEquals(error.failure, 'invalid_response');
+  }
+});
