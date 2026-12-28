@@ -16,6 +16,8 @@ import type {
   WorkersContractRoute as CoreRoute,
   WorkersContractRouteSchemas as CoreSchemas,
 } from '@netscript/plugin-workers-core/contracts/v1';
+import type { WorkerTriggerClient } from '@netscript/plugin-workers-core/integration/commands';
+import type { ServiceClient } from '../../../../packages/sdk/src/client/mod.ts';
 
 type Payloads = {
   email: { to: string };
@@ -36,6 +38,7 @@ type TriggerSchemas = WorkersContractRouteSchemas<'triggerJob', Payloads>;
 type TriggerInput = SchemaInput<NonNullable<TriggerSchemas['__TInputSchema']>['type']>;
 type TriggerOutput = SchemaOutput<NonNullable<TriggerSchemas['__TOutputSchema']>['type']>;
 
+const acceptance = { runId: 'run', acceptedAt: '2026-01-01T00:00:00.000Z' };
 const validInput: TriggerInput = { id: 'email', payload: { to: 'a@example.com' } };
 const invalidInput: TriggerInput = {
   id: 'index',
@@ -46,7 +49,14 @@ const invalidOutput: TriggerOutput = {
   jobId: 'email',
   // @ts-expect-error Trigger output retains its boolean discriminator.
   triggered: 'yes',
+  ...acceptance,
 };
+// @ts-expect-error A trigger without a run id is no acceptance.
+const unnamedRun: TriggerOutput = { jobId: 'email', triggered: true, acceptedAt: '' };
+const serviceClientsTrigger: [
+  ServiceClient<WorkersContract> extends WorkerTriggerClient ? true : false,
+  ServiceClient<WorkersContract<Payloads>> extends WorkerTriggerClient ? true : false,
+] = [true, true];
 // @ts-expect-error Route vocabulary is finite, even though the base seam has an index signature.
 const invalidRoute: WorkersContractRouteName = 'missing';
 
@@ -103,12 +113,14 @@ Deno.test('public workers graph preserves literal payload and handler inference'
     ({ input, context }) => {
       const id: string | undefined = input.id;
       const service: string = context.service;
-      return { jobId: id ?? service, triggered: true };
+      return { jobId: id ?? service, triggered: true, ...acceptance };
     },
   );
   assertEquals(typeof handler, 'object');
   void invalidInput;
   void invalidOutput;
+  void unnamedRun;
+  void serviceClientsTrigger;
   void invalidRoute;
 });
 
@@ -123,16 +135,20 @@ Deno.test('public workers implementer preserves the complete upstream binding su
   const route = configured.triggerJob.handler(({ input, context }) => {
     const id: string | undefined = input.id;
     const service: string = context.service;
-    return { jobId: id ?? service, triggered: true };
+    return { jobId: id ?? service, triggered: true, ...acceptance };
   });
   configured.triggerJob.handler(({ context }) => {
     // @ts-expect-error The exported implementer retains the exact application context.
     const missing = context.missing;
     void missing;
-    return { jobId: context.service, triggered: true };
+    return { jobId: context.service, triggered: true, ...acceptance };
   });
-  // @ts-expect-error Procedure outputs retain their exact boolean field type.
-  configured.triggerJob.handler(({ input }) => ({ jobId: input.id ?? 'job', triggered: 'yes' }));
+  configured.triggerJob.handler(({ input }) => ({
+    jobId: input.id ?? 'job',
+    // @ts-expect-error Procedure outputs retain their exact boolean field type.
+    triggered: 'yes',
+    ...acceptance,
+  }));
   type GetJobInput = SchemaInput<
     NonNullable<WorkersContractRouteSchemas<'getJob'>['__TInputSchema']>['type']
   >;

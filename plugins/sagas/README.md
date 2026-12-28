@@ -298,6 +298,12 @@ Use `createDrizzlePostgresSagaTransitionStore` (or the dialect-matched factory e
 `@netscript/plugin-sagas/database/*`) to commit state, transitions, applied replay markers, and
 outbox intents atomically in a single database transaction.
 
+On PostgreSQL the migrations also prepare the outbox for the recovery relay of
+`@netscript/service/commands/relay`. A relay store reads the table with `recovery: true` and with
+`nsSagasSpace.namespace` from `@netscript/plugin-sagas/database/postgres` as its `schema`.
+[Send saga commands to the workers service](https://rickylabs.github.io/netscript/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)
+has the complete example.
+
 See the
 [schema and transition contract](https://rickylabs.github.io/netscript/reference/plugin-sagas-core/).
 

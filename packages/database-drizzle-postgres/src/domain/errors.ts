@@ -28,6 +28,32 @@ function unwrapChain(error: unknown): readonly unknown[] {
   return chain;
 }
 
+/** A migration that stopped itself with `RAISE EXCEPTION`, in the words of its author. */
+export class MigrationRaisedError extends Error {
+  /** Name of this error. */
+  override readonly name = 'MigrationRaisedError';
+}
+
+/**
+ * Context of an exception that a `DO` block raises itself: one line without brackets. PostgreSQL
+ * writes brackets after the name of each function, and one more line for the block that starts it.
+ */
+const RAISED_BY_BLOCK = /^[^()\n]*\binline_code_block\b[^()\n]*\bRAISE\b[^()\n]*$/;
+
+/**
+ * Read the text of a `RAISE EXCEPTION` in a `DO` block of a migration.
+ *
+ * Returns `undefined` for a failure of PostgreSQL itself, and for the exception of a trigger or a
+ * function that the migration only starts, because that text can contain values of a row.
+ */
+export function raisedByMigration(error: unknown): MigrationRaisedError | undefined {
+  const raised = unwrapChain(error).find((entry) => readProp(entry, 'code') === 'P0001');
+  if (!RAISED_BY_BLOCK.test(String(readProp(raised, 'where')))) return undefined;
+  const text = [readProp(raised, 'message'), readProp(raised, 'hint')]
+    .filter((part) => typeof part === 'string' && part !== '');
+  return text.length ? new MigrationRaisedError(text.join('\n')) : undefined;
+}
+
 function hasDrizzleConnectionLostMark(entry: unknown): boolean {
   if (typeof entry !== 'object' || entry === null) return false;
   try {

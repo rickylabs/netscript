@@ -466,6 +466,16 @@ const APP_ORDERS_INIT_SQL = [
   ');',
 ].join('\n');
 
+/** Every migration that the spaces ship, as `<space>.<migration>`. */
+function migrationIds(
+  spaces: readonly {
+    readonly id: string;
+    readonly migrations: readonly { readonly id: string }[];
+  }[],
+): string[] {
+  return spaces.flatMap((space) => space.migrations.map((step) => `${space.id}.${step.id}`)).sort();
+}
+
 async function buildAppOrdersSpace() {
   return defineDbSpace('app_orders', {
     schema: { orders: appOrdersTable },
@@ -516,9 +526,9 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 4);
+        assertEquals(plan.migrations.map((step) => step.id).sort(), migrationIds(selectedSpaces));
         const applied = await migrator.apply(plan);
-        assertEquals(applied.applied.length, 4);
+        assertEquals(applied.applied.length, plan.migrations.length);
       } finally {
         await migrator[Symbol.asyncDispose]();
       }
@@ -560,7 +570,7 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 6);
+        assertEquals(plan.migrations.map((step) => step.id).sort(), migrationIds(allSpaces));
         await migrator.apply(plan);
       } finally {
         await migrator[Symbol.asyncDispose]();
@@ -935,6 +945,22 @@ Deno.test({
         assertEquals(wReplay.enqueued, false);
         assertEquals(wReplay.deduplicated, true);
         assertEquals(enqueuedCount, 1);
+
+        // The outcome of an accepted run outlives the usual lifetime of a marker.
+        const accepted = {
+          concept: 'job',
+          targetId: 'job-invoice',
+          idempotencyKey: 'run',
+        } as const;
+        const running = await workerIdem.claim({ ...accepted, messageId: 'message-1' });
+        await workerIdem.markApplied(running.key, 1, running.token, {
+          executionId: 'run-1',
+          keepUntil: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+        await workerIdem.clearPendingCompletion?.(running.key, 'run-1');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const repeated = await workerIdem.claim({ ...accepted, messageId: 'message-2' });
+        assertEquals([repeated.claimed, repeated.alreadyApplied], [false, true]);
 
         // 1D. Triggers event store + idempotency + DLQ + W4 Realtime (pk, lsn) deduplication & crash safety
         const triggerEvents = createDrizzlePostgresTriggerEventStore(pluginDb.spaces.ns_triggers);

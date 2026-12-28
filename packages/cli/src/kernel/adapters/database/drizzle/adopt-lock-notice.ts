@@ -7,7 +7,7 @@
 
 import type { CatalogQuery } from '../adoption/catalog/schema-catalog.ts';
 import { quoteIdentifier } from '../adoption/drizzle/schema-code.ts';
-import { maskSql, skipSpace } from './source-text.ts';
+import { readRowChanges } from './adopt-row-changes.ts';
 
 /** State of one part of a table. */
 interface TablePart {
@@ -34,18 +34,6 @@ export interface TableWork {
   readonly checked: readonly string[];
   /** Tables whose rows a statement changes. */
   readonly changed: readonly string[];
-}
-
-const ROW_CHANGE =
-  /(?<![\w$"])(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:(?:"[^"]+"|\w+)\s*\.\s*)?"?([^"\s(]+)/gi;
-/** Statements that can change rows somewhere after their first word. */
-const NESTED = /^(?:WITH|DO)\b/i;
-
-/** Names after the words that change rows. They can be other words than tables. */
-function readChangedNames(statement: string): readonly string[] {
-  const text = statement.slice(skipSpace(maskSql(statement), 0));
-  return [...text.matchAll(ROW_CHANGE)].filter(({ index }) => index === 0 || NESTED.test(text))
-    .map(([, name]) => name!);
 }
 
 /** Read the parts of the tables in a schema. */
@@ -84,11 +72,17 @@ export async function readTableParts(query: CatalogQuery, schema: string): Promi
  * Find the work of statements that ran between two readings of the same schema.
  *
  * Tables that the statements create do not count, because they have no rows.
+ *
+ * @param before Parts before the statements.
+ * @param after Parts after the statements.
+ * @param statements Statements with table names of the space or without a schema.
+ * @param space PostgreSQL schema that the statements name.
  */
 export function findTableWork(
   before: TableParts,
   after: TableParts,
   statements: readonly string[],
+  space: string,
 ): TableWork {
   const owners = new Set([...before.values()].map(({ owner }) => owner));
   const existing = [...after.values()].filter(({ owner }) => owners.has(owner));
@@ -114,9 +108,10 @@ export function findTableWork(
     checked: others(tablesWith('check'), tablesWith('not null')),
     changed: [
       ...new Set(
-        statements.flatMap(readChangedNames).filter((name) =>
-          existing.some(({ table }) => table === name)
-        ),
+        statements.flatMap(readRowChanges).filter((change) =>
+          (change.schema ?? space) === space &&
+          existing.some(({ table }) => table === change.table)
+        ).map(({ table }) => table),
       ),
     ].sort(),
   };

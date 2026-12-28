@@ -1099,7 +1099,7 @@ Deno.test({
       await execSql(db.url, [
         `INSERT INTO orders.orders (tenant_id, id, status) VALUES ('t_a', 'ord_99', 'paid')`,
       ]);
-      await waitFor(() => capturedCommits.length, (n) => n >= 1);
+      await waitFor(() => triggerExecutions.length, (n) => n >= 1);
 
       assertEquals(enqueuedJobs.length, 1);
       assertEquals(triggerExecutions.length, 1);

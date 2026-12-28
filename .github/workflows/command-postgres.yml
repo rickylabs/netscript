@@ -121,9 +121,11 @@ jobs:
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
             packages/database-drizzle-postgres/tests/concurrent-index_live_test.ts \
             packages/database-drizzle-postgres/tests/concurrent-index-recovery_live_test.ts \
+            packages/database-drizzle-postgres/tests/migration-refusal_live_test.ts \
             packages/database-drizzle-postgres/tests/realtime_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
             packages/cli/tests/db-adopt/adopt-continue_live_test.ts \
+            packages/cli/tests/db-adopt/adopt-later-parts_live_test.ts \
             packages/cli/tests/db-adopt/adopt-plugin-tables_live_test.ts \
             packages/cli/tests/db-adopt/adopt-refusals_live_test.ts \
             packages/cli/tests/db-adopt/adopt-spaces_live_test.ts \

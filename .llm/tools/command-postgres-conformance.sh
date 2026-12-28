@@ -63,3 +63,9 @@ deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
   --unstable-kv --allow-all plugins/sagas/tests/runtime/publish-process-postgres_test.ts
 deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
   --unstable-kv --allow-all plugins/sagas/tests/runtime/projected-receipt-postgres_test.ts
+
+# The migrations of the ns_sagas space, the schema option, and a saga command to a finished job.
+deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+  --unstable-kv --allow-all packages/database/tests/commands-schema_test.ts \
+  plugins/sagas/tests/database-postgres-recovery_test.ts \
+  plugins/sagas/tests/runtime/saga-command-to-worker-postgres_test.ts

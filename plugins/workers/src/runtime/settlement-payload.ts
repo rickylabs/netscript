@@ -48,11 +48,13 @@ export function resolveCompletionPayload(
 ): WorkerCompleteExecutionOptions {
   if (
     durable &&
-    (durable.exitCode !== undefined || durable.result !== undefined || durable.error !== undefined)
+    (durable.status !== undefined || durable.exitCode !== undefined ||
+      durable.result !== undefined || durable.error !== undefined)
   ) {
+    const status = durable.status ?? 'completed';
     return {
-      status: 'completed',
-      exitCode: durable.exitCode ?? 0,
+      status,
+      exitCode: durable.exitCode ?? (status === 'completed' ? 0 : 1),
       result: boundResultForPersistence(durable.result),
       error: durable.error ?? undefined,
     };

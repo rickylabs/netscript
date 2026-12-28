@@ -116,7 +116,7 @@ original error, request, stack, cause or stored response. See [Security](/servic
 | Pending and due | Let the existing scheduler call `drainOnce`; verify destination/topic registration. |
 | Leased by a live claim | Leave ownership intact; monitor the publisher deadline and shutdown behavior. |
 | Lease expired | The shipped store can reclaim it; stable IDs and sink dedupe protect crash redelivery. |
-| Published with acceptance | Follow the acceptance identity into worker state; do not declare external success from this alone. |
+| Published with acceptance | Follow the acceptance identity into worker state; for the workers service it is the `executionId` of `getExecution` or `getTaskExecution`. Do not declare external success from this alone. |
 | Terminal | Inspect the finite failure class, repair configuration or downstream state, and use an authorized application recovery policy. No generic relay reset API is shipped. |
 | `markPublished` error | Treat settlement as uncertain; preserve the lease and allow expiry/reconciliation. Do not manually release it. |
 

@@ -267,12 +267,19 @@ export function buildSpaceReconciliationStatements(
       const found = converted.get(table);
       if (!found) return undefined;
       const { backfills, values } = found;
-      const before = [...values, ...(obsolete.get(table) ?? []).map(quoteIdent)].join(', ');
-      const after = [...wanted.tables.get(table)!.columns.keys()].map((column) => {
-        const backfill = backfills.get(column);
-        const id = quoteIdent(column);
-        return backfill === undefined ? id : `COALESCE(${id}, ${backfill}) AS ${id}`;
-      }).join(', ');
+      const target = wanted.tables.get(table)!.columns;
+      const others = [...live.tables.get(table)!.columns.keys()]
+        .filter((column) => !target.has(column)).map(quoteIdent);
+      const gone = new Set((obsolete.get(table) ?? []).map(quoteIdent));
+      const before = [...values, ...others].join(', ');
+      const after = [
+        ...[...target.keys()].map((column) => {
+          const backfill = backfills.get(column);
+          const id = quoteIdent(column);
+          return backfill === undefined ? id : `COALESCE(${id}, ${backfill}) AS ${id}`;
+        }),
+        ...others.filter((column) => !gone.has(column)),
+      ].join(', ');
       return `(SELECT ${after} FROM (SELECT ${before} FROM ${quoteIdent(schema)}.${
         quoteIdent(table)
       }) AS "converted")`;

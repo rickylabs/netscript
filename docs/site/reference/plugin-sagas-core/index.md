@@ -200,7 +200,8 @@ Apply the compiled `ns_sagas` Drizzle space migrations before selecting the `dat
 Configure the generic relay's worker sink topic map with the same selected definition id; routing
 is explicit host policy. The relay handles leases, bounded retries, drain, checked receipts and
 settlement. Delivery is at least once; one effective application additionally requires durable
-worker idempotency.
+worker idempotency. [Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)
+shows the whole composition.
 
 ### Installed outbox schema and PostgreSQL retention
 
@@ -217,7 +218,8 @@ netscript db migrate --db postgres
 
 For bounded PostgreSQL cleanup of both `netscript_command_outbox` and
 `saga_runtime_command_applied_key`, use `createPostgresSagaCommandRetention` from
-`@netscript/plugin-sagas-core/stores` with `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`:
+`@netscript/plugin-sagas-core/stores` with the `transactions` of `createPostgresCommandClient`. Pass
+`schema` for tables outside the `search_path` of the connection:
 
 ```ts
 import { loadConfig } from '@netscript/config';
@@ -225,6 +227,7 @@ import {
   createPostgresSagaCommandRetention,
   type SagaCommandRetentionCursor,
 } from '@netscript/plugin-sagas-core/stores';
+import { nsSagasSpace } from '@netscript/plugin-sagas/database/postgres';
 import type {
   PostgresCommandClient,
   TransactionClientPort,
@@ -243,6 +246,7 @@ for (const group of config.sagas?.groups ?? []) {
 }
 const retention = createPostgresSagaCommandRetention(root, {
   transactionTimeoutMs: 5000,
+  schema: nsSagasSpace.namespace,
   completedRetentionDaysBySaga,
 });
 const page = await retention.prune({
@@ -262,7 +266,7 @@ block progress.
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createPostgresSagaCommandRetention` | function | Compose bounded PostgreSQL outbox and atomic replay cleanup. |
-| `PostgresSagaCommandRetentionOptions` | type alias | Finite transaction deadline and default/per-saga/outbox windows. |
+| `PostgresSagaCommandRetentionOptions` | type alias | Finite transaction deadline, optional `schema`, and default/per-saga/outbox windows. |
 | `PostgresSagaCommandRetention` | interface | Explicit-clock `prune` page operation with cancellation. |
 | `SagaCommandRetentionCursor` | type alias | Progress across both primary-key scans. |
 | `SagaCommandRetentionResult` | type alias | Per-family scanned/deleted counts and the next cursor. |

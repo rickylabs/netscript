@@ -5,7 +5,7 @@ import type {
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { mapPostgresError, raisedByMigration } from '../domain/errors.ts';
 import type {
   PostgresClientPort,
   PostgresPoolPort,
@@ -144,7 +144,8 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
             command: result.command ?? null,
           };
         } catch (error) {
-          throw mapPostgresError(error, { target });
+          throw (options.migration ? raisedByMigration(error) : undefined) ??
+            mapPostgresError(error, { target });
         }
       },
       async runInstrumented<T>(

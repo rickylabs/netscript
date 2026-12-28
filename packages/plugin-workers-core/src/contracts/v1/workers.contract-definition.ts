@@ -248,9 +248,19 @@ const deleteJobOutput: z.ZodObject<{ id: z.ZodString; deleted: z.ZodBoolean }> =
   deleted: z.boolean(),
 });
 
-const triggerJobOutput: z.ZodObject<{ jobId: z.ZodString; triggered: z.ZodBoolean }> = z.object({
+type TriggerAcceptanceShape = { runId: z.ZodString; acceptedAt: z.ZodString };
+
+const triggerAcceptanceShape: TriggerAcceptanceShape = {
+  runId: z.string().describe('Id of the run, readable once a worker has taken it from the queue'),
+  acceptedAt: z.string().datetime().describe('Time of the first acceptance'),
+};
+
+const triggerJobOutput: z.ZodObject<
+  { jobId: z.ZodString; triggered: z.ZodBoolean } & TriggerAcceptanceShape
+> = z.object({
   jobId: z.string(),
   triggered: z.boolean(),
+  ...triggerAcceptanceShape,
 });
 
 const listExecutionsOutput: z.ZodObject<{
@@ -297,9 +307,12 @@ const listTasksOutput: z.ZodObject<{
   limit: paginationLimit('Results per page'),
 });
 
-const triggerTaskOutput: z.ZodObject<{ taskId: z.ZodString; triggered: z.ZodBoolean }> = z.object({
+const triggerTaskOutput: z.ZodObject<
+  { taskId: z.ZodString; triggered: z.ZodBoolean } & TriggerAcceptanceShape
+> = z.object({
   taskId: z.string(),
   triggered: z.boolean(),
+  ...triggerAcceptanceShape,
 });
 
 const listTaskExecutionsOutput: z.ZodObject<{

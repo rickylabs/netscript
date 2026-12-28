@@ -99,7 +99,11 @@ async function retryLatchedSettlement(
   if (!entry.skipMarkAppliedRetry && !entry.quarantineMarkerPersisted) {
     let appliedSettled = entry.appliedMarkerPersisted;
     if (!appliedSettled) {
-      const metadata = buildAppliedMarkerMetadata(entry.executionId, entry.completion);
+      const metadata = buildAppliedMarkerMetadata(
+        entry.executionId,
+        entry.completion,
+        entry.keepUntil,
+      );
       const applied = await settleWriteWithVerification(
         () =>
           context.idempotency.markApplied(entry.claim.key, undefined, entry.claim.token, metadata),

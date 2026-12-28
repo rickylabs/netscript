@@ -20,6 +20,13 @@ export type WorkerIdempotencyAppliedMetadata = Readonly<{
   result?: Record<string, unknown> | null;
   /** Optional error text carried on completion. */
   error?: string | null;
+  /** Final status of the execution. Absent means `completed`. */
+  status?: 'completed' | 'failed' | 'timeout' | 'cancelled' | 'quarantined';
+  /**
+   * ISO time until which the store has to keep the marker at least, when its own applied window
+   * ends earlier. Set for a run whose id was given out before a worker took the message.
+   */
+  keepUntil?: string;
 }>;
 
 /** Durable quarantine record preventing auto-replay when post-effect markApplied is unconfirmed. */
@@ -77,6 +84,8 @@ export type WorkerIdempotencyInput = Readonly<{
   deliveryCount?: number;
   /** Payload used for the hash fallback when no explicit key exists. */
   payload?: unknown;
+  /** ISO time at which the trigger was accepted; a store may return it with the run of the key. */
+  acceptedAt?: string;
 }>;
 
 /** Result returned when a worker delivery attempts to claim an applied key. */
@@ -128,7 +137,10 @@ export interface WorkerIdempotencyPort {
   readonly recoveryScope?: object;
   /** Atomically claim this delivery before running effects. */
   claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim>;
-  /** Mark a claimed key as applied after effects complete successfully. */
+  /**
+   * Mark a claimed key as applied: its run has a final result. The marker lives for `ttlMs` or the
+   * store's own window, and at least until `metadata.keepUntil`.
+   */
   markApplied(
     key: string,
     ttlMs?: number,

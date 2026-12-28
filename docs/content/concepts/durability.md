@@ -104,7 +104,7 @@ const result = await email.send({
 A test mail server's log, with the key shortened. We killed the worker between the two requests.
 
 <!-- role: margin-note -->
-`triggerJob` accepts no key, so two calls queue two runs. A webhook trigger passes its event ID as the key for the job it queues.
+Pass an `idempotencyKey` to `triggerJob` and two calls with one key queue one run. A webhook trigger passes its event ID as the key for the job it queues.
 
 <!-- role: section -->
 ## Retries and timeouts

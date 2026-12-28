@@ -32,15 +32,14 @@ import { type CatalogInspector, ShadowStatementError } from '../adoption/catalog
 import { quoteIdentifier } from '../adoption/drizzle/schema-code.ts';
 import type { TableWork } from './adopt-lock-notice.ts';
 import { rehearse, useSchema } from './adopt-rehearsal.ts';
+import { canChangeRows } from './adopt-row-changes.ts';
 import {
   buildSpaceReconciliationStatements,
   LEGACY_VALUES_COLUMN,
   legacyColumnCast,
 } from './adopt-sql-builder.ts';
 import type { PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
-import { maskSql } from './source-text.ts';
 
-const CHANGES_ROWS = /^\s*(?:INSERT|UPDATE|DELETE|MERGE|WITH|DO)\b/i;
 const EMPTY: SchemaCatalog = { tables: new Map(), enums: new Map(), objects: [] };
 
 /** One migration of a space with the statements that adopt it. */
@@ -172,6 +171,7 @@ function checkColumns(
   spec: PluginAdoptSpaceSpec,
   live: SchemaCatalog,
   wanted: SchemaCatalog,
+  final: SchemaCatalog,
   starts: boolean,
   findings: AdoptFindings,
 ): boolean {
@@ -182,6 +182,15 @@ function checkColumns(
       const expected = wanted.tables.get(table)?.columns.get(column);
       const actualType = describeColumnKind(found);
       if (!expected) {
+        // A later migration brings this column, and can only keep an equal one.
+        const later = final.tables.get(table)?.columns.get(column);
+        if (later) {
+          const [actual, target] = [describeColumn(found), describeColumn(later)];
+          if (actual !== target) {
+            findings.incompatibleColumns.push({ ...at, actualType: actual, expectedType: target });
+          }
+          continue;
+        }
         // An adopted space keeps the columns that a person added.
         if (!starts) continue;
         const legacy = spec.legacyOnlyColumns[table]?.[column];
@@ -265,14 +274,70 @@ function describeDifferences(
   return differences;
 }
 
-/** Add the rules of the later migrations for the columns that the tables have already. */
-function mergeRules(wanted: SchemaCatalog, final: SchemaCatalog): SchemaCatalog {
+/** Report what has the name of an index of the plugin, because a schema has each name once. */
+async function checkIndexNames(
+  inspector: CatalogInspector,
+  spaceId: string,
+  tables: SchemaCatalog['tables'],
+  final: SchemaCatalog,
+  block: (message: string, table?: string) => void,
+): Promise<void> {
+  const namesOf = ({ constraints, indexes }: CatalogTable): readonly string[] => [
+    ...indexes.keys(),
+    ...[...constraints].filter(([, { kind }]) => 'pux'.includes(kind)).map(([name]) => name),
+  ];
+  const owners = new Map(
+    [...final.tables].flatMap(([table, parts]) => namesOf(parts).map((name) => [name, table])),
+  );
+  const check = (name: string, table?: string): void => {
+    const owner = owners.get(name) ?? table;
+    if (owner === table) return;
+    block(
+      `The plugin needs the name "${name}" for an index of the table "${owner}", but ${
+        table === undefined ? 'something else' : `an index of the table "${table}"`
+      } has this name. Rename it, and run this command again.`,
+      table,
+    );
+  };
+  for (const [table, parts] of tables) namesOf(parts).forEach((name) => check(name, table));
+  // Tables, views, sequences and composite types share their names with the indexes.
+  const others = await inspector.query(`
+    SELECT c.relname AS name
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = '${spaceId}' AND c.relkind NOT IN ('i', 'I')
+     ORDER BY 1`);
+  for (const { name } of others) check(String(name));
+}
+
+/** List the columns that only a later migration adds, with the value that each row gets. */
+function findNewColumns(
+  table: string,
+  live: SchemaCatalog,
+  wanted: SchemaCatalog,
+  final: SchemaCatalog,
+): readonly { readonly column: string; readonly value?: string }[] {
+  return [...final.tables.get(table)?.columns ?? []].filter(([column]) =>
+    !wanted.tables.get(table)?.columns.has(column) && !live.tables.get(table)?.columns.has(column)
+  ).map(([column, { type, generated, default: value }]) =>
+    generated !== undefined || value === OWN_SEQUENCE
+      ? { column }
+      : { column, value: `CAST(${value ?? 'NULL'} AS ${type})` }
+  );
+}
+
+/** Add the rules of the later migrations for the columns whose values are known. */
+function mergeRules(
+  live: SchemaCatalog,
+  wanted: SchemaCatalog,
+  final: SchemaCatalog,
+): SchemaCatalog {
   const tables = new Map<string, CatalogTable>();
   for (const [name, table] of wanted.tables) {
     const later = final.tables.get(name);
-    const added = [...later?.columns.keys() ?? []].filter((column) => !table.columns.has(column));
+    const unknown = findNewColumns(name, live, wanted, final)
+      .filter(({ value }) => value === undefined);
     const usable = (definition: string): boolean =>
-      !added.some((column) => new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(definition));
+      !unknown.some(({ column }) => new RegExp(`(?<![\\w$])${column}(?![\\w$])`).test(definition));
     tables.set(name, {
       ...table,
       columns: new Map([...table.columns].map(([column, definition]) => [column, {
@@ -366,8 +431,10 @@ export async function planSpace(
   }
   const live: SchemaCatalog = { ...inSpace, tables };
   const pending = migrations.slice(applied);
+  const allTables = new Map([...inSpace.tables, ...tables]);
+  await checkIndexNames(inspector, spaceId, allTables, final, block);
   if (!starts) checkParts(live, wanted, block);
-  if (!checkColumns(spec, live, wanted, starts, findings)) return idle(begun);
+  if (!checkColumns(spec, live, wanted, final, starts, findings)) return idle(begun);
 
   const first = buildSpaceReconciliationStatements(spec, {
     ...(starts ? { tablesInPublic } : {}),
@@ -385,7 +452,10 @@ export async function planSpace(
   const extraColumns = starts
     ? []
     : [...tables].flatMap(([table, { columns }]) =>
-      [...columns].filter(([column]) => !wanted.tables.get(table)?.columns.has(column))
+      [...columns].filter(([column]) =>
+        !wanted.tables.get(table)?.columns.has(column) &&
+        !final.tables.get(table)?.columns.has(column)
+      )
         .map(([column, definition]) => ({
           table,
           definition: `column ${quoteIdentifier(column)}`,
@@ -401,10 +471,18 @@ export async function planSpace(
 
   const schemaOf = (table: string): string =>
     starts && tablesInPublic.includes(table) ? 'public' : spaceId;
-  const rules = later.flat().some((statement) => CHANGES_ROWS.test(maskSql(statement)))
+  const rules = later.flat().some((statement) => canChangeRows(statement, final.tables))
     ? wanted
-    : mergeRules(wanted, final);
-  const probes = buildRowProbes(live, rules, (table) => first.rowsOf(table, schemaOf(table)));
+    : mergeRules(live, wanted, final);
+  const probes = buildRowProbes(live, rules, (table) => {
+    const rows = first.rowsOf(table, schemaOf(table));
+    const values = findNewColumns(table, live, wanted, final).flatMap(({ column, value }) =>
+      value === undefined ? [] : [`${value} AS ${quoteIdentifier(column)}`]
+    );
+    return rows === undefined || values.length === 0
+      ? rows
+      : `(SELECT *, ${values.join(', ')} FROM ${rows} AS "present")`;
+  });
   for (const { table, constraint, sql } of probes) {
     const [row] = await inspector.query(sql);
     const offendingRows = Number(row?.cnt ?? 0);
