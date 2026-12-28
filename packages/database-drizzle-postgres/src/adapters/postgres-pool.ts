@@ -235,20 +235,21 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
     poolCounts(): { readonly connections: number; readonly pendingRequests: number } {
       return { connections: pool.size, pendingRequests: pool.waiting };
     },
-    async acquire(signal?: AbortSignal): Promise<PostgresClientPort> {
+    async acquire(signal, options): Promise<PostgresClientPort> {
       const site = { phase: 'acquire', signal } as const;
-      if (signal?.aborted) throw errors.translate(signal.reason, site);
+      const translate = errors[options?.measured ? 'record' : 'translate'];
+      if (signal?.aborted) throw translate(signal.reason, site);
       reportPoolCounts();
       let conn: Connection;
       try {
         conn = await pool.acquire();
       } catch (error) {
-        throw errors.translate(error, site);
+        throw translate(error, site);
       }
       if (signal?.aborted) {
         await conn.end().catch(() => {});
         pool.release(conn);
-        throw errors.translate(signal.reason, site);
+        throw translate(signal.reason, site);
       }
       reportPoolCounts();
       return wrapConnection(conn);

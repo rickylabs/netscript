@@ -107,12 +107,13 @@ NetScript calls the function once for each failure, with the raw error of the dr
 | Field | Value |
 | --- | --- |
 | `phase` | `acquire`, `begin`, `query`, `transaction` or `commit`. `transaction` is the deadline of a command transaction. |
-| `defaultError` | The `DbError` that the caller gets without the function. It has the `sqlState` and the `constraint`. |
+| `defaultError` | The `DbError` that the caller gets without the function. It has the `sqlState` and the `constraint`, and it is frozen. |
 
 The function is synchronous. The caller gets `defaultError` when the function returns nothing, a
 promise, a value that is no `Error` or an error that carries the raw one, and when it throws. After
 an unknown `COMMIT`, a `DbError` with `retryable: true` does not replace `defaultError` either. Spans
-and metrics record the code of `defaultError`.
+and metrics record the code of `defaultError`. `checkHealth()` returns a code in its report and does
+not call the function.
 
 ## Migrations
 

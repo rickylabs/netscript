@@ -202,8 +202,12 @@ export function buildPostgresDatabaseDefinition<
           let client: PostgresClientPort | undefined;
           let retire = false;
           try {
-            client = await rt.pool.acquire(signal);
-            await client.query('SELECT 1 AS ok', [], { signal, timeout: timeoutMs });
+            client = await rt.pool.acquire(signal, { measured: true });
+            await client.query('SELECT 1 AS ok', [], {
+              signal,
+              timeout: timeoutMs,
+              measured: true,
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,

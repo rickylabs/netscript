@@ -51,14 +51,19 @@ function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
-function causes(error: unknown): readonly unknown[] {
-  const chain: unknown[] = [];
-  let current = error;
-  while (isObject(current) && !chain.includes(current) && chain.length < 8) {
-    chain.push(current);
-    current = Reflect.get(current, 'cause');
+/** An error with everything that it carries as `cause` or in the `errors` of an `AggregateError`. */
+function carried(error: unknown): ReadonlySet<unknown> {
+  const found = new Set<unknown>([error]);
+  // The loop also visits what it adds, and a set takes each error of a cycle once.
+  for (const entry of found) {
+    if (!isObject(entry)) continue;
+    const errors: unknown = Reflect.get(entry, 'errors');
+    const inner = Array.isArray(errors) ? errors : [];
+    for (const next of [Reflect.get(entry, 'cause'), ...inner]) {
+      if (isObject(next)) found.add(next);
+    }
   }
-  return chain;
+  return found;
 }
 
 function isRetryableDbError(error: Error): boolean {
@@ -70,14 +75,17 @@ function replacement(failure: Failure): Error | undefined {
   const { raw, mapError } = failure.pending!;
   const { phase, defaultError } = failure;
   try {
-    const answer: unknown = mapError(raw, Object.freeze({ phase, defaultError }));
+    // The caller can get the default error, so the hook may read it and not change it.
+    const answer: unknown = mapError(
+      raw,
+      Object.freeze({ phase, defaultError: Object.freeze(defaultError) }),
+    );
     if (!(answer instanceof Error)) {
       // The answer of an asynchronous function comes too late, and so does its rejection.
       if (isObject(answer)) void Promise.resolve(answer).catch(() => {});
       return undefined;
     }
-    const known = causes(raw);
-    if (causes(answer).some((entry) => known.includes(entry))) return undefined;
+    if (!carried(answer).isDisjointFrom(carried(raw))) return undefined;
     // The write may be in the database. A retry could repeat it.
     if (failure.unknownCommit && isRetryableDbError(answer)) return undefined;
     return answer;

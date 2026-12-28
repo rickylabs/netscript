@@ -20,8 +20,8 @@ export interface PostgresQueryOptions {
   readonly space?: string;
   readonly rlsContext?: boolean;
   /**
-   * Reject with the default error and leave `mapError` to the caller, who measures the query and
-   * translates the error afterwards.
+   * Reject with the default error and do not call `mapError`, because the caller measures the call
+   * and translates its error afterwards, or keeps it to itself.
    */
   readonly measured?: boolean;
   /** Set for a migration: an exception that it raises itself keeps its text. */
@@ -85,7 +85,10 @@ export interface PostgresPoolPort {
   /** Current pool size metrics snapshot. */
   poolCounts(): { readonly connections: number; readonly pendingRequests: number };
   /** Check out one dedicated physical connection. */
-  acquire(signal?: AbortSignal): Promise<PostgresClientPort>;
+  acquire(
+    signal?: AbortSignal,
+    options?: Pick<PostgresQueryOptions, 'measured'>,
+  ): Promise<PostgresClientPort>;
   /** Return a clean connection (or reclaim a destroyed connection) to the pool. */
   release(client: PostgresClientPort): void;
   /** Execute work on an independent connection outside any active transaction. */

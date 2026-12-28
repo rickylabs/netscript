@@ -364,6 +364,28 @@ Deno.test('one failure is one error, one call of the hook and one phase on each 
   assertEquals(calls, ['acquire:db.connection.unavailable']);
 });
 
+Deno.test('a health check reports the default class and does not call the hook', async () => {
+  const { calls, mapError } = recorder(() => new Error('mine'));
+  for (const at of ['ACQUIRE', 'SELECT']) {
+    for (
+      const [code, expected] of [
+        ['ECONNREFUSED', 'db.connection.unavailable'],
+        ['57014', 'db.connection.timeout'],
+      ] as const
+    ) {
+      const { db } = await connect((sql) => {
+        if (sql.startsWith(at)) throw refusal(code);
+      }, { mapError });
+      const report = await db.checkHealth();
+      assertEquals([report.healthy, report.healthy || report.code], [false, expected]);
+    }
+  }
+  const { db } = await connect(() => {}, { mapError });
+  const late = await db.checkHealth({ signal: AbortSignal.abort() });
+  assertEquals([late.healthy, late.healthy || late.code], [false, 'db.connection.timeout']);
+  assertEquals(calls, []);
+});
+
 Deno.test('an answer of the hook that is no error of the application gives the default error', async () => {
   const raw = refusal('23505', { constraint: 'items_pk' });
   const answers: Array<readonly [string, (raw: unknown) => unknown]> = [

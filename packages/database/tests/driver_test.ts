@@ -87,6 +87,52 @@ Deno.test('an unknown COMMIT refuses a retryable answer of the hook, and a refus
   assertEquals((unsent.error as DbError).code, 'db.connection.timeout');
 });
 
+Deno.test('a hook reads the default error and cannot change it', () => {
+  let changed: boolean | undefined;
+  const errors = boundary((_raw, { defaultError }) => {
+    changed = Reflect.set(defaultError, 'retryable', true) ||
+      Reflect.defineProperty(defaultError, 'code', { value: 'db.connection.timeout' });
+    return defaultError;
+  });
+  const unknown = errors.commitFailed('unknown', new Error('socket closed'), {});
+  assert(unknown.outcome === 'unknown' && unknown.error instanceof DbError);
+  assertEquals(
+    [unknown.error.code, unknown.error.retryable],
+    ['db.tx.unknown_commit_outcome', false],
+  );
+  assertEquals(changed, false);
+});
+
+Deno.test('an answer of the hook never carries the raw error, however deep it is', () => {
+  const nest = (inner: Error, wrap: (inner: Error, depth: number) => Error, depth = 12) =>
+    Array.from({ length: depth }).reduce<Error>((error, _, index) => wrap(error, index), inner);
+  const cause = (inner: Error) => new Error('outer', { cause: inner });
+  const group = (inner: Error) => new AggregateError([new Error('other'), inner], 'group');
+  const wrappers = [
+    cause,
+    group,
+    (inner: Error, depth: number) => [cause, group][depth % 2](inner),
+  ];
+  for (const wrap of wrappers) {
+    const answers = boundary((raw) => nest(raw as Error, wrap));
+    const refused = answers.translate(new Error('raw'), { phase: 'query' });
+    assertEquals((refused as DbError).code, 'db.query.failed');
+    // The driver can wrap the error of the server, and the hook finds that one.
+    const server = new Error('server');
+    const found = boundary(() => cause(server))
+      .translate(nest(server, wrap), { phase: 'query' });
+    assertEquals((found as DbError).code, 'db.query.failed');
+  }
+
+  const circle = new AggregateError([], 'circle');
+  circle.errors.push(circle);
+  circle.cause = new Error('back', { cause: circle });
+  assertStrictEquals(
+    boundary(() => circle).translate(new Error('raw'), { phase: 'query' }),
+    circle,
+  );
+});
+
 Deno.test('a transaction returns its value only after a confirmed COMMIT', async () => {
   const failed = new Error('failed');
   const own = new Error('own');

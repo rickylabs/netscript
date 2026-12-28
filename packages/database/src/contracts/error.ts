@@ -40,10 +40,10 @@ export interface DbErrorDetails {
  * Replace the error of a failed driver call with an error of the application.
  *
  * NetScript calls the function once for each failure, before it discards the raw driver error.
- * The return value counts only when it is an `Error` that does not carry the raw error, neither
- * as itself nor in its `cause` chain. In every other case the caller gets `defaultError`: when the
- * function returns nothing, a promise or the raw error, and when it throws. After an unknown
- * `COMMIT` a retryable `DbError` does not count either.
+ * The return value counts only when it is an `Error` that is not the raw error and does not carry
+ * it, as a `cause` or in the `errors` of an `AggregateError`. In every other case the caller gets
+ * `defaultError`: when the function returns nothing, a promise or the raw error, and when it
+ * throws. After an unknown `COMMIT` a retryable `DbError` does not count either.
  */
 export type DbDriverErrorMapper = (
   raw: unknown,
@@ -53,7 +53,7 @@ export type DbDriverErrorMapper = (
      * whole transaction.
      */
     readonly phase: 'acquire' | 'begin' | 'query' | 'transaction' | 'commit';
-    /** The error that the caller gets without a replacement. */
+    /** The error that the caller gets without a replacement. It is frozen. */
     readonly defaultError: DbError;
   },
 ) => Error | undefined;
