@@ -56,8 +56,8 @@ do not pin one:
 ] }) }}
 
 For the ERP sync, let the environment decide. Write provider-neutral config and you get Deno KV
-locally, then the Aspire cache once it is up: `redis` by default, or `garnet` via
-`--cache-backend`. The auto-discovery probe order is **RabbitMQ → Redis → Deno KV**.
+locally, then the Aspire cache once it is up: `garnet` by default, or `redis` via
+`--cache-backend redis`. The auto-discovery probe order is **RabbitMQ → Redis → Deno KV**.
 
 {{ comp callout { type: "note", title: "PostgreSQL is the deliberate exception" } }}
 Auto-discovery probes <strong>RabbitMQ → Redis → Deno KV only</strong>. It <strong>never</strong> falls through to PostgreSQL, even when a Postgres connection is present. The SQL-durable queue is opt-in: pass <code>provider: QueueProvider.Postgres</code>, or you silently get the Deno KV adapter. The full decision guide is <a href="/data-persistence/how-to/choose-a-queue-provider/">Choose a queue provider</a>.
@@ -76,7 +76,7 @@ import { defineWorkers } from '@netscript/plugin-workers-core/config';
 export const workers = defineWorkers({
   jobsDir: './workers/jobs',
   tasksDir: './workers/tasks',
-  queueProvider: 'auto', // Deno KV locally; the Aspire cache once up (redis default, garnet alt).
+  queueProvider: 'auto', // Deno KV locally; the Aspire cache once up (Garnet by default).
   queueName: 'jobs',
   concurrency: 4, // Queue concurrency: overlap up to 4 I/O-bound jobs; no CPU parallelism.
   enabled: true,

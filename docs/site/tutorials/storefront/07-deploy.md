@@ -32,7 +32,7 @@ from the dashboard and confirm every resource is healthy.
 
 {{ comp callout { type: "warning", title: "Aspire runs the local topology, not production" } }}
 <code>aspire start</code> turns one command into a complete, correctly wired stack on <strong>one
-machine</strong>. The Postgres and Redis it starts are throwaway Docker containers,
+machine</strong>. The Postgres and Garnet it starts are throwaway Docker containers,
 <strong>not</strong> your production database or cache. NetScript doesn't ship a cloud deployer for
 your app: for a remote target, you point processes at managed infrastructure yourself. See the
 <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> and
@@ -108,7 +108,7 @@ it brings up for the storefront:
   { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
   { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
   { name: "postgres", type: "Container", desc: "Provisioned via Docker for the products handlers and saga store; reachable while Aspire is up." },
-  { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
+  { name: "garnet", type: "Container (cache)", desc: "Garnet is the default Redis-compatible cache. Backs KV/queue workloads for the runtime plugins." },
   { name: "products (service)", type: "allocated endpoint", desc: "Your catalog service. OpenAPI at /api/products/* and RPC at /api/rpc/*." },
   { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances. You watched CheckoutSaga here in chapter 4." },
   { name: "triggers API", type: "allocated port", desc: "The Hono webhook ingress from chapter 5: /api/v1/webhooks/shipping/status." },
@@ -138,7 +138,7 @@ and a shipping webhook call (chapter 5) both show up as correlated traces.
 
 ## Verify your progress
 
-With the graph up, the dashboard resource list shows `postgres`, `redis`, `products` and the
+With the graph up, the dashboard resource list shows `postgres`, `garnet`, `products` and the
 `workers` / `sagas` / `triggers` APIs, all healthy. Spot-check a few endpoints:
 
 ```sh
@@ -153,14 +153,14 @@ curl <triggers-endpoint>/health            # triggers ingress is alive
 
 - [ ] `ls aspire/apphost.mts aspire/aspire.config.json` shows both files.
 - [ ] `aspire start` boots and prints a dashboard URL.
-- [ ] The dashboard at the URL Aspire prints lists `postgres`, `redis`, `products`, and the
+- [ ] The dashboard at the URL Aspire prints lists `postgres`, `garnet`, `products`, and the
       `workers` / `sagas` / `triggers` plugin APIs, all healthy.
 - [ ] The health probes and plugin CLI inspection use endpoints from the Aspire resource list.
 - [ ] A checkout and a webhook fire show up as correlated traces in the dashboard.
 
 {{ comp callout { type: "tip", title: "If aspire start won't boot" } }}
 <ul>
-<li><strong>Docker isn't running.</strong> Aspire provisions Postgres and Redis through Docker.</li>
+<li><strong>Docker isn't running.</strong> Aspire provisions Postgres and Garnet through Docker.</li>
 <li><strong>Wrong directory.</strong> <code>aspire restore</code> and <code>aspire start</code> run
 from inside <code>aspire/</code>; <code>netscript db</code> commands run from the workspace root.</li>
 <li><strong>A db command ran before <code>aspire start</code>.</strong> Every <code>netscript db</code>
@@ -173,7 +173,7 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 ## What you built
 
 The entire `my-shop/` storefront runs as one resource graph under a single `aspire start`: Postgres,
-Redis, the `products` service, the streams transport, and the workers, sagas and triggers plugin
+Garnet, the `products` service, the streams transport, and the workers, sagas and triggers plugin
 APIs with their background processors. The dashboard at the URL Aspire prints shows the live port
 map, per-resource console logs and correlated traces. This is the local development topology; for
 production, start from the Deploy guide below.

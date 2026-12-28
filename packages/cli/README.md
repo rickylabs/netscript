@@ -81,14 +81,21 @@ Prefer to see the plan first? `--dry-run` prints it and writes nothing:
 
 ```console
 $ netscript init my-app --db postgres --service --yes --dry-run
+╔═════════════════════════════════════════════════════════════╗
+║              NetScript — Scaffold New Project               ║
+╚═════════════════════════════════════════════════════════════╝
+
+📁 Creating project "my-app"...
    ✓ Project root (deno.json, netscript.config.ts, .gitignore, README.md)
    ✓ Aspire orchestration (TypeScript AppHost, .helpers/, package.json)
    ✓ Database workspace (postgres)
-   ✓ Frontend app "dashboard" (Fresh framework)
+   ✓ Frontend app "my-app-web" (Fresh framework)
    ✓ Contracts (v1 with users stub)
-   ✓ Example service "users" (oRPC handler on port 3000)
+   ✓ Example service "users" (oRPC handler, Aspire assigns its port)
    ✓ Plugins (empty registry)
-  [dry-run] Would create 183 files, 44 directories
+  [dry-run] Would create 255 files, 50 directories
+
+  No files were written. Remove --dry-run to execute.
 ```
 
 ### Starters

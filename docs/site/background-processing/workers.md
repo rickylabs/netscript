@@ -426,7 +426,7 @@ project's public documentation (as of mid-2026), not rankings.
 
 > [!IMPORTANT]
 > **Start Aspire before you run jobs.** The workers plugin stores job definitions in Postgres and
-> execution state in Deno KV. Run `cd aspire && aspire start` to provision Postgres and Redis, then
+> execution state in Deno KV. Run `cd aspire && aspire start` to provision Postgres and Garnet, then
 > `netscript db init --name init` and `netscript db generate` to wire the schema. Until then, the
 > workers API cannot resolve jobs or record executions. See
 > [Migrate the database](/data-persistence/how-to/database-migration/).

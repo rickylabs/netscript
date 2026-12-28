@@ -40,7 +40,7 @@ starts revalidation.
 
 ## What you will build
 
-One module, `apps/dashboard/lib/orders.ts`, that exports a typed `ordersClient` and an
+One module, `apps/my-dashboard-web/lib/orders.ts`, that exports a typed `ordersClient` and an
 `ordersQueries` query utility. The client is derived from `typeof ordersContract`, so
 `ordersClient.list({ … })` is type-checked against the chapter 2 contract. The query factory adds
 per-procedure helpers (`queryOptions()`, `clientKey()` and the KV-only `getCachedEntry()` metadata
@@ -69,7 +69,7 @@ root.
 call time. Create the module in your Fresh app:
 
 ```ts
-// apps/dashboard/lib/orders.ts
+// apps/my-dashboard-web/lib/orders.ts
 import { ordersContract } from '@my-dashboard/contracts';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
@@ -99,7 +99,7 @@ last-known answer immediately, then revalidate in the background. `createQueryFa
 procedure in a KV-backed stale-while-revalidate layer. Add it to the same module:
 
 ```ts
-// apps/dashboard/lib/orders.ts (add below the client)
+// apps/my-dashboard-web/lib/orders.ts (add below the client)
 // Server-side query factories — callable actions use KV-backed stale-while-revalidate.
 export const ordersQueries = createQueryFactories({
   orders: { contract: ordersContract, client: ordersClient },
@@ -123,8 +123,8 @@ small object of typed helpers. The next chapters use four of them:
 }) }}
 
 {{ comp callout { type: "tip", title: "Where the cache lives" } }}
-The cache is backed by KV: Redis in your Aspire stack, the default <code>--cache-backend</code>,
-registered at the top of <code>main.ts</code> in chapter 1 (<code>garnet</code> and
+The cache is backed by KV: Garnet in your Aspire stack, the default <code>--cache-backend</code>,
+registered at the top of <code>main.ts</code> in chapter 1 (<code>redis</code> and
 <code>deno-kv</code> are alternatives). <code>getCachedEntry</code> is a pure KV read: it returns
 <code>{ data, cachedAt }</code> on a warm cache and <code>null</code> on a cold one. It doesn't
 evaluate staleness or start revalidation; the callable action or the page/client policy does that
@@ -160,9 +160,9 @@ types from your chapter 2 contract. Leave `aspire start` up: the next chapter re
 calls through this client, and a missing `services__orders__http__0` shows up there as a
 "Service URL not found" error.
 
-- [ ] `apps/dashboard/lib/orders.ts` exports `ordersClient` and `ordersQueries`.
+- [ ] `apps/my-dashboard-web/lib/orders.ts` exports `ordersClient` and `ordersQueries`.
 - [ ] `deno task check` is clean.
-- [ ] `deno check apps/dashboard/lib/orders.ts --unstable-kv` passes on its own: the module
+- [ ] `deno check apps/my-dashboard-web/lib/orders.ts --unstable-kv` passes on its own: the module
       compiles against the chapter-2 contract with no other file in play.
 
 ## What you built

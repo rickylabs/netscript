@@ -12,21 +12,21 @@ other. Aspire generates the resource graph from your plugins instead of having y
 a single `aspire start` boots the whole graph. With that model, you can reason about the running
 system instead of treating it as a black box.
 
-{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost starts every resource of the graph: Postgres, a Redis cache, and an orders plugin with an HTTP API service, a worker and a saga-runner. The three processes share the database and cache connections, and the Aspire Dashboard observes every resource.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost starts every resource of the graph: Postgres, a Garnet cache, and an orders plugin with an HTTP API service, a worker and a saga-runner. The three processes share the database and cache connections, and the Aspire Dashboard observes every resource.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
 
 ## Why an orchestrator
 
 Running a multi-plugin NetScript project locally means running a small fleet, not one server:
 
 - An example oRPC **service** (`defineService`) on its assigned port.
-- A **Fresh** dashboard app.
+- A **Fresh** app.
 - Each runtime plugin's **HTTP API**: `workers-api`, `sagas-api`, `triggers-api`, and `auth-api`
   on their assigned high-range ports, plus the durable-`streams` runtime on its assigned port.
 - Each plugin's **isolated background processors**: the workers and sagas runners and the triggers
   processor. They run as separate executables, not as threads inside the API.
 - The **infrastructure** they all depend on: a database (Postgres is the recommended engine;
-  `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and a shared cache (`redis` by default, or
-  `garnet` or `deno-kv` via `--cache-backend`).
+  `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and a shared cache (`garnet` by default, or
+  `redis` or `deno-kv` via `--cache-backend`).
 
 Standing that up by hand is the integration tax. You start each process in dependency order, hand
 each one its connection strings, tell each one where its neighbours live, and tear it all down
@@ -46,7 +46,7 @@ The workflow is <strong>scaffold → orchestrate → database</strong>. After
 <code>netscript init</code>, run <code>cd aspire &amp;&amp; aspire restore</code> once, then
 <code>aspire start</code>. That command provisions your database (Postgres is the recommended engine,
 or <code>mysql</code> / <code>mssql</code> / <code>sqlite</code> / <code>turso</code> via <code>--db</code> at
-<code>init</code>) and Redis through Docker, and brings up every service. <strong>Only then</strong>
+<code>init</code>) and Garnet through Docker, and brings up every service. <strong>Only then</strong>
 do <code>netscript db init</code>, <code>db generate</code>, and <code>db seed</code> work, because
 they provision and migrate the database <em>through</em> the running AppHost. With no Aspire up,
 a db command fails: there is no Postgres for it to reach. See
@@ -230,7 +230,7 @@ orientation.
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard. The generated local profile allows anonymous dashboard access. Live resource list, logs, structured traces, and the OTLP collector (the OTLP URL Aspire prints) surface here." },
     { name: "main", type: "Container (Postgres)", desc: "Provisioned via Docker under the primary target name <code>main</code>. The recommended engine is Postgres (swap to <code>mysql</code> / <code>mssql</code>, also Containers, or file-backed <code>sqlite</code> / local <code>turso</code>, which have no container, via <code>--db</code>), persistent (DataPath <code>.data/main</code>). The database that <code>netscript db</code> commands target, reachable only once Aspire is up." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins. Swap to `garnet` (also a Container) or app-level `deno-kv` via `--cache-backend`." },
+    { name: "garnet", type: "Container (cache)", desc: "Garnet is the default Redis-compatible cache for KV and queue workloads. Choose Redis with `--cache-backend redis` or app-local KV with `--cache-backend deno-kv`." },
     { name: "users", type: "assigned port", desc: "Example oRPC service (defineService). Routes /api/v1/users/* and the RPC surface at /api/rpc/*." },
     { name: "workers-api", type: "assigned port", desc: "Workers plugin API. /api/v1/workers/{jobs,executions,tasks,seed}; trigger via POST /api/v1/workers/jobs/{id}/trigger." },
     { name: "sagas-api", type: "assigned port", desc: "Sagas plugin API. /api/v1/sagas/{sagas,instances,publish} plus liveness at /health/live." },
@@ -362,18 +362,18 @@ the generated Deno processes yourself and provide your own infrastructure connec
   {
     label: "Default: with Aspire",
     lang: "bash",
-    code: "netscript init my-app --db postgres --service --service-name users --yes\n\n# Step 2: orchestration brings up Postgres + Redis + every process.\ncd aspire && aspire restore   # once\naspire start                    # dashboard at the URL Aspire prints\n\n# Step 3: database commands now work (provisioned through Aspire).\nnetscript db init --name init"
+    code: "netscript init my-app --db postgres --service --service-name users --yes\n\n# Step 2: orchestration brings up Postgres, Garnet and every process.\ncd aspire && aspire restore   # once\naspire start                    # dashboard at the URL Aspire prints\n\n# Step 3: database commands now work (provisioned through Aspire).\nnetscript db init --name init"
   },
   {
     label: "Escape hatch: --no-aspire",
     lang: "bash",
-    code: "# Scaffold WITHOUT the orchestration layer. No aspire/ folder is created.\nnetscript init my-app --db postgres --no-aspire --yes\n\n# There is no `aspire start`. Start processes yourself:\ndeno task --cwd apps/dashboard dev\n\n# You now own infrastructure: bring your own Postgres + cache and supply\n# connection strings to each process. `netscript db` has no AppHost to\n# provision through, so manage migrations against your own database URL."
+    code: "# Scaffold WITHOUT the orchestration layer. No aspire/ folder is created.\nnetscript init my-app --db postgres --no-aspire --yes\ncd my-app\n\n# There is no `aspire start`. Start processes yourself:\ndeno task --cwd apps/my-app-web dev\n\n# You now own infrastructure: bring your own Postgres + cache and supply\n# connection strings to each process. `netscript db` has no AppHost to\n# provision through, so manage migrations against your own database URL."
   }
 ] }) }}
 
 {{ comp callout { type: "warning", title: "What you lose when you opt out" } }}
 Without the orchestration layer there is <strong>no AppHost</strong> (<code>aspire/apphost.mts</code>
-is not generated), <strong>no automatic Postgres/Redis provisioning</strong>, <strong>no
+is not generated), <strong>no automatic database or cache provisioning</strong>, <strong>no
 dashboard</strong> at <code>the URL Aspire prints</code>, and <strong>no automatic cross-process wiring</strong>.
 You hand every process its connection strings and its neighbours' endpoints yourself. The
 <code>netscript db</code> commands lose the AppHost they provision through, so the database
@@ -399,7 +399,7 @@ would rebuild by hand the wiring the contributions generate.
 **Aspire is the local-development orchestrator.** Its job is to turn `git clone` → `aspire start`
 into a complete, observable, correctly wired stack on one machine. It is deliberately **not**:
 
-- **A production deployment system.** The AppHost provisions Postgres and Redis as local Docker
+- **A production deployment system.** The AppHost provisions Postgres and Garnet as local Docker
   containers for development. They are not your production database or cache, and the AppHost is
   not a cluster scheduler. In production, point processes at managed or clustered infrastructure
   and let your platform own lifecycle and scaling.

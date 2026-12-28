@@ -9,7 +9,61 @@ import {
   checkMutationMapColumns,
   checkPublicCommandReference,
   checkSagaVocabulary,
+  checkScaffoldAppCommands,
 } from './check-accuracy-and-discoverability.ts';
+
+Deno.test('scaffold commands use the app directory of their example workspace', async () => {
+  const path = 'docs/site/quickstart.vto';
+  const quickstart = await Deno.readTextFile(new URL(`../../../${path}`, import.meta.url));
+  checkScaffoldAppCommands(quickstart, path);
+  assertThrows(
+    () =>
+      checkScaffoldAppCommands(quickstart.replaceAll('apps/my-app-web', 'apps/dashboard'), path),
+    Error,
+    'command uses apps/dashboard; the page scaffolds apps/my-app-web',
+  );
+  checkScaffoldAppCommands(
+    'netscript init my-app --app-name dashboard\ndeno task --cwd apps/dashboard dev',
+    'named-app.md',
+  );
+});
+
+for (
+  const [flag, command] of [
+    ['--cwd=', 'deno task --cwd=apps/%app% dev'],
+    ['--project-root=', 'netscript ui:list --project-root="apps/%app%"'],
+    ['--app', 'netscript generate\nroutes --app %app%'],
+  ]
+) {
+  Deno.test(`scaffold command check recognizes ${flag}`, () => {
+    const setup = 'netscript init my-app\n';
+    checkScaffoldAppCommands(setup + command.replace('%app%', 'my-app-web'), 'page.md');
+    assertThrows(
+      () => checkScaffoldAppCommands(setup + command.replace('%app%', 'stale-app'), 'page.md'),
+      Error,
+      'command uses apps/stale-app; the page scaffolds apps/my-app-web',
+    );
+  });
+}
+
+Deno.test('scaffold command check accepts another named app and an external deploy target', () => {
+  checkScaffoldAppCommands(
+    [
+      'netscript init my-app',
+      'netscript init activity-demo --app-name=dashboard',
+      'netscript tokens build --app dashboard',
+      'netscript deploy deno-deploy up --app production-project',
+    ].join('\n'),
+    'page.md',
+  );
+});
+
+Deno.test('scaffold command check reads a quoted --app-name', () => {
+  checkScaffoldAppCommands(
+    'netscript init my-app --app-name="custom-web"\nnetscript ui:add card --app custom-web',
+    'page.md',
+  );
+});
 
 Deno.test('Aspire scaffold docs track the live CLI version pins', async () => {
   const [explanation, deployLocal] = await Promise.all([

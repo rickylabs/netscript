@@ -183,7 +183,7 @@ For CPU-bound work, prefer Web Workers over queue concurrency; see
 ## Step 6: Run one file on two backends
 
 To confirm the selection, run one provider-neutral file first on the Deno KV fallback and then on
-Redis under Aspire. The file doesn't change between the runs:
+the default Garnet cache under Aspire. The queue uses its Redis adapter to connect to Garnet.
 
 ```ts
 // jobs.ts: provider-neutral producer and consumer
@@ -213,9 +213,9 @@ deno run --unstable-kv -A jobs.ts
 #    -> processed job-1 reindex   (on the Deno KV fallback)
 
 # 2. Provision the real backend, then run the SAME file untouched.
-cd aspire && aspire start && cd ..   # brings up Redis/Garnet
+cd aspire && aspire start && cd ..   # starts the Garnet cache
 deno run --unstable-kv -A jobs.ts
-#    -> processed job-1 reindex   (now auto-discovered onto Redis)
+#    -> processed job-1 reindex   (on Garnet through the Redis adapter)
 ```
 
 The call site (`createTypedQueue('jobs', JobSchema)`, `enqueue`, `listen`) is identical in both runs;

@@ -13,7 +13,7 @@ meta-framework built on [Fresh](https://fresh.deno.dev/) 2.x and Preact. Its pag
 the **same contract object your services implement**, so when a contract changes, the page that
 depends on it fails `deno check` instead of failing in production.
 
-In a scaffolded workspace, `apps/dashboard/lib/example-service.ts` imports `UsersContractV1` and
+In a scaffolded workspace, `apps/my-app-web/lib/example-service.ts` imports `UsersContractV1` and
 derives a typed client and TanStack Query factories from it. The `users` service implements the same
 contract. Reshape an endpoint and every page loader, island and form that consumes it becomes a
 compile error with a file and line number.
@@ -70,7 +70,7 @@ Each guide covers one part of that model. Read the one you need.
   [diagnostics](/web-layer/error/). For a worked example of the whole layer, follow
   [the Live Dashboard tutorial](/tutorials/live-dashboard/).
 - [Fresh UI & design](/web-layer/fresh-ui/): the visual layer on top, with the copy-source component
-  registry, design tokens and the scaffolded dashboard app.
+  registry, design tokens and the scaffolded Fresh app.
 
 ## Learn, do, look up
 
