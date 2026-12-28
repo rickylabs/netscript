@@ -88,6 +88,14 @@ export type WorkerCompleteExecutionOptions = Readonly<{
 export interface WorkerExecutionState {
   /** Create an execution record. */
   create(options: WorkerCreateExecutionOptions): Promise<WorkerExecutionRecord>;
+  /**
+   * Give a run that never starts a failed result, unless it already has a final one. Without this
+   * method the worker creates and completes the execution in separate writes.
+   */
+  refuse?(
+    options: WorkerCreateExecutionOptions & Readonly<{ id: string }>,
+    reason: string,
+  ): Promise<WorkerExecutionRecord>;
   /** Mark an execution as running. */
   start(executionId: string): Promise<WorkerExecutionRecord | null>;
   /** Persist the latest progress for an execution. */

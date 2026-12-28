@@ -3,9 +3,6 @@ import {
   DEFAULT_TOPIC,
   type JobMessage,
   resolveJobRetryPolicy,
-  type TaskMessage,
-  type TriggerType,
-  TriggerTypeSchema,
 } from '@netscript/plugin-workers-core/runtime';
 import { isQueueReceiptRetainedError, type MessageContext } from '@netscript/queue';
 import {
@@ -18,36 +15,36 @@ import { getParentContextFromHeaders } from '@netscript/telemetry/context';
 import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import {
   createExecutionWithRetry,
+  failureCompletion,
   logPostEffectSettlementFailure,
   recordExecutionFailureBestEffort,
-  recordJobFailureBestEffort,
-  recordRefusedExecutionBestEffort,
   releaseClaimWithRetry,
   settleExecutionCompletion,
   startExecutionWithVerification,
 } from '../src/runtime/settlement-persistence.ts';
 import {
-  acquireOrRecoverDelivery,
   createDeliveryClaimState,
   createWorkerSettlementContext,
-  requireEnabledTargetOrRecover,
   settleOrRecoverPostEffect,
 } from '../src/runtime/settlement-recovery.ts';
+import { settleFailedRun } from '../src/runtime/accepted-run.ts';
+import { admitDelivery } from '../src/runtime/delivery-admission.ts';
 import { workerJobLogger } from './job-logger.ts';
 import { executeWorkerJob } from './job-execution.ts';
-import type { JobExecutionContext, WorkerDispatchContext } from './worker-options.ts';
+import type {
+  JobExecutionContext,
+  WorkerCreateExecutionOptions,
+  WorkerDispatchContext,
+} from './worker-options.ts';
 import { recordIdempotentSkip } from './worker-idempotency-events.ts';
 import { WorkerDeliveryLease } from './delivery-lease.ts';
 import {
   getMessageTraceHeaders,
   resolveSubprocessTraceHeaders,
-  toSubprocessTraceOptions,
 } from './subprocess-trace-context.ts';
+import { endedWithoutOutcome, normalizeTriggeredBy, requeueOrThrow } from './delivery-return.ts';
 
-/** Narrow a wire-supplied `triggeredBy` string to the canonical {@link TriggerType}. */
-function normalizeTriggeredBy(triggeredBy: string): TriggerType {
-  return TriggerTypeSchema.parse(triggeredBy);
-}
+export { processWorkerTask } from './task-dispatcher.ts';
 
 /** Process a queued job message. */
 export async function processWorkerJob(
@@ -73,7 +70,18 @@ export async function processWorkerJob(
     jobId,
     queueContext,
     lease,
+    message,
   );
+  const record: WorkerCreateExecutionOptions = {
+    id: message.executionId,
+    jobId,
+    topic: message.topic ?? DEFAULT_TOPIC,
+    triggeredBy,
+    payload,
+    correlationId,
+    traceparent: traceHeaders['traceparent'],
+    tracestate: traceHeaders['tracestate'],
+  };
   let attempts = 0;
   let attemptFailed = false;
   let writingDeadLetter = false;
@@ -99,59 +107,38 @@ export async function processWorkerJob(
 
   try {
     await lease.start();
-    const jobDef = await requireEnabledTargetOrRecover(
-      await context.registry.get(jobId),
-      'Job',
-      settlement,
+    let targetName = jobId;
+    const admitted = await admitDelivery({
+      context: settlement,
+      label: 'Job',
       message,
-      claimState,
-    );
-    if (!jobDef) return;
-
-    workerJobLogger.debug('Processing job {jobId}', {
-      workerId: context.workerId,
-      jobId,
-      jobName: jobDef.name ?? jobId,
-      triggeredBy,
-    });
-
-    const topic = jobDef.topic ?? message.topic ?? DEFAULT_TOPIC;
-    const acquired = await acquireOrRecoverDelivery(
-      settlement,
-      message.idempotencyKey,
-      payload,
-      claimState,
-    );
-    if (acquired.status !== 'claimed') {
-      if (acquired.status !== 'handled') {
-        recordIdempotentSkip(
-          context,
-          'job',
+      record,
+      state: claimState,
+      loadTarget: () => context.registry.get(jobId),
+      onTarget: ({ name }) => {
+        targetName = name ?? jobId;
+        workerJobLogger.debug('Processing job {jobId}', {
+          workerId: context.workerId,
           jobId,
-          jobDef.name ?? jobId,
-          acquired.claim,
-          tracedContext,
-        );
-        if (acquired.status === 'conflict') {
-          throw new Error(`Job '${jobId}' is already being processed`);
-        }
-      }
-      return;
+          jobName: targetName,
+          triggeredBy,
+        });
+      },
+    });
+    if (admitted.status === 'handled') return;
+    if (admitted.status !== 'claimed') {
+      recordIdempotentSkip(context, 'job', jobId, targetName, admitted.claim, tracedContext);
+      if (admitted.status === 'skip') return;
+      throw new Error(`Job '${jobId}' is already being processed`);
     }
-    const { resolvedKey, claim } = acquired;
-
+    const { target: jobDef, resolvedKey, claim } = admitted;
+    const topic = jobDef.topic ?? message.topic ?? DEFAULT_TOPIC;
     const execution = await createExecutionWithRetry(
       context.executionState,
       {
-        id: message.executionId,
-        jobId,
-        maxAttempts: 1 + resolveJobRetryPolicy(jobDef, jobDef.handler).maxRetries,
+        ...record,
         topic,
-        triggeredBy,
-        payload,
-        correlationId,
-        traceparent: traceHeaders['traceparent'],
-        tracestate: traceHeaders['tracestate'],
+        maxAttempts: 1 + resolveJobRetryPolicy(jobDef, jobDef.handler).maxRetries,
       },
       lease.signal,
       markPreEffectFailure,
@@ -252,17 +239,24 @@ export async function processWorkerJob(
           result.error ?? 'Job failed after exhausting retries',
           'job.retries_exhausted',
         );
-        await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
-        recordSharedWorkerMetrics(
-          { activeJobs: context.activeJobs.size, processedJobs: 0, failedJobs: 1 },
-          { [WorkerAttributes.WORKER_ID]: context.workerId },
-        );
-        const failed = await settleExecutionCompletion(context.executionState, executionId!, {
+        const completion = {
           status: 'failed',
           exitCode: result.exitCode ?? 1,
           result: result.result ?? undefined,
           error: result.error ?? undefined,
-        });
+        } as const;
+        if (settlement.run) await settleFailedRun(settlement, claim, record, true, completion);
+        else await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
+        recordSharedWorkerMetrics(
+          { activeJobs: context.activeJobs.size, processedJobs: 0, failedJobs: 1 },
+          { [WorkerAttributes.WORKER_ID]: context.workerId },
+        );
+        if (settlement.run) return result;
+        const failed = await settleExecutionCompletion(
+          context.executionState,
+          executionId!,
+          completion,
+        );
         if (!failed.settled) throw failed.error;
 
         return result;
@@ -278,14 +272,21 @@ export async function processWorkerJob(
       return;
     }
 
-    await recordJobFailureBestEffort(
-      context.workerId,
-      message.jobId,
-      message.topic ?? DEFAULT_TOPIC,
-      context.executionState,
-      executionId,
-      error,
+    const completion = failureCompletion(error);
+    console.error(
+      `[Worker ${context.workerId}] Job '${jobId}' ${completion.status}:`,
+      completion.error,
     );
+    // An accepted run gets its one outcome below, or none while its message comes back.
+    if (!settlement.run) {
+      await recordExecutionFailureBestEffort(
+        context.workerId,
+        'job failure state',
+        context.executionState,
+        executionId,
+        completion,
+      );
+    }
     const currentClaim = claimState.claim;
     const requeue =
       (currentClaim !== undefined && !currentClaim.claimed && !currentClaim.alreadyApplied) ||
@@ -294,29 +295,22 @@ export async function processWorkerJob(
       lease.lost ||
       context.shutdownSignal?.aborted ||
       error instanceof Error && error.name === 'ShutdownError' ||
-      writingDeadLetter || terminalRecorded;
+      writingDeadLetter || terminalRecorded ||
+      endedWithoutOutcome(settlement, executionId, error);
     try {
       if (requeue) {
         await requeueOrThrow(queueContext, lease, error, attemptFailed);
         return;
       }
-      if (!executionId) {
-        await recordRefusedExecutionBestEffort(context.workerId, context.executionState, {
-          id: message.executionId,
-          jobId,
-          topic: message.topic ?? DEFAULT_TOPIC,
-          triggeredBy,
-          payload,
-          correlationId,
-        }, error);
-      }
-      if (!(error instanceof Error && error.name === 'AbortError')) {
+      if (completion.status !== 'cancelled') {
         await deadLetter(
-          error instanceof Error ? error.message : String(error),
-          error instanceof Error && error.name === 'TimeoutError'
-            ? 'job.timeout'
-            : 'job.execution_failed',
+          completion.error ?? '',
+          completion.status === 'timeout' ? 'job.timeout' : 'job.execution_failed',
         );
+      }
+      if (settlement.run) {
+        const started = executionId !== undefined;
+        await settleFailedRun(settlement, currentClaim!, record, started, completion);
       }
     } finally {
       if (currentClaim?.claimed && !executionSucceeded) {
@@ -337,187 +331,4 @@ export async function processWorkerJob(
       }
     }
   }
-}
-
-/** Process a queued task message. */
-export async function processWorkerTask(
-  context: WorkerDispatchContext,
-  message: TaskMessage,
-  queueContext?: MessageContext,
-): Promise<void> {
-  const { taskId, payload, correlationId } = message;
-  const traceHeaders = getMessageTraceHeaders(message, queueContext);
-  const triggeredBy = normalizeTriggeredBy(message.triggeredBy);
-  const topic = message.topic ?? DEFAULT_TOPIC;
-  let executionId: string | undefined;
-  let executionSucceeded = false;
-  const claimState = createDeliveryClaimState();
-  const markPreEffectFailure = (): void => {
-    claimState.preEffectPersistenceFailure = true;
-  };
-  const lease = new WorkerDeliveryLease(queueContext, context.shutdownSignal);
-  const settlement = createWorkerSettlementContext(
-    context,
-    'task',
-    taskId,
-    queueContext,
-    lease,
-  );
-
-  try {
-    await lease.start();
-    const taskDef = await requireEnabledTargetOrRecover(
-      await context.taskRegistry.get(taskId),
-      'Task',
-      settlement,
-      message,
-      claimState,
-    );
-    if (!taskDef) return;
-
-    workerJobLogger.debug('Processing task {taskId}', {
-      workerId: context.workerId,
-      taskId,
-      taskName: taskDef.name ?? taskId,
-      triggeredBy,
-    });
-
-    const acquired = await acquireOrRecoverDelivery(
-      settlement,
-      message.idempotencyKey,
-      payload,
-      claimState,
-    );
-    if (acquired.status !== 'claimed') {
-      if (acquired.status !== 'handled') {
-        recordIdempotentSkip(context, 'task', taskId, taskDef.name ?? taskId, acquired.claim);
-        if (acquired.status === 'conflict') {
-          throw new Error(`Task '${taskId}' is already being processed`);
-        }
-      }
-      return;
-    }
-    const { resolvedKey, claim } = acquired;
-
-    const execution = await createExecutionWithRetry(
-      context.executionState,
-      {
-        id: message.executionId,
-        concept: 'task',
-        jobId: taskId,
-        topic,
-        triggeredBy,
-        payload,
-        correlationId,
-        traceparent: traceHeaders['traceparent'],
-        tracestate: traceHeaders['tracestate'],
-      },
-      lease.signal,
-      markPreEffectFailure,
-    );
-
-    executionId = execution.id;
-    await startExecutionWithVerification(
-      context.executionState,
-      executionId,
-      lease.signal,
-      markPreEffectFailure,
-    );
-
-    const result = await context.taskExecutor.execute(taskDef, {
-      env: {
-        TASK_ID: taskId,
-        ...(payload ? { TASK_PAYLOAD: JSON.stringify(payload) } : {}),
-      },
-      timeout: taskDef.timeout,
-      signal: lease.signal,
-      ...toSubprocessTraceOptions(resolveSubprocessTraceHeaders(traceHeaders), correlationId),
-    });
-
-    lease.assertOwned();
-    if (result.success) {
-      executionSucceeded = true;
-      claimState.settlementRecoveryFault = true;
-      const settled = await settleOrRecoverPostEffect(settlement, resolvedKey, claim, executionId, {
-        status: 'completed',
-        exitCode: result.exitCode ?? 0,
-        result: result.result ?? undefined,
-        error: result.error ?? undefined,
-      });
-      claimState.settlementRecoveryFault = false;
-      if (settled.outcome !== 'completed') return;
-      workerJobLogger.debug('Task {taskId} completed', {
-        workerId: context.workerId,
-        taskId,
-        taskName: taskDef.name ?? taskId,
-        duration: result.duration,
-      });
-      return;
-    }
-
-    const failed = await settleExecutionCompletion(context.executionState, executionId, {
-      status: 'failed',
-      exitCode: result.exitCode ?? 1,
-      result: result.result ?? undefined,
-      error: result.error ?? undefined,
-    });
-    if (!failed.settled) throw failed.error;
-    await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
-    console.error(`[Worker ${context.workerId}] Task '${taskId}' failed in ${result.duration}ms`);
-  } catch (error) {
-    if (isQueueReceiptRetainedError(error) || claimState.settlementRecoveryFault) {
-      throw error;
-    }
-    if (executionSucceeded) {
-      logPostEffectSettlementFailure(context.workerId, 'Task', taskId, undefined, error);
-      if (!queueContext) throw error;
-      return;
-    }
-
-    const currentClaim = claimState.claim;
-    if (currentClaim?.claimed) {
-      await releaseClaimWithRetry(context.idempotency, currentClaim.key, currentClaim.token);
-    }
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error(`[Worker ${context.workerId}] Task '${taskId}' failed:`, errorMessage);
-
-    await recordExecutionFailureBestEffort(
-      context.workerId,
-      'task failure',
-      context.executionState,
-      executionId,
-      { status: 'failed', exitCode: 1, error: errorMessage },
-    );
-    if (
-      lease.signal.aborted || claimState.preEffectPersistenceFailure ||
-      (claimState.claimAttempted && !currentClaim) ||
-      (currentClaim && !currentClaim.claimed && !currentClaim.alreadyApplied)
-    ) {
-      await requeueOrThrow(queueContext, lease, error, false);
-    } else if (!executionId) {
-      await recordRefusedExecutionBestEffort(context.workerId, context.executionState, {
-        id: message.executionId,
-        concept: 'task',
-        jobId: taskId,
-        topic,
-        triggeredBy,
-        payload,
-        correlationId,
-      }, error);
-    }
-  } finally {
-    await lease.stop();
-  }
-}
-
-async function requeueOrThrow(
-  queueContext: MessageContext | undefined,
-  lease: WorkerDeliveryLease,
-  error: unknown,
-  attemptFailed: boolean,
-): Promise<void> {
-  if (!queueContext) throw error;
-  const shutdown = !attemptFailed && error === lease.signal.reason &&
-    error instanceof Error && error.name === 'ShutdownError';
-  await queueContext.nack({ requeue: true, ...(shutdown ? { preserveDeliveryCount: true } : {}) });
 }

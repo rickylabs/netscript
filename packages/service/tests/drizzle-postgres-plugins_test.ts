@@ -944,6 +944,22 @@ Deno.test({
         assertEquals(wReplay.deduplicated, true);
         assertEquals(enqueuedCount, 1);
 
+        // The outcome of an accepted run outlives the usual lifetime of a marker.
+        const accepted = {
+          concept: 'job',
+          targetId: 'job-invoice',
+          idempotencyKey: 'run',
+        } as const;
+        const running = await workerIdem.claim({ ...accepted, messageId: 'message-1' });
+        await workerIdem.markApplied(running.key, 1, running.token, {
+          executionId: 'run-1',
+          keepUntil: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+        await workerIdem.clearPendingCompletion?.(running.key, 'run-1');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const repeated = await workerIdem.claim({ ...accepted, messageId: 'message-2' });
+        assertEquals([repeated.claimed, repeated.alreadyApplied], [false, true]);
+
         // 1D. Triggers event store + idempotency + DLQ + W4 Realtime (pk, lsn) deduplication & crash safety
         const triggerEvents = createDrizzlePostgresTriggerEventStore(pluginDb.spaces.ns_triggers);
         const triggerIdem = createDrizzlePostgresTriggerIdempotency(pluginDb.spaces.ns_triggers);

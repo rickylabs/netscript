@@ -19,7 +19,20 @@ export function createDefaultJobDeadLetterStore(queueName = 'jobs'): JobDeadLett
   });
 }
 
-/** Persist one exhausted job idempotently before its transport may acknowledge it. */
+/**
+ * Message a replay enqueues. An accepted run keeps the outcome it has, so its replay is a new run:
+ * the message drops the run id and the key of the caller, and gets a key of its own.
+ */
+function replayMessage(message: JobMessage): JobMessage {
+  if (!message.executionId) return message;
+  const { executionId, acceptedUntil: _, ...replay } = message;
+  return { ...replay, idempotencyKey: `replay:${executionId}` } as JobMessage;
+}
+
+/**
+ * Persist one exhausted job idempotently before its transport may acknowledge it. The record of an
+ * accepted run has the run id as its message id.
+ */
 export async function recordJobDeadLetter(
   store: JobDeadLetterStorePort,
   message: JobMessage,
@@ -33,17 +46,18 @@ export async function recordJobDeadLetter(
   }>,
 ): Promise<void> {
   const failedAt = new Date().toISOString();
-  const messageId = options.queueContext?.messageId ?? (await resolveWorkerIdempotencyKey({
-    concept: 'job',
-    targetId: message.jobId,
-    idempotencyKey: message.idempotencyKey,
-    messageId: options.executionId,
-    payload: message.payload,
-  })).key;
+  const messageId = message.executionId ?? options.queueContext?.messageId ??
+    (await resolveWorkerIdempotencyKey({
+      concept: 'job',
+      targetId: message.jobId,
+      idempotencyKey: message.idempotencyKey,
+      messageId: options.executionId,
+      payload: message.payload,
+    })).key;
   await store.append({
     messageId,
     queueName: options.queueName,
-    payload: message,
+    payload: replayMessage(message),
     headers: {
       ...options.queueContext?.headers,
       ...(message.traceparent ? { traceparent: message.traceparent } : {}),

@@ -18,7 +18,6 @@ import type {
   WorkerExecutionState,
 } from '../../worker/worker-options.ts';
 import {
-  buildWorkerClaimInput,
   clearPendingCompletionBestEffort,
   type ReadableExecutionState,
   requireSettledWrite,
@@ -42,6 +41,7 @@ import {
   type WorkerSettlementContext,
   type WorkerSettlementRecoveryTracker,
 } from './settlement-latch.ts';
+import { deliveryClaimInput } from './settlement-context.ts';
 
 /** Mutable dispatch tracking flags updated during claim acquisition and recovery. */
 export interface DeliveryClaimState {
@@ -86,7 +86,11 @@ export type DeliveryRecoveryHooks = Readonly<{
 /** Result of pre-claim latch inspection, atomic claim, and unclaimed recovery handling. */
 export type AcquiredDeliveryOutcome =
   | Readonly<{ status: 'claimed'; resolvedKey: string; claim: WorkerIdempotencyClaim }>
-  | Readonly<{ status: 'handled' }>
+  | Readonly<{
+    status: 'handled';
+    /** The message went back to the queue, because an outcome could not be stored. */
+    deferred?: boolean;
+  }>
   | Readonly<{ status: 'skip'; claim: WorkerIdempotencyClaim }>
   | Readonly<{ status: 'conflict'; claim: WorkerIdempotencyClaim }>;
 
@@ -101,13 +105,7 @@ export async function acquireOrRecoverDelivery(
   state: DeliveryClaimState,
   hooks: DeliveryRecoveryHooks,
 ): Promise<AcquiredDeliveryOutcome> {
-  const claimInput = buildWorkerClaimInput(
-    context.concept,
-    context.targetId,
-    idempotencyKey,
-    payload,
-    context.queueContext,
-  );
+  const claimInput = deliveryClaimInput(context, idempotencyKey, payload);
   state.settlementRecoveryFault = true;
   const latched = await hooks.checkLatched(context, claimInput);
   state.settlementRecoveryFault = false;
@@ -133,7 +131,7 @@ export async function acquireOrRecoverDelivery(
       continue;
     }
     if (unclaimed === 'quarantined' || unclaimed === 'already_applied_deferred') {
-      return { status: 'handled' };
+      return { status: 'handled', deferred: unclaimed === 'already_applied_deferred' };
     }
     return unclaimed === 'active_conflict'
       ? { status: 'conflict', claim }
@@ -154,13 +152,7 @@ export async function recoverExistingSettlementBeforeReject(
   state: DeliveryClaimState,
   hooks: DeliveryRecoveryHooks,
 ): Promise<boolean> {
-  const claimInput = buildWorkerClaimInput(
-    context.concept,
-    context.targetId,
-    idempotencyKey,
-    payload,
-    context.queueContext,
-  );
+  const claimInput = deliveryClaimInput(context, idempotencyKey, payload);
   state.settlementRecoveryFault = true;
   const latched = await hooks.checkLatched(context, claimInput);
   state.settlementRecoveryFault = false;
@@ -256,13 +248,15 @@ export async function repairAppliedExecutionOnRedelivery(
   const completion = resolveCompletionPayload(pending?.completion, claim.appliedMetadata);
   const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
   const currentMessageId = context.queueContext?.messageId;
+  // An accepted run is never new work once it was applied, whichever message brings it.
+  const sameRun = context.run?.id === targetExecutionId;
   // A settled (terminal) row is new work for any caller that cannot prove it is the owner.
-  const distinctReceipt = Boolean(
+  const distinctReceipt = !sameRun && Boolean(
     claim.pendingCompletionOnly && (!owner || !currentMessageId || owner !== currentMessageId),
   );
   // A running row is repaired for its owner; only a provably different receipt runs afterwards.
   // Two absent message IDs (direct re-invocation) stay conservative and never replay.
-  const provablyDistinctReceipt = Boolean(
+  const provablyDistinctReceipt = !sameRun && Boolean(
     claim.pendingCompletionOnly && !isSameReceipt(owner, currentMessageId),
   );
 
@@ -422,7 +416,8 @@ export async function repairAppliedExecutionOnRedelivery(
       idempotencyKey: claim.key,
       phase: 'execution_complete',
       failureClass: 'repaired',
-      message: 'Repaired stranded running execution to completed on alreadyApplied redelivery.',
+      message:
+        `Repaired stranded running execution to ${completion.status} on alreadyApplied redelivery.`,
     },
     'repaired',
   );

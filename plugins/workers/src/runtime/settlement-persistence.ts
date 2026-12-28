@@ -10,10 +10,8 @@
 import type {
   WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
-  WorkerIdempotencyInput,
   WorkerIdempotencyPort,
 } from '@netscript/plugin-workers-core/runtime';
-import type { MessageContext } from '@netscript/queue';
 import type {
   WorkerCompleteExecutionOptions,
   WorkerCreateExecutionOptions,
@@ -78,25 +76,9 @@ export interface SettleAppliedExecutionInput {
   readonly claim: WorkerIdempotencyClaim;
   readonly executionId: string;
   readonly completion: WorkerCompleteExecutionOptions;
+  /** ISO time until which the applied marker has to stay at least. */
+  readonly keepUntil?: string;
   readonly signal?: AbortSignal;
-}
-
-/** Build a normalized idempotency claim input for one job or task delivery. */
-export function buildWorkerClaimInput(
-  concept: 'job' | 'task',
-  targetId: string,
-  idempotencyKey: string | undefined,
-  payload: Record<string, unknown> | undefined,
-  queueContext?: MessageContext,
-): WorkerIdempotencyInput {
-  return {
-    concept,
-    targetId,
-    idempotencyKey,
-    messageId: queueContext?.messageId,
-    deliveryCount: queueContext?.deliveryCount,
-    payload,
-  };
 }
 
 /**
@@ -228,12 +210,15 @@ function missingRow(executionId: string): SettlementOutcome<WorkerExecutionRecor
 export function buildAppliedMarkerMetadata(
   executionId: string,
   completion: WorkerCompleteExecutionOptions,
+  keepUntil?: string,
 ): WorkerIdempotencyAppliedMetadata {
   return {
     executionId,
     exitCode: completion.exitCode,
     result: completion.result,
     error: completion.error,
+    ...(completion.status === 'completed' ? {} : { status: completion.status }),
+    ...(keepUntil ? { keepUntil } : {}),
   };
 }
 
@@ -295,7 +280,11 @@ export async function clearPendingCompletionBestEffort(
 export async function settleAppliedExecution(
   input: SettleAppliedExecutionInput,
 ): Promise<AppliedExecutionSettlementOutcome> {
-  const metadata = buildAppliedMarkerMetadata(input.executionId, input.completion);
+  const metadata = buildAppliedMarkerMetadata(
+    input.executionId,
+    input.completion,
+    input.keepUntil,
+  );
   const applied = await settleWriteWithVerification(
     () => input.idempotency.markApplied(input.claim.key, undefined, input.claim.token, metadata),
     { signal: input.signal },
@@ -344,69 +333,18 @@ export async function releaseClaimWithRetry(
   }
 }
 
-/** Log and best-effort persist a job failure, timeout, or cancellation status. */
-export async function recordJobFailureBestEffort(
-  workerId: string,
-  jobId: string,
-  topic: string | undefined,
-  executionState: WorkerExecutionState,
-  executionId: string | undefined,
-  error: unknown,
-): Promise<void> {
-  const errorMessage = error instanceof Error ? error.message : String(error);
+/** Result of a job whose handler threw: a timeout, a cancellation or a failure. */
+export function failureCompletion(error: unknown): WorkerCompleteExecutionOptions {
   const cause = error instanceof Error ? error.name : undefined;
-  const status = cause === 'TimeoutError'
-    ? 'timeout'
-    : cause === 'ShutdownError' || cause === 'AbortError'
-    ? 'cancelled'
-    : 'failed';
-  console.error(`[Worker ${workerId}] Job '${jobId}' ${status}:`, errorMessage);
-  if (topic) {
-    await recordExecutionFailureBestEffort(
-      workerId,
-      'job failure state',
-      executionState,
-      executionId,
-      {
-        status,
-        exitCode: 1,
-        error: errorMessage,
-      },
-    );
-  }
-}
-
-/**
- * Leave a failed record for a delivery that ended before its execution started, such as a job that
- * was disabled meanwhile. The caller who triggered it already holds this id and has to find out.
- */
-export async function recordRefusedExecutionBestEffort(
-  workerId: string,
-  executionState: WorkerExecutionState,
-  options: WorkerCreateExecutionOptions,
-  error: unknown,
-): Promise<void> {
-  if (options.id === undefined) return;
-  try {
-    await createExecutionWithRetry(executionState, options);
-  } catch (stateError) {
-    console.error(
-      `[Worker ${workerId}] Failed to record refused execution:`,
-      stateError instanceof Error ? stateError.message : String(stateError),
-    );
-    return;
-  }
-  await recordExecutionFailureBestEffort(
-    workerId,
-    'refused execution',
-    executionState,
-    options.id,
-    {
-      status: 'failed',
-      exitCode: 1,
-      error: error instanceof Error ? error.message : String(error),
-    },
-  );
+  return {
+    status: cause === 'TimeoutError'
+      ? 'timeout'
+      : cause === 'ShutdownError' || cause === 'AbortError'
+      ? 'cancelled'
+      : 'failed',
+    exitCode: 1,
+    error: error instanceof Error ? error.message : String(error),
+  };
 }
 
 /**

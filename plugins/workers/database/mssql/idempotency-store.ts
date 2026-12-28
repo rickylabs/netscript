@@ -6,6 +6,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import {
+  resolveAppliedTtlMs,
   resolveWorkerIdempotencyKey,
   type WorkerIdempotencyAppliedMetadata,
   type WorkerIdempotencyClaim,
@@ -240,9 +241,9 @@ export function createDrizzleMssqlWorkerIdempotency(
       token?: string,
       metadata?: WorkerIdempotencyAppliedMetadata,
     ): Promise<void> {
-      const ttlMs = expiryMs('markApplied ttlMs', ttl);
       const storageKey = await toMssqlWorkerStorageKey(key);
       const now = nowFn();
+      const ttlMs = resolveAppliedTtlMs(expiryMs('markApplied ttlMs', ttl), metadata, now);
       const expiresAt = new Date(now.getTime() + ttlMs);
       const trackPending = Boolean(metadata?.executionId);
       const metaJson = metadata ? serializeJsonString(metadata) : null;

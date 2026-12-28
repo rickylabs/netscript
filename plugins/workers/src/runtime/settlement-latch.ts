@@ -5,7 +5,7 @@
  * @module
  */
 
-import { type MessageContext, QueueReceiptRetainedError } from '@netscript/queue';
+import { QueueReceiptRetainedError } from '@netscript/queue';
 import type {
   WorkerIdempotencyClaim,
   WorkerIdempotencyPort,
@@ -15,14 +15,18 @@ import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import { recordWorkerSettlementMetrics } from '@netscript/telemetry/instrumentation';
 import type {
   WorkerCompleteExecutionOptions,
-  WorkerDispatchContext,
   WorkerExecutionState,
   WorkerSettlementHealth,
   WorkerSettlementIncident,
 } from '../../worker/worker-options.ts';
 import type { SettlementFailureClass } from './settlement-persistence.ts';
 import { WORKER_SETTLEMENT_QUARANTINE_REASON } from './settlement-payload.ts';
+import type { WorkerSettlementContext } from './settlement-context.ts';
 
+export {
+  createWorkerSettlementContext,
+  type WorkerSettlementContext,
+} from './settlement-context.ts';
 export {
   boundCompletionForPersistence,
   boundResultForPersistence,
@@ -33,20 +37,6 @@ export {
 
 const INITIAL_LATCH_PUMP_DELAY_MS = 150;
 const MAX_LATCH_PUMP_DELAY_MS = 2_000;
-
-/** Input shared by pre-claim latch handling and post-effect settlement recovery. */
-export interface WorkerSettlementContext {
-  readonly workerId: string;
-  readonly concept: 'job' | 'task';
-  readonly targetId: string;
-  readonly idempotency: WorkerIdempotencyPort;
-  readonly executionState: WorkerExecutionState;
-  readonly queueContext?: MessageContext;
-  readonly signal?: AbortSignal;
-  readonly shutdownSignal?: AbortSignal;
-  /** Resolves when the delivery that owns this context has finished dispatching. */
-  readonly deliveryEnded?: Promise<void>;
-}
 
 /** Pending Case (a) completion payload retained in-process as fallback for custom stores. */
 export interface PendingExecutionCompletion {
@@ -87,6 +77,8 @@ export interface LatchedUnpersistedEffect {
   readonly failureClass: SettlementFailureClass;
   readonly initialError: unknown;
   readonly messageId?: string;
+  /** ISO time until which the applied marker has to stay at least. */
+  readonly keepUntil?: string;
   readonly skipMarkAppliedRetry: boolean;
   appliedMarkerPersisted: boolean;
   quarantineMarkerPersisted: boolean;
@@ -327,27 +319,6 @@ export function logStructuredSettlementError(
   } catch {
     // Secondary diagnostic sink errors must never alter settlement outcomes.
   }
-}
-
-/** Build the per-delivery settlement context shared by job and task dispatchers. */
-export function createWorkerSettlementContext(
-  context: WorkerDispatchContext,
-  concept: 'job' | 'task',
-  targetId: string,
-  queueContext: MessageContext | undefined,
-  lease: Readonly<{ signal: AbortSignal; ended?: Promise<void> }>,
-): WorkerSettlementContext {
-  return {
-    workerId: context.workerId,
-    concept,
-    targetId,
-    idempotency: context.idempotency,
-    executionState: context.executionState,
-    queueContext,
-    signal: lease.signal,
-    shutdownSignal: context.shutdownSignal,
-    ...(lease.ended ? { deliveryEnded: lease.ended } : {}),
-  };
 }
 
 /** Format an unknown thrown value into a concise diagnostic string. */
