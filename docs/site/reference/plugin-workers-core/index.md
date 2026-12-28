@@ -28,7 +28,7 @@ the core directly for custom hosts, libraries and tests.
 | `@netscript/plugin-workers-core/workflow` | `./src/workflow/mod.ts` | The workflow builder, workflow events, workflow clock, and an in-memory workflow state store. |
 | `@netscript/plugin-workers-core/registry` | `./src/registry/mod.ts` | KV-backed job and task registries with their filter and selector types. |
 | `@netscript/plugin-workers-core/state` | `./src/state/mod.ts` | Execution state: records, statuses, trigger types, and the KV execution state store. |
-| `@netscript/plugin-workers-core/stores` | `./src/stores/mod.ts` | The KV-backed worker idempotency store and its atomic KV primitives. |
+| `@netscript/plugin-workers-core/stores` | `./src/stores/mod.ts` | The KV-backed worker idempotency store, its trigger receipts and its atomic KV primitives. |
 | `@netscript/plugin-workers-core/streams` | `./src/streams/mod.ts` | Durable stream projection of executions and jobs (`workersStreamSchema`, `createWorkersStreamProducer`, the mutation hook). |
 | `@netscript/plugin-workers-core/shutdown` | `./src/shutdown/mod.ts` | `ShutdownManager` and the resource/report types behind graceful drain. |
 | `@netscript/plugin-workers-core/schemas` | `./src/domain/public-schema.ts` | Public structural schemas for worker definitions. |
@@ -191,6 +191,27 @@ Workers API runs router does not expose an operator cancel operation; caller sig
 here describes custom in-process dispatch, not an HTTP cancel endpoint. Other execution modes
 require their own propagation verification.
 
+### Trigger receipts
+
+`KvWorkerIdempotencyStore.acceptTrigger(input, enqueue, { delayMs })` from
+`@netscript/plugin-workers-core/stores` gives one trigger its `WorkerTriggerReceipt`: the
+`executionId` of the run and the `acceptedAt` time. The workers API calls it for `triggerJob` and
+`triggerTask`.
+
+- Without an `idempotencyKey` every call is a new run.
+- With a key, the store saves the receipt before it calls `enqueue`. A later call with the same job
+  or task, key and payload returns that receipt. It calls `enqueue` again only when the first call
+  did not confirm that the message reached the queue. Both messages carry one execution id and one
+  key, so the worker runs one of them.
+- The same key with another payload returns `null`. The order of object keys does not matter.
+- A key belongs to one job or task. The same key for another target is another run.
+- The receipt stays for `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS` (default seven days) plus
+  `delayMs`. After that the key starts a new run.
+- A key whose run failed still returns the first receipt. Use a new key to run the work again.
+
+The worker saves the execution under the `executionId` of the message. A worker that refuses the
+message, for example because the job is disabled, saves a `failed` execution with the reason.
+
 ## Checked command sink
 
 Register branded job/task targets with `createWorkerCommandOutboxSink`; delivery topic selects the
@@ -201,9 +222,20 @@ No queue or progress protocol is added. Cancellation is cooperative. The relay p
 window and worker effect-to-applied-marker window both permit redelivery; downstream work must be
 independently idempotent. Construction needs no permissions; supplied clients own theirs.
 
+`createWorkerCommandClient(client)` turns a typed service client of the workers contract into the
+`workers` option of the sink. It sends the dedupe key as `idempotencyKey`, passes the abort signal in
+the call context, and returns `acceptedAt` as a `Date`. The payload of a worker command is an object
+or `null`; the client refuses other payloads with `CommandRelayError('rejected')`.
+[Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)
+shows it in a relay.
+
 | Symbol                          | Kind       | Description                                                               |
 | ------------------------------- | ---------- | ------------------------------------------------------------------------- |
 | `createWorkerCommandOutboxSink` | function   | Compose a checked existing-worker boundary sink.                          |
+| `createWorkerCommandClient`     | function   | Connect a typed workers service client to the sink.                       |
+| `WorkerTriggerClient`           | interface  | `triggerJob` and `triggerTask` of a typed workers service client.         |
+| `WorkerTriggerRequest`          | type alias | Trigger input that the client sends.                                      |
+| `WorkerTriggerCallOptions`      | type alias | Call context with the abort signal.                                       |
 | `WorkerCommandTarget`           | type alias | Registered branded job/task target.                                       |
 | `WorkerCommandMetadata`         | type alias | Stable dedupe, correlation and W3C propagation.                           |
 | `WorkerJobCommandRequest`       | type alias | Selected branded job and decoded payload.                                 |

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `schema` to `PostgresCommandStoreOptions` and `bindPostgresCommandOutbox` for command tables
+  outside the `search_path` of the connection. The stores check the name and quote it in every
+  statement.
+- A relay without `recovery` skips parked outbox rows.
+
 - Prisma transaction admission failures with code `P2028` and no SQLSTATE are retryable
   before callback entry. The same code at commit remains non-retryable.
 

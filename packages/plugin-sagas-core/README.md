@@ -298,8 +298,9 @@ The sagas plugin contributes the `ns_sagas` Drizzle space (including `netscript_
 index predicates.
 
 Use `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the
-background retention job. Pass `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`,
-a finite `transactionTimeoutMs`, and the saga groups' completed-days policy as
+background retention job. Pass the `transactions` of `createPostgresCommandClient`, a finite
+`transactionTimeoutMs`, the `schema` of the tables (`nsSagasSpace.namespace` from
+`@netscript/plugin-sagas/database/postgres`), and the saga groups' completed-days policy as
 `completedRetentionDaysBySaga` (seven-day default), persisting `nextCursor` between invocations.
 Each page examines/deletes at most 100 rows per family. Pending/leased outbox records and active
 saga markers survive; terminal marker age starts at completion, and deletion rechecks fresh state.

@@ -43,6 +43,21 @@ with `dehydrateQueryClient()` from `@netscript/fresh/query`. Fresh now requires 
 inside `QueryIsland`. In a loader, create a client for each request with `createSsrQueryClient()`
 from `@netscript/fresh/query/ssr`.
 
+## Worker triggers and the saga outbox
+
+`triggerJob` and `triggerTask` now also return `runId` and `acceptedAt`, and both accept an
+`idempotencyKey`. Update the workers API and the background workers together: a worker of the
+previous release records a run under another id. Add both fields to test doubles that implement the
+workers contract. [Trigger a job from a typed client](/background-processing/workers/#trigger-a-job-from-a-typed-client)
+shows the call.
+
+Run `netscript db migrate` to prepare the PostgreSQL outbox of the sagas plugin for the recovery
+relay. [Outbox migrations](/reference/sagas/#outbox-migrations) lists each step, its lock and the
+order for a large table. The migrations accept a table whose recovery columns you added by hand.
+Then replace your own worker client with `createWorkerCommandClient`, and replace the `search_path`
+of the relay connection with the `schema` option:
+[Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service).
+
 ## Charts
 
 Run `netscript ui:migrate charts --project-root apps/dashboard --dry-run`, then apply the reviewed

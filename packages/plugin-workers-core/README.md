@@ -213,16 +213,29 @@ settlement. Native worker progress remains in the execution stream, with no rela
 
 ```ts
 import { defineJob } from '@netscript/plugin-workers-core';
-import { createWorkerCommandOutboxSink } from '@netscript/plugin-workers-core/integration/commands';
+import {
+  createWorkerCommandClient,
+  createWorkerCommandOutboxSink,
+} from '@netscript/plugin-workers-core/integration/commands';
 import type {
-  WorkerCommandClientPort,
   WorkerCommandTarget,
+  WorkerTriggerClient,
 } from '@netscript/plugin-workers-core/integration/commands';
 const job = defineJob('send-email').entrypoint('jobs/send-email.ts').build();
-declare const workers: WorkerCommandClientPort;
+// createServiceClient({ contract: workersContract, serviceName: 'workers-api', routerName: 'workers' })
+declare const client: WorkerTriggerClient;
 const targets = new Map<string, WorkerCommandTarget>([[job.id, { kind: 'job', id: job.id }]]);
-const sink = createWorkerCommandOutboxSink({ id: 'workers', workers, targets });
+const sink = createWorkerCommandOutboxSink({
+  id: 'workers',
+  workers: createWorkerCommandClient(client),
+  targets,
+});
 ```
+
+`createWorkerCommandClient` sends the dedupe key as the `idempotencyKey` of the trigger. The workers
+API answers a repeated key with the first `runId` and `acceptedAt`, so a command that the relay sends
+twice is one run. `KvWorkerIdempotencyStore.acceptTrigger` keeps that receipt for seven days after
+the delay of the trigger, or for `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`.
 
 Worker applied keys provide at-least-once delivery with an applied-key guard window. A crash after
 an external effect and before `markApplied` can repeat that effect. One effective downstream

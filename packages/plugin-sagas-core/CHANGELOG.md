@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `schema` to the options of `createPostgresSagaCommandRetention`.
 - Add `createPrismaSagaCommandRetention` for bounded, cursor-based PostgreSQL outbox/replay cleanup,
   preserving active saga markers and leases with per-saga terminal-completion windows.
 

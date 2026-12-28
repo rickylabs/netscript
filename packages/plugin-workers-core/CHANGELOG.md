@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `triggerJob` and `triggerTask` return `runId` and `acceptedAt` and accept an `idempotencyKey`.
+  `triggerTask` also accepts `traceparent` and `tracestate`. Implementations of the contract and
+  test doubles must return both new fields.
+- Add `KvWorkerIdempotencyStore.acceptTrigger`, which keeps the receipt of a keyed trigger, and an
+  `id` option for `KvExecutionState.create`.
+- Add `createWorkerCommandClient`, which connects a typed workers service client to the command
+  outbox sink.
 - Publish factory-owned discovery axes and exclusions through `./discovery`.
 - Add bounded bytes/JSON stdin to task builders and execution options; close stdin after delivery
   and use null stdin when no payload is supplied.

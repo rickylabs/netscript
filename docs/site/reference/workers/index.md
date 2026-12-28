@@ -159,8 +159,18 @@ request-body `id` is optional and ignored, and a missing id returns a typed `VAL
 
 | Procedure | Route | Input (`JobTriggerInput` / `TaskTriggerInput`) | Output |
 | --- | --- | --- | --- |
-| `triggerJob` | `POST /jobs/{id}/trigger` | `{ id, payload?, priority?, delay?, correlationId?, traceparent?, tracestate? }` | `{ jobId, triggered }` |
-| `triggerTask` | `POST /tasks/{id}/trigger` | `{ id, payload?, priority?, delay?, correlationId? }` | `{ taskId, triggered }` |
+| `triggerJob` | `POST /jobs/{id}/trigger` | `{ id, payload?, priority?, delay?, correlationId?, traceparent?, tracestate?, idempotencyKey? }` | `{ jobId, triggered, runId, acceptedAt }` |
+| `triggerTask` | `POST /tasks/{id}/trigger` | `{ id, payload?, priority?, delay?, correlationId?, traceparent?, tracestate?, idempotencyKey? }` | `{ taskId, triggered, runId, acceptedAt }` |
+
+`runId` is the execution id. Pass it as `executionId` to `getExecution` for a job and to
+`getTaskExecution` for a task. The execution exists as soon as a worker takes the message from the
+queue; until then both answer `NOT_FOUND`. `acceptedAt` is an ISO 8601 string.
+
+`idempotencyKey` holds 1 to 256 characters. The same key and payload return the first `runId` and
+`acceptedAt`, and the work runs once. The same key with another payload is a `VALIDATION_ERROR` on
+the field `idempotencyKey`. The API remembers a key for seven days after its `delay`;
+[trigger receipts](/reference/plugin-workers-core/#trigger-receipts) describes the rules and the
+setting.
 
 See the [background jobs guide](/background-processing/workers/#trigger-a-job-from-a-typed-client)
 for the typed-client walkthrough.

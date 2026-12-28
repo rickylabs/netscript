@@ -180,6 +180,14 @@ a PostgreSQL connection string (and optional `searchPath`) to obtain a lazy pool
 `transactions` (for callback-bound stores), `root` (for LISTEN/NOTIFY and recovery probes), and
 `close()` / `[Symbol.asyncDispose]()`. Supply `client.transactions` and a finite
 `transactionTimeoutMs` to `createPostgresCommandStore` or `createPostgresCommandOutboxRelayStore`.
+
+Both stores and `bindPostgresCommandOutbox` take an optional `schema`. It names the PostgreSQL
+schema of `netscript_command_receipt`, `netscript_command_audit` and `netscript_command_outbox`, and
+the store quotes it in every statement. Without it, PostgreSQL resolves the tables through the
+`search_path` of the connection. A value that does not match `[A-Za-z_][A-Za-z0-9_]{0,62}` throws a
+`TypeError` before the first query. For the outbox of the sagas plugin pass `nsSagasSpace.namespace`
+from `@netscript/plugin-sagas/database/postgres`.
+
 The fixture in `packages/database/tests/fixtures/command-store/` provides the SQL checks and
 indexes. See the [command store](/services-sdk/commands/#put-every-database-write-on-the-supplied-transaction)
 and [outbox relay](/services-sdk/command-relay/#compose-one-relay-in-your-existing-backend) guides.
@@ -190,7 +198,7 @@ and [outbox relay](/services-sdk/command-relay/#compose-one-relay-in-your-existi
 | `PostgresCommandClientHandle` | interface | `interface PostgresCommandClientHandle` | Lifecycle handle exposing `transactions`, `root`, `close()`, and `[Symbol.asyncDispose]()`. |
 | `PostgresCommandClientOptions` | interface | `interface PostgresCommandClientOptions` | Connection string, pool sizing, `searchPath`, and timeout options. |
 | `createPostgresCommandStore` | function | `function createPostgresCommandStore(transactions, options): CommandStorePort` | Create a PostgreSQL command store bound to a `TransactionClientPort`. |
-| `PostgresCommandStoreOptions` | interface | `interface PostgresCommandStoreOptions` | Finite `transactionTimeoutMs` and optional lock/claim controls. |
+| `PostgresCommandStoreOptions` | interface | `interface PostgresCommandStoreOptions` | Finite `transactionTimeoutMs`, optional `schema` of the command tables, and optional lock/claim controls. |
 | `PostgresCommandClient` | interface | `interface PostgresCommandClient` | Raw SQL execution surface passed inside a command transaction callback. |
 
 Every claim, completion, audit and outbox insert uses that same callback. Receipt claims use
@@ -216,6 +224,12 @@ and release fence the live token and expiry. Publication and normalized acceptan
 share one CAS write. The consumer must apply the incremental acceptance migration;
 framework code never runs DDL. Retry/terminal rows retain stable IDs. Sink acceptance precedes
 settlement, so crashes redeliver and downstream operations must remain idempotent.
+
+With `recovery: true` and `root`, the same function returns the `CommandOutboxRecoveryStore` that
+`runCommandRelay` needs. That store uses six more columns, two more indexes and the check
+`command_outbox_recovery_v1`. The PostgreSQL space of the sagas plugin contains them; see [outbox migrations](/reference/sagas/#outbox-migrations). Relays with and without
+`recovery` can use one table: neither claims a row that the other holds, and a relay without
+`recovery` skips parked rows.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |

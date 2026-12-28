@@ -169,6 +169,31 @@ projection runs afterward and propagates errors, matching the existing projectio
 `createProjectingSagaStore` retains this capability for custom compositions; `ProjectingSagaStore`
 remains the granular decorator.
 
+### Outbox migrations
+
+`nsSagasMigrations` from `@netscript/plugin-sagas/database/postgres` creates the outbox in
+`0001_init`. Three more migrations prepare it for a relay store with `recovery: true`. They keep
+all rows, and they skip a column, check or index that exists. `0002` and `0004` fail when they wait
+longer than 5 seconds for their lock; run `netscript db migrate` again.
+
+| Migration | Change | Lock on `netscript_command_outbox` |
+| --- | --- | --- |
+| `0002_outbox_recovery` | Adds six columns and the checks as `NOT VALID`. Rewrites and scans no rows. | `ACCESS EXCLUSIVE`, until the migration commits. |
+| `0003_outbox_recovery_validate` | Validates the checks in one scan. | `SHARE UPDATE EXCLUSIVE`; reads and writes continue. |
+| `0004_outbox_recovery_indexes` | Creates `command_outbox_delivery_due` and `command_outbox_notification_due`. | `SHARE`; writes wait until both indexes exist. |
+
+To keep writes running on a large outbox, build the indexes before you migrate:
+
+1. Run the `sql` of `0002_outbox_recovery` in a transaction.
+2. Create both indexes of `0004_outbox_recovery_indexes` with `CREATE INDEX CONCURRENTLY`.
+3. Run `netscript db migrate`.
+
+Pass `nsSagasSpace.namespace` as `schema` to every store that reads this table over a plain
+connection. [Send saga commands to the workers service](/services-sdk/command-relay/#send-saga-commands-to-the-workers-service)
+connects the outbox to the workers API.
+
+### Projection repair
+
 A failed projection leaves the canonical transition and command intent committed. Redelivery is
 replay: it adds no worker command and performs no projection write. Recover the view explicitly in a
 host-owned background repair task: load the canonical envelope and its matching latest transition

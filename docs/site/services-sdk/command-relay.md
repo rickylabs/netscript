@@ -83,12 +83,75 @@ a second outbox polling loop in a worker or browser.
 `counter.changed` row from the command example needs a saga that handles `counter.changed` with the
 payload `{ value: string }`.
 
-To start a job or task directly, use `createWorkerCommandOutboxSink` from
-`@netscript/plugin-workers-core/integration/commands`. There `topic` selects the registered branded
-job or task target. NetScript does not ship a client for that sink. A consumer-provided
-`WorkerCommandClientPort` must implement the existing explicit worker acceptance protocol. A bare
-queue acknowledgement or HTTP status is insufficient.
-See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink).
+## Send saga commands to the workers service
+
+A saga with `.durableWorkerCommands()` writes its worker commands to
+`netscript_command_outbox` in the schema of the sagas database space. A connection finds tables
+outside its `search_path` only by schema, so pass that schema to the store. `nsSagasSpace.namespace`
+from `@netscript/plugin-sagas/database/postgres` holds the name.
+
+`createWorkerCommandOutboxSink` maps each `topic` to one registered job or task, and
+`createWorkerCommandClient` connects it to a [typed workers client](/background-processing/workers/#trigger-a-job-from-a-typed-client).
+This process runs the recovery relay, which owns its own loop:
+
+```ts
+import { createServiceClient } from '@netscript/sdk/client';
+import {
+  createPostgresCommandClient,
+  createPostgresCommandOutboxRelayStore,
+} from '@netscript/database/commands/postgres';
+import { nsSagasSpace } from '@netscript/plugin-sagas/database/postgres';
+import { workersContract } from '@netscript/plugin-workers/contracts';
+import { defineJob } from '@netscript/plugin-workers-core';
+import {
+  createWorkerCommandClient,
+  createWorkerCommandOutboxSink,
+} from '@netscript/plugin-workers-core/integration/commands';
+import { runCommandRelay } from '@netscript/service/commands/relay';
+
+const sendInvoice = defineJob('send-invoice').entrypoint('./jobs/send-invoice.ts').build();
+
+const commands = createPostgresCommandClient({
+  connectionString: Deno.env.get('DATABASE_URL') ?? 'postgres://postgres:postgres@127.0.0.1:5432/app',
+});
+const sink = createWorkerCommandOutboxSink({
+  id: 'workers',
+  targets: new Map([['invoice', { kind: 'job' as const, id: sendInvoice.id }]]),
+  workers: createWorkerCommandClient(
+    createServiceClient({
+      contract: workersContract,
+      serviceName: 'workers-api',
+      routerName: 'workers',
+    }),
+  ),
+});
+
+export async function relaySagaCommands(signal: AbortSignal): Promise<void> {
+  try {
+    await runCommandRelay({
+      store: createPostgresCommandOutboxRelayStore(commands.transactions, {
+        transactionTimeoutMs: 5000,
+        schema: nsSagasSpace.namespace,
+        recovery: true,
+        root: commands.root,
+      }),
+      sinks: new Map([[sink.id, sink]]),
+      signal,
+    });
+  } finally {
+    await commands.close();
+  }
+}
+```
+
+The sink sends the outbox `dedupeKey` as the `idempotencyKey` of the trigger. When the relay sends a
+command again, the workers service answers with the same `runId` and `acceptedAt`, and the job runs
+once. The outbox row stores both as `acceptance_identity` and `accepted_at`; read the run with
+[`getExecution`](/reference/workers/#trigger-procedures-rpc-routes). A key has to stay with one
+payload: the workers service refuses the same key with another payload.
+
+`netscript db migrate` adds the columns, checks and indexes for `recovery: true` to the outbox of
+the sagas plugin. [Outbox migrations](/reference/sagas/#outbox-migrations) lists the locks they take.
 
 ## Follow the three boundaries
 
@@ -96,7 +159,7 @@ See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink)
 | --- | --- | --- |
 | Command returns `applied` or `replayed` | Business mutation, receipt (when keyed), audit and outbox intent | Sink acceptance and external effect |
 | Sagas sink accepts | The message is in the sagas queue | Saga transition and its effects |
-| Checked worker sink accepts | Worker identity and acceptance time, according to its documented durable boundary | Job success and remote receiver effect |
+| Checked worker sink accepts | The receipt with run id and acceptance time, and the message in the worker queue | Job success and remote receiver effect |
 | Relay settlement succeeds | Published marker and normalized acceptance in the same live-token write | Receiver effect; saga or job may still fail |
 
 Publication precedes settlement. A crash after sink acceptance but before outbox settlement can

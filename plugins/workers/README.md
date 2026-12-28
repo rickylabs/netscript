@@ -30,7 +30,8 @@ binds them to a NetScript host.
   `enable`/`disable`, and `compile-registry`.
 - **Workers API included**: the `workers-api` service uses an Aspire-allocated endpoint and exposes
   job and execution introspection over a versioned contract, so dashboards and agents query state
-  instead of scraping logs.
+  instead of scraping logs. A trigger returns `runId` and `acceptedAt`. The same `idempotencyKey`
+  and payload return the same receipt and give one run.
 - **Durable by default**: `./streams` publishes execution and job entities to durable stream
   topics, and worker metrics flow through the shared NetScript telemetry conventions.
 - **Aspire-native**: `./aspire` contributes the worker resources to the AppHost, so local

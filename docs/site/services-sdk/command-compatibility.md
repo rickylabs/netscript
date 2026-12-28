@@ -56,6 +56,8 @@ runs no DDL and opens no database resource; migrations and connection lifecycle 
 The shipped PostgreSQL relay adapter requires the reviewed outbox model, constraints and incremental
 acceptance columns/indexes before use. Apply normal application migrations, including the installed
 sagas outbox schema contribution when that plugin owns the model; do not run DDL in the relay.
+Pass `schema` to the command store, the relay store and the outbox writer when the command tables
+are outside the `search_path` of the connection.
 `bindPostgresCommandOutbox` exists for an atomic producer already inside a real transaction, such as
 a saga transition. It binds only outbox appends to that callback; it does not add command receipts,
 audit or a nested transaction. See the [database reference](/reference/database/#bound-postgresql-command-writer).

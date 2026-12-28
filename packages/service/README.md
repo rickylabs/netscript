@@ -1208,8 +1208,9 @@ receive the original diagnostic context and must protect sensitive values themse
 
 ### Run the recovery relay
 
-`runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a migrated
-recovery store and a host shutdown signal. Legacy stores continue to use
+`runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a host shutdown
+signal and the store of `createPostgresCommandOutboxRelayStore` with `recovery: true`. The
+migrations of the sagas plugin prepare its outbox for that store. Legacy stores continue to use
 `createCommandOutboxRelay` and `drainOnce`.
 
 ```ts

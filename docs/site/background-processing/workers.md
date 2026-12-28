@@ -225,26 +225,34 @@ const workers = createServiceClient<typeof workersContract>({
   routerName: 'workers',
 });
 
-// triggerJob is served over /api/rpc/* and returns { jobId, triggered }.
+// triggerJob is served over /api/rpc/*. runId is the id of the run.
 // Over REST the {id} path segment carries the target job; over RPC (no path
 // segment) it travels in this input object. Either way it resolves to
 // input.id. With no id, the call fails with a 422 VALIDATION_ERROR.
-const { jobId, triggered } = await workers.triggerJob({
+const { jobId, runId, acceptedAt } = await workers.triggerJob({
   id: 'process-payment',
   payload: { orderId: 'o_42', amountCents: 4999 },
+  idempotencyKey: 'payment-o_42',
 });
 
-// triggerTask is the polyglot-task twin, returning { taskId, triggered }.
+// triggerTask is the polyglot-task twin. It returns taskId instead of jobId.
 const task = await workers.triggerTask({ id: 'validate-payload', payload: {} });
 ```
 
 {{ comp.apiTable({
   caption: "Trigger procedures: served over /api/rpc/* (typed client) and /api/v1/... (OpenAPI/REST)",
   rows: [
-    { name: "triggerJob({ id, payload?, priority?, delay?, correlationId? })", type: "{ jobId, triggered }", desc: "POST /jobs/{id}/trigger: enqueue a run of the job named by the {id} path segment; resolves the jobId and a triggered flag." },
-    { name: "triggerTask({ id, payload?, priority?, delay?, correlationId? })", type: "{ taskId, triggered }", desc: "POST /tasks/{id}/trigger: enqueue a run of the polyglot task named by the {id} path segment; resolves the taskId and a triggered flag." }
+    { name: "triggerJob({ id, payload?, priority?, delay?, correlationId?, idempotencyKey? })", type: "{ jobId, triggered, runId, acceptedAt }", desc: "POST /jobs/{id}/trigger: enqueue a run of the job named by the {id} path segment; returns the id of the run and the time of acceptance." },
+    { name: "triggerTask({ id, payload?, priority?, delay?, correlationId?, idempotencyKey? })", type: "{ taskId, triggered, runId, acceptedAt }", desc: "POST /tasks/{id}/trigger: enqueue a run of the polyglot task named by the {id} path segment; returns the id of the run and the time of acceptance." }
   ]
 }) }}
+
+A caller that repeats a trigger with the same `idempotencyKey` and payload gets the first `runId`
+and `acceptedAt`, and the job runs once. The API remembers a key for seven days, also when the run
+failed; use a new key to run the work again. Read the run with
+`workers.getExecution({ jobId, executionId: runId })`. It answers `NOT_FOUND` until a worker takes
+the message from the queue. The [trigger reference](/reference/workers/#trigger-procedures-rpc-routes)
+lists the limits.
 
 A service that calls the workers API declares the dependency in its config section with
 `pluginReferences?: string[]`, next to `dependsOn`. Aspire helper generation wires those
