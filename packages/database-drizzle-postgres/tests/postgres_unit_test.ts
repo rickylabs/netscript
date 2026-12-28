@@ -79,7 +79,7 @@ Deno.test('only the exception that a migration raises itself keeps its text', ()
   for (const error of [raised, new Error('Failed query', { cause: raised })]) {
     assertEquals(raisedByMigration(error)?.message, 'Column "a" differs\nDrop it');
     // An application query never shows it.
-    assertEquals(mapPostgresError(error).message, 'db.connection.unavailable');
+    assertEquals(mapPostgresError(error).message, 'db.query.failed');
   }
   for (const code of ['42601', '23514', '57014', undefined]) {
     assertEquals(raisedByMigration({ ...raised, code }), undefined, code);
