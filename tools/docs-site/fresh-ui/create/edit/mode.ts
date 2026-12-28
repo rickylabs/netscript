@@ -231,6 +231,13 @@ export async function startEditor(app: App): Promise<Editor> {
 
   function takeTool(next: Tool): void {
     const isFirst = !tool;
+    // A native dialog would keep the editor inert after returning from full size.
+    if (tool?.use && !next.use) {
+      for (const item of mount.querySelectorAll<HTMLElement>(':popover-open')) item.hidePopover();
+      for (const dialog of mount.querySelectorAll<HTMLDialogElement>('dialog:modal')) {
+        dialog.close();
+      }
+    }
     tool = next;
     for (const [name, color] of Object.entries(next.colors)) {
       layer.style.setProperty(`--tb-${name}`, color);
@@ -302,10 +309,12 @@ export async function startEditor(app: App): Promise<Editor> {
   addEventListener('resize', settle);
   // A font or a chart that comes later can change the height of the app.
   new ResizeObserver(settle).observe(mount);
+  // Check the top layer in capture. The app can close a menu before the key bubbles.
   addEventListener('keydown', (event) => {
     const { key, ctrlKey, metaKey, shiftKey, altKey } = event;
     const send = (): void => tell({ event: 'key', key: { key, ctrlKey, metaKey, shiftKey } });
     if (key === 'Escape') {
+      if (mount.querySelector(':modal, :popover-open')) return;
       if (!opened) return send();
       const { element } = opened;
       close();
@@ -317,7 +326,7 @@ export async function startEditor(app: App): Promise<Editor> {
     if (!isUndo && !isShortcut) return;
     event.preventDefault();
     send();
-  });
+  }, true);
   tell({ event: 'ready' });
 
   return {
