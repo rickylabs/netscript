@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- Honor `DbError.retryable` in `executeJobWithRetry` so non-retryable database failures stop
-  retrying immediately while transient database outages continue to retry.
-
 - Publish factory-owned discovery axes and exclusions through `./discovery`.
 - Add bounded bytes/JSON stdin to task builders and execution options; close stdin after delivery
   and use null stdin when no payload is supplied.

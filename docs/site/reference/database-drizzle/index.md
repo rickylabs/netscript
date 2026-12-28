@@ -60,6 +60,7 @@ adapter must still verify the live grants and tenant filters.
 | `defineView`, `ViewOptions`, `ViewDescriptor` | Bind a view to its validation schema and read policy. A view across tenants cannot grant tenant reads. |
 | `ViewSource` | Identify a source by owning space and physical relation name. |
 | `pgExtension`, `PgExtensionOptions`, `PgExtension` | Describe columns, helpers, validation and installation requirements. The operator approves installation separately. |
+| `classifySqlstate` | Classify a five-character SQLSTATE code (with optional server routine) into a `DbErrorCode` using the table shared by telemetry and the PostgreSQL adapter. |
 
 ## Requests and pages
 
@@ -133,7 +134,7 @@ queries of a target in each environment. A span has the kind `CLIENT` and these 
 | `netscript.db.target`, `netscript.db.space` | The target and the space |
 | `netscript.db.rls_active` | Whether the row security of a tenant is active for the query |
 | `netscript.db.tx_depth` | How many transactions surround the transaction of the query. `0` without one. |
-| `error.type` | The `DbError` code of a failed query, such as `db.constraint.unique`, `db.query.invalid_input` or `db.query.failed`, or `unknown` |
+| `error.type` | The `DbError` code of a failed query, such as `db.constraint.unique`, `db.query.invalid_input` or `db.query.failed`, or `unknown` when no recognized code is present |
 | `db.query.text` | The statement, in development |
 
 The exception of a failed query has the same code in place of the message of the driver.

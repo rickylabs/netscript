@@ -375,15 +375,6 @@ function isRetryable(error: unknown, nonRetryableErrors: readonly string[] = [])
   if (error instanceof TriggersError) {
     return error.retryable && !nonRetryableErrors.includes(error.code);
   }
-  if (error instanceof Error && error.name === 'DbError') {
-    const retryable = (error as { readonly retryable?: unknown }).retryable;
-    const code = (error as { readonly code?: unknown }).code;
-    if (typeof retryable === 'boolean') {
-      return retryable &&
-        !nonRetryableErrors.includes(error.name) &&
-        (typeof code !== 'string' || !nonRetryableErrors.includes(code));
-    }
-  }
   if (error instanceof Error) {
     return !nonRetryableErrors.includes(error.name);
   }

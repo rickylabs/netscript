@@ -1,13 +1,10 @@
-import { DbError, type DbErrorCode } from '@netscript/database/contracts';
+import { DbError } from '@netscript/database/contracts';
+import { classifySqlstate } from '@netscript/database-drizzle';
 import {
   CONNECTION_DRIVER_CODES,
-  CONNECTION_UNAVAILABLE_SQLSTATES,
   CONSTRAINT_NAME_PATTERN,
   DENO_CONNECTION_ERROR_NAMES,
-  DIRECT_SQLSTATE_MAP,
   DRIZZLE_CONNECTION_LOST,
-  POSIX_NON_SQLSTATE_CODES,
-  SQLSTATE_PATTERN,
   TIMEOUT_DRIVER_CODES,
 } from './error-codes.ts';
 
@@ -47,26 +44,10 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function classifySqlstate(
-  sqlstate: string,
-  chain: readonly unknown[],
-  rlsContext: boolean | undefined,
-): DbErrorCode | undefined {
-  const direct = DIRECT_SQLSTATE_MAP.get(sqlstate);
-  if (direct) return direct;
-  if (sqlstate === '42501') {
-    return rlsContext && hasRlsPolicyEvidence(chain) ? 'db.rls.denied' : 'db.policy.denied';
-  }
-  if (sqlstate.startsWith('22')) return 'db.query.invalid_input';
-  if (sqlstate.startsWith('23')) return 'db.constraint.check';
-  if (sqlstate.startsWith('28')) return 'db.policy.denied';
-  if (
-    sqlstate.startsWith('08') ||
-    sqlstate.startsWith('53') ||
-    sqlstate.startsWith('58') ||
-    CONNECTION_UNAVAILABLE_SQLSTATES.has(sqlstate)
-  ) {
-    return 'db.connection.unavailable';
+function findRoutine(chain: readonly unknown[]): string | undefined {
+  for (const entry of chain) {
+    const routine = readProp(entry, 'routine');
+    if (typeof routine === 'string' && routine.length > 0) return routine;
   }
   return undefined;
 }
@@ -151,10 +132,9 @@ function extractDiagnostics(chain: readonly unknown[]): ExtractedDiagnostics {
       hasAnyCode = true;
       if (
         sqlState === undefined &&
-        SQLSTATE_PATTERN.test(code) &&
         !CONNECTION_DRIVER_CODES.has(code) &&
         !TIMEOUT_DRIVER_CODES.has(code) &&
-        !POSIX_NON_SQLSTATE_CODES.has(code)
+        classifySqlstate(code) !== undefined
       ) {
         sqlState = code;
       }
@@ -235,19 +215,19 @@ function classifyFromChain(
   context: ErrorContext,
   details: ReturnType<typeof buildDetails>,
 ): DbError | undefined {
-  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE, never by message text.
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine), never by message text.
   if (diag.sqlState !== undefined) {
-    const mapped = classifySqlstate(diag.sqlState, chain, context.rlsContext);
-    if (mapped !== undefined) {
-      if (
-        context.commitPhase &&
-        (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
-      ) {
-        return new DbError('db.tx.unknown_commit_outcome', details);
-      }
-      return new DbError(mapped, details);
+    if (diag.sqlState === '42501' && context.rlsContext && hasRlsPolicyEvidence(chain)) {
+      return new DbError('db.rls.denied', details);
     }
-    return undefined;
+    const mapped = classifySqlstate(diag.sqlState, { routine: findRoutine(chain) })!;
+    if (
+      context.commitPhase &&
+      (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')
+    ) {
+      return new DbError('db.tx.unknown_commit_outcome', details);
+    }
+    return new DbError(mapped, details);
   }
 
   let sawConnectionLost = diag.sawStructuredConnectionLost;

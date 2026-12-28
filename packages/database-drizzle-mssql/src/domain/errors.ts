@@ -1,101 +1,15 @@
 import { DbError } from '@netscript/database/contracts';
+import {
+  CONNECTION_CODES,
+  DENIED_NUMBERS,
+  DENO_CONNECTION_ERROR_NAMES,
+  INVALID_INPUT_NUMBERS,
+  SERIALIZATION_NUMBERS,
+  TIMEOUT_CODES,
+  TRANSIENT_SERVER_NUMBERS,
+} from './error-codes.ts';
 
 const driverErrors = new WeakSet<object>();
-
-const INVALID_INPUT_NUMBERS = new Set([
-  220,
-  232,
-  241,
-  242,
-  245,
-  248,
-  295,
-  517,
-  529,
-  535,
-  2628,
-  8114,
-  8115,
-  8116,
-  8117,
-  8134,
-  8152,
-  8169,
-  13609,
-]);
-
-const DENIED_NUMBERS = new Set([229, 230, 262, 297, 300, 18452, 18456]);
-
-const TRANSIENT_SERVER_NUMBERS = new Set([
-  20,
-  64,
-  233,
-  701,
-  802,
-  4060,
-  8645,
-  10053,
-  10054,
-  10060,
-  10928,
-  10929,
-  17142,
-  18401,
-  40197,
-  40501,
-  40540,
-  40613,
-  49918,
-  49919,
-  49920,
-]);
-
-const TIMEOUT_CODES = new Set(['ETIMEOUT', 'ETIMEDOUT', 'ECANCEL', 'ABORT_ERR']);
-
-const CONNECTION_CODES = new Set([
-  'ESOCKET',
-  'ECONNCLOSED',
-  'ENOTOPEN',
-  'ENOCONN',
-  'ELOGIN',
-  'EINSTLOOKUP',
-  'E_POOL_ACQUIRE',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ECONNABORTED',
-  'EPIPE',
-  'ENOTFOUND',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'EHOSTDOWN',
-  'EAI_AGAIN',
-  'EAI_NONAME',
-  'EADDRNOTAVAIL',
-  'ESHUTDOWN',
-  'EPROTO',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'CERT_UNTRUSTED',
-  'CERT_REVOKED',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
-
-const DENO_CONNECTION_ERROR_NAMES = new Set([
-  'ConnectionRefused',
-  'ConnectionReset',
-  'ConnectionAborted',
-  'BrokenPipe',
-  'UnexpectedEof',
-  'AddrNotAvailable',
-  'NetworkUnreachable',
-  'HostUnreachable',
-]);
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -208,6 +122,8 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
+  let sawUnwrappedLogin = false;
+  let sawUnwrappedLoginDenied = false;
   let hasAnyCode = false;
 
   // Pass 1: classify strictly by structured SQL Server error numbers, tedious codes, and error names.
@@ -227,6 +143,7 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
       hasAnyCode = true;
     }
 
+    // 1. Constraint violations.
     if (num === 2627 || num === 2601) {
       return new DbError('db.constraint.unique', names);
     }
@@ -239,23 +156,33 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
     if (num === 515) {
       return new DbError('db.constraint.check', names);
     }
+
+    // 2. Explicit 400 allowlist for invalid supplied values (excludes 8116/8117/8134 SQL faults).
     if (num !== undefined && INVALID_INPUT_NUMBERS.has(num)) {
       return new DbError('db.query.invalid_input', names);
     }
+
+    // 3. Deadlock and serialization conflicts (including In-Memory OLTP 41302/41305/41325).
     if (num === 1205) {
       return new DbError('db.tx.deadlock_detected', names);
     }
-    if (num === 3960 || num === 3961) {
+    if (num !== undefined && SERIALIZATION_NUMBERS.has(num)) {
       return new DbError('db.tx.serialization_failure', names);
     }
+
+    // 4. Sign-in and permission denials (including unwrapped ELOGIN 18456/18452).
     if (num !== undefined && DENIED_NUMBERS.has(num)) {
       sawDenied = true;
       continue;
     }
+
+    // 5. Timeouts.
     if (num === 1222 || num === -2 || TIMEOUT_CODES.has(code)) {
       sawTimeout = true;
       continue;
     }
+
+    // 6. Connection outages, AG replica transitions (983), and Azure SQL throttling (10936, etc.).
     if (
       (num !== undefined && TRANSIENT_SERVER_NUMBERS.has(num)) ||
       CONNECTION_CODES.has(code) ||
@@ -263,7 +190,29 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
       code.startsWith('ERR_SSL_')
     ) {
       sawConnectionLost = true;
+      continue;
     }
+
+    // 7. Bare tedious ELOGIN fallback when no server error number survived wrapping.
+    if (code === 'ELOGIN') {
+      if (readProp(entry, 'isTransient') === true) {
+        sawConnectionLost = true;
+      } else if (num === undefined) {
+        if (
+          /login failed|authentication failed|password.*expired|account.*disabled|account.*locked/i
+            .test(message)
+        ) {
+          sawUnwrappedLoginDenied = true;
+        } else {
+          sawUnwrappedLogin = true;
+        }
+      }
+    }
+  }
+
+  if (!sawDenied && !sawTimeout && !sawConnectionLost) {
+    if (sawUnwrappedLoginDenied) sawDenied = true;
+    else if (sawUnwrappedLogin) sawConnectionLost = true;
   }
 
   // Pass 2: text may decide only when the error chain carries no code or server error number.

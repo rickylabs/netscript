@@ -535,3 +535,131 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name:
+    '#3367: live PG 18 verifies 25P04 timeout, 0A000 RevalidateCachedQuery 503, 22012 server division-by-zero 500, and raw instrument() SQLSTATE classification',
+  ignore: !enabled,
+  async fn() {
+    const { DbError } = await import('@netscript/database/contracts');
+    const testDb = await createTestDatabase({ adminUrl });
+    const logs: DbQueryRecord[] = [];
+    const telemetry = instrument({
+      target: 'main',
+      database: testDb.databaseName,
+      operations: [
+        {
+          name: 'query',
+          space: 'attribution',
+          namespace: 'attribution',
+          operation: 'SELECT',
+          collection: 'items',
+        },
+      ],
+      meter: {
+        getMeter: () => ({
+          createHistogram: () => ({ record() {} }),
+          createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+        }),
+        forceFlush: () => {},
+      } as never,
+      tracer: {
+        startSpan: () => ({
+          setAttribute() {},
+          recordException() {},
+          setStatus() {},
+          end() {},
+        }),
+      },
+      log: (rec) => logs.push(rec),
+    });
+
+    try {
+      const db = await defineDatabase({
+        targets: {
+          main: postgres({
+            connection: testDb.url,
+            max: 2,
+            telemetry,
+            defaultOperation: 'query',
+          }),
+        },
+        spaces: { main: [attributionSpace] },
+      }).connect();
+      try {
+        await db.spaces.attribution.execute(async (d) => {
+          await d.execute(sql`CREATE SCHEMA attribution`);
+          await d.execute(sql`CREATE TABLE attribution.div_zero (x INT DEFAULT (1 / 0))`);
+          await d.execute(sql`CREATE TABLE attribution.cached_plan (id INT PRIMARY KEY)`);
+        });
+
+        // 1. 25P04 transaction_timeout -> 504 db.connection.timeout (retryable: true)
+        const txTimeoutErr = await assertRejects(
+          () =>
+            db.transaction(async (tx) => {
+              const d = unwrapDrizzle(db, attributionSpace, tx);
+              await d.execute(sql`SET LOCAL transaction_timeout = '90ms'`);
+              await d.execute(sql`SELECT pg_sleep(0.35)`);
+            }),
+          DbError,
+        );
+        assertEquals(txTimeoutErr.code, 'db.connection.timeout');
+        assertEquals(txTimeoutErr.status, 504);
+        assertEquals(txTimeoutErr.retryable, true);
+
+        // 2. 0A000 RevalidateCachedQuery (cached plan result type change) -> 503 db.connection.unavailable
+        const cachedPlanErr = await assertRejects(
+          () =>
+            db.transaction(async (tx) => {
+              const d = unwrapDrizzle(db, attributionSpace, tx);
+              await d.execute(sql`PREPARE cached_q AS SELECT * FROM attribution.cached_plan`);
+              await d.execute(sql`EXECUTE cached_q`);
+              await d.execute(sql`ALTER TABLE attribution.cached_plan ADD COLUMN extra INT`);
+              await d.execute(sql`EXECUTE cached_q`);
+            }),
+          DbError,
+        );
+        assertEquals(cachedPlanErr.code, 'db.connection.unavailable');
+        assertEquals(cachedPlanErr.status, 503);
+        assertEquals(cachedPlanErr.retryable, true);
+
+        // 3. 22012 server division-by-zero -> 500 db.query.failed (never 400)
+        const divZeroErr = await assertRejects(
+          () =>
+            db.spaces.attribution.execute((d) =>
+              d.execute(sql`INSERT INTO attribution.div_zero DEFAULT VALUES`)
+            ),
+          DbError,
+        );
+        assertEquals(divZeroErr.code, 'db.query.failed');
+        assertEquals(divZeroErr.status, 500);
+        assertEquals(divZeroErr.retryable, false);
+
+        // 4. Raw instrument() path records db.query.failed (not 'unknown') for live 42P01 and P0001
+        logs.length = 0;
+        const missingErr = await assertRejects(
+          () =>
+            db.spaces.attribution.execute((d) =>
+              d.execute(sql`SELECT * FROM attribution.does_not_exist`)
+            ),
+          DbError,
+        );
+        assertEquals(missingErr.code, 'db.query.failed');
+        const raisedErr = await assertRejects(
+          () =>
+            db.spaces.attribution.execute((d) =>
+              d.execute(sql`DO $$ BEGIN RAISE EXCEPTION 'Cancellation timed out'; END $$`)
+            ),
+          DbError,
+        );
+        assertEquals(raisedErr.code, 'db.query.failed');
+        assertEquals(logs.map((l) => l.errorType), ['db.query.failed', 'db.query.failed']);
+      } finally {
+        await db.close();
+      }
+    } finally {
+      await telemetry.shutdown();
+      await testDb.drop();
+    }
+  },
+});

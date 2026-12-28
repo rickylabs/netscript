@@ -132,6 +132,29 @@ Deno.test('mapMysqlError classifies constraints, data errors, outages, timeouts,
     [{ code: 'ER_SERVER_SHUTDOWN', errno: 1053 }, 'db.connection.unavailable', 503, true],
     [{ code: 'ER_BAD_DB_ERROR', errno: 1049 }, 'db.connection.unavailable', 503, true],
     [{ code: 'ER_DISK_FULL', errno: 1021 }, 'db.connection.unavailable', 503, true],
+    // Failover read-only (1290/1836), offline mode (3032), inactivity (4031), stale prepare (1615)
+    [{ code: 'ER_OPTION_PREVENTS_STATEMENT', errno: 1290 }, 'db.connection.unavailable', 503, true],
+    [
+      { code: 'ER_OPTION_PREVENTS_STATEMENT', errno: 1290, option: 'super_read_only' },
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      { code: 'ER_OPTION_PREVENTS_STATEMENT', errno: 1290, option: 'secure_file_priv' },
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [{ code: 'ER_READ_ONLY_MODE', errno: 1836 }, 'db.connection.unavailable', 503, true],
+    [{ code: 'ER_SERVER_OFFLINE_MODE', errno: 3032 }, 'db.connection.unavailable', 503, true],
+    [
+      { code: 'ER_CLIENT_INTERACTION_TIMEOUT', errno: 4031 },
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [{ code: 'ER_NEED_REPREPARE', errno: 1615 }, 'db.connection.unavailable', 503, true],
     [{ sqlState: '08S01' }, 'db.connection.unavailable', 503, true],
     [{ code: 'ENETUNREACH' }, 'db.connection.unavailable', 503, true],
     [{ code: 'ECONNABORTED' }, 'db.connection.unavailable', 503, true],
@@ -140,6 +163,21 @@ Deno.test('mapMysqlError classifies constraints, data errors, outages, timeouts,
     [{ code: 'PROTOCOL_CONNECTION_LOST' }, 'db.tx.unknown_commit_outcome', 500, false, {
       commitPhase: true,
     }],
+    // SQL/expression faults precede SQLSTATE 23000 / 22xxx -> 500 non-retryable (never 400)
+    [
+      { code: 'ER_NON_UNIQ_ERROR', errno: 1052, sqlState: '23000', message: sentinel },
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      { code: 'ER_DIVISION_BY_ZERO', errno: 1365, sqlState: '22012', message: sentinel },
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [{ code: 'ER_INVALID_JSON_PATH', errno: 3143 }, 'db.query.failed', 500, false],
+    [{ sqlState: '22012', message: sentinel }, 'db.query.failed', 500, false],
     // Schema/syntax faults & SIGNAL exceptions -> 500 non-retryable, never 503
     [
       { code: 'ER_PARSE_ERROR', errno: 1064, sqlState: '42000', message: sentinel },

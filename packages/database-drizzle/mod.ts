@@ -10,6 +10,7 @@
  * @module
  */
 export { defineDbSpace, orderSpaces } from './src/define-db-space.ts';
+export { classifySqlstate } from './src/domain/sqlstate.ts';
 export { type PgExtension, pgExtension, type PgExtensionOptions } from './src/domain/extension.ts';
 export {
   defineView,

@@ -324,8 +324,14 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       'db.query.failed',
       'db.' + marker,
       'db.tx.unknown_commit_outcome',
+      '25P04',
+      '25006',
+      '26000',
+      '58P01',
+      '22012',
       'P0001',
       '42P01',
+      '0A000',
       '42601',
       '99999',
       'EPERM',
@@ -335,6 +341,7 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       .map(
         (code) => Object.assign(new Error(marker), { code }),
       ),
+    Object.assign(new Error(marker), { code: '0A000', routine: 'RevalidateCachedQuery' }),
   ];
   await c.run(read.name, scope, () => {
     for (const error of errors) c.plugin.onQueryError!(start(c), info, error, measurement);
@@ -374,12 +381,19 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.query.failed',
     'unknown',
     'db.tx.unknown_commit_outcome',
+    'db.connection.timeout',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
     'db.query.failed',
     'db.query.failed',
     'db.query.failed',
     'db.query.failed',
     'unknown',
     'unknown',
+    'db.connection.unavailable',
     'db.connection.unavailable',
   ]);
   assert(!JSON.stringify([out.spans, out.logs, out.samples]).includes(marker));

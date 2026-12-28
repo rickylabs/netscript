@@ -11,6 +11,9 @@ import {
   FOREIGN_KEY_ERRNOS,
   INVALID_INPUT_CODES,
   INVALID_INPUT_ERRNOS,
+  INVALID_INPUT_SQLSTATES,
+  QUERY_FAILED_CODES,
+  QUERY_FAILED_ERRNOS,
   SQLSTATE_PATTERN,
   TIMEOUT_CODES,
   TIMEOUT_ERRNOS,
@@ -45,6 +48,16 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
   const message = readProp(entry, 'message');
   return typeof message === 'string' && message.startsWith('Failed query:');
+}
+
+function isReadOnlyOption1290(entry: unknown): boolean {
+  const rawOption = readProp(entry, 'option');
+  if (typeof rawOption === 'string' && rawOption.length > 0) {
+    const normalized = rawOption.replace(/^-+/, '').replaceAll('-', '_').toLowerCase();
+    return normalized === 'read_only' || normalized === 'super_read_only';
+  }
+  // mysql2 exposes no structured option field for 1290; treat it as unavailable so failovers retry.
+  return true;
 }
 
 /** Mark a raw error thrown directly by a `mysql2` driver or pool call. */
@@ -155,7 +168,14 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
       hasAnyCode = true;
     }
 
+    // 1. SQL and expression faults take precedence before generic SQLSTATE classes (e.g. 1052 in 23000, 1365 in 22012).
+    if (QUERY_FAILED_CODES.has(code) || (errno !== undefined && QUERY_FAILED_ERRNOS.has(errno))) {
+      return undefined;
+    }
+
     const details = registeredNames(context, firstSqlState);
+
+    // 2. Explicit constraint violations.
     if (UNIQUE_CODES.has(code) || (errno !== undefined && UNIQUE_ERRNOS.has(errno))) {
       return new DbError('db.constraint.unique', details);
     }
@@ -165,22 +185,30 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     if (CHECK_CODES.has(code) || (errno !== undefined && CHECK_ERRNOS.has(errno))) {
       return new DbError('db.constraint.check', details);
     }
+
+    // 3. Explicit 400 allowlist for invalid supplied values (never whole class 22).
     if (
       INVALID_INPUT_CODES.has(code) ||
       (errno !== undefined && INVALID_INPUT_ERRNOS.has(errno)) ||
-      sqlState.startsWith('22')
+      INVALID_INPUT_SQLSTATES.has(sqlState)
     ) {
       return new DbError('db.query.invalid_input', details);
     }
+
+    // 4. Remaining SQLSTATE 23xxx integrity fallback (after explicit SQL bugs like 1052).
     if (sqlState.startsWith('23')) {
       return new DbError('db.constraint.check', details);
     }
+
+    // 5. Transaction conflicts.
     if (code === 'ER_LOCK_DEADLOCK' || errno === 1213) {
       return new DbError('db.tx.deadlock_detected', details);
     }
     if (code === 'ER_CHECKREAD' || errno === 1020 || sqlState === '40001') {
       return new DbError('db.tx.serialization_failure', details);
     }
+
+    // 6. Access / authentication denials.
     if (
       DENIED_CODES.has(code) ||
       (errno !== undefined && DENIED_ERRNOS.has(errno)) ||
@@ -188,8 +216,19 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
     ) {
       sawDenied = true;
     }
+
+    // 7. Timeouts.
     if (TIMEOUT_CODES.has(code) || (errno !== undefined && TIMEOUT_ERRNOS.has(errno))) {
       sawTimeout = true;
+      continue;
+    }
+
+    // 8. Connection loss, failover read-only (1290/1836), offline mode (3032), inactivity (4031), stale prepare (1615).
+    if (
+      (code === 'ER_OPTION_PREVENTS_STATEMENT' || errno === 1290) &&
+      isReadOnlyOption1290(entry)
+    ) {
+      sawConnectionLost = true;
       continue;
     }
     if (

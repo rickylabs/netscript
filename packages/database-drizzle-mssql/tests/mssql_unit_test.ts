@@ -13,6 +13,7 @@ import {
   unwrapDrizzle,
 } from '../mod.ts';
 import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
+import { createMssqlPool } from '../src/adapters/mssql-pool.ts';
 import { buildMssqlDatabaseDefinition } from '../src/application/database.ts';
 import { parseMssqlConnection } from '../src/domain/capabilities.ts';
 import type { MssqlPoolPort, MssqlTransactionPort } from '../src/ports/pool.ts';
@@ -110,29 +111,59 @@ Deno.test('mapMssqlError classifies constraints, data errors, outages, Azure SQL
     [{ number: 2628 }, 'db.query.invalid_input', 400, false],
     [{ number: 8114 }, 'db.query.invalid_input', 400, false],
     [{ number: 8115 }, 'db.query.invalid_input', 400, false],
-    [{ number: 8134 }, 'db.query.invalid_input', 400, false],
     [{ number: 8152 }, 'db.query.invalid_input', 400, false],
+    [{ number: 8169 }, 'db.query.invalid_input', 400, false],
     [{ number: 13609 }, 'db.query.invalid_input', 400, false],
-    // Deadlock & serialization
+    // SQL expression faults -> 500 non-retryable (never 400)
+    [{ number: 8116 }, 'db.query.failed', 500, false],
+    [{ number: 8117 }, 'db.query.failed', 500, false],
+    [{ number: 8134 }, 'db.query.failed', 500, false],
+    [{ number: 529 }, 'db.query.failed', 500, false],
+    [{ number: 535 }, 'db.query.failed', 500, false],
+    // Deadlock & serialization (including In-Memory OLTP 41302/41305/41325)
     [{ number: 1205 }, 'db.tx.deadlock_detected', 503, true],
     [{ number: 3960 }, 'db.tx.serialization_failure', 503, true],
-    // Auth & policy
+    [{ number: 41302 }, 'db.tx.serialization_failure', 503, true],
+    [{ number: 41305 }, 'db.tx.serialization_failure', 503, true],
+    [{ number: 41325 }, 'db.tx.serialization_failure', 503, true],
+    // Auth & policy (including unwrapped ELOGIN 18456 sign-in fault)
     [{ number: 229 }, 'db.policy.denied', 403, false],
     [{ code: 'ELOGIN', number: 18456 }, 'db.policy.denied', 403, false],
+    [
+      { code: 'ELOGIN', originalError: { code: 'ELOGIN', number: 18456 } },
+      'db.policy.denied',
+      403,
+      false,
+    ],
+    [
+      { code: 'ELOGIN', message: `Login failed for user 'sa'. ${sentinel}` },
+      'db.policy.denied',
+      403,
+      false,
+    ],
     // Timeouts
     [{ code: 'ETIMEOUT' }, 'db.connection.timeout', 504, true],
     [{ number: 1222 }, 'db.connection.timeout', 504, true],
     [{ code: 'ECANCEL' }, 'db.connection.timeout', 504, true],
     [{ code: 'ABORT_ERR' }, 'db.connection.timeout', 504, true],
-    // Driver connection outages & Azure SQL transient numbers -> 503 retryable
+    // Driver connection outages, AG replica transitions (983), and Azure SQL transient numbers (10936, etc.)
     [{ code: 'ELOGIN' }, 'db.connection.unavailable', 503, true],
+    [{ code: 'ELOGIN', number: 40613 }, 'db.connection.unavailable', 503, true],
+    [
+      { code: 'ELOGIN', isTransient: true, message: 'Login failed due to failover' },
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
     [{ code: 'ENOTOPEN' }, 'db.connection.unavailable', 503, true],
     [{ code: 'ESOCKET' }, 'db.connection.unavailable', 503, true],
     [{ code: 'ECONNCLOSED' }, 'db.connection.unavailable', 503, true],
     [{ code: 'ENOCONN' }, 'db.connection.unavailable', 503, true],
+    [{ number: 983 }, 'db.connection.unavailable', 503, true],
     [{ number: 4060 }, 'db.connection.unavailable', 503, true],
     [{ number: 10928 }, 'db.connection.unavailable', 503, true],
     [{ number: 10929 }, 'db.connection.unavailable', 503, true],
+    [{ number: 10936 }, 'db.connection.unavailable', 503, true],
     [{ number: 40197 }, 'db.connection.unavailable', 503, true],
     [{ number: 40501 }, 'db.connection.unavailable', 503, true],
     [{ number: 40613 }, 'db.connection.unavailable', 503, true],
@@ -539,4 +570,55 @@ Deno.test('MSSQL maps rethrown driver errors while preserving application errors
   );
   assertEquals(caughtDriver.code, 'db.constraint.unique');
   failQuery = false;
+});
+
+Deno.test('createMssqlPool unwraps tedious Login7 errorMessage number 18456 -> 403 and 40613 -> 503 on bare ELOGIN', async () => {
+  const pool = createMssqlPool({
+    target: 'main',
+    settings: {
+      server: '127.0.0.1',
+      port: 1433,
+      database: 'app',
+      user: 'sa',
+      password: 'secret',
+      options: { encrypt: true, trustServerCertificate: true },
+    },
+  });
+  const rawPool = pool.rawPool as unknown as {
+    config: { beforeConnect?: (conn: unknown) => void };
+    connect: () => Promise<unknown>;
+  };
+  assertEquals(typeof rawPool.config.beforeConnect, 'function');
+
+  for (
+    const [serverNum, expectedCode, expectedStatus, expectedRetryable] of [
+      [18456, 'db.policy.denied', 403, false],
+      [40613, 'db.connection.unavailable', 503, true],
+    ] as const
+  ) {
+    rawPool.connect = () => {
+      const listeners: Array<(token: unknown) => void> = [];
+      const fakeTediousConn = {
+        on(event: string, listener: (token: unknown) => void) {
+          if (event === 'errorMessage') listeners.push(listener);
+        },
+        loginError: undefined as unknown,
+      };
+      rawPool.config.beforeConnect!(fakeTediousConn);
+      for (const listener of listeners) listener({ number: serverNum, message: 'opaque' });
+      const tediousErr = Object.assign(new Error('opaque'), { code: 'ELOGIN' });
+      fakeTediousConn.loginError = tediousErr;
+      const mssqlErr = Object.assign(new Error('opaque'), {
+        name: 'ConnectionError',
+        code: 'ELOGIN',
+        originalError: tediousErr,
+      });
+      return Promise.reject(mssqlErr);
+    };
+    const err = await assertRejects(() => pool.ensureConnected(), DbError);
+    assertEquals(err.code, expectedCode, `serverNum=${serverNum}`);
+    assertEquals(err.status, expectedStatus, `serverNum=${serverNum}`);
+    assertEquals(err.retryable, expectedRetryable, `serverNum=${serverNum}`);
+  }
+  await pool.close();
 });

@@ -13,6 +13,7 @@ import {
   sqliteCapabilities,
 } from '../mod.ts';
 import { createSqliteMigrationStore } from '../src/migrations/mod.ts';
+import { openNodeSqliteConnection } from '../src/adapters/node-sqlite.ts';
 import { normalizeSqliteLocation } from '../src/domain/capabilities.ts';
 
 Deno.test('sqliteCapabilities reports exact SQLite capability profile', () => {
@@ -86,10 +87,17 @@ Deno.test('mapSqliteError classifies constraints, data errors, busy/lock, storag
       400,
       false,
     ],
+    // SQLITE_RANGE (25) is a SQL/binding fault -> 500 non-retryable (never 400)
     [
       Object.assign(new Error('SQLITE_RANGE'), { errcode: 25 }),
-      'db.query.invalid_input',
-      400,
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error('column index out of range'), { code: 'SQLITE_RANGE' }),
+      'db.query.failed',
+      500,
       false,
     ],
     [
@@ -105,11 +113,29 @@ Deno.test('mapSqliteError classifies constraints, data errors, busy/lock, storag
       403,
       false,
     ],
+    [
+      Object.assign(new Error('readonly moved'), { code: 'SQLITE_READONLY_DBMOVED' }),
+      'db.policy.denied',
+      403,
+      false,
+    ],
     [Object.assign(new Error('SQLITE_AUTH'), { errcode: 23 }), 'db.policy.denied', 403, false],
-    // Busy / locked / timeout -> 504 retryable
+    // Busy / locked / timeout -> 504 retryable (including extended SQLite string code families)
     [new Error('database is locked'), 'db.connection.timeout', 504, true],
     [
       Object.assign(new Error('SQLITE_BUSY_SNAPSHOT'), { errcode: 517 }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    [
+      Object.assign(new Error('busy snapshot'), { code: 'SQLITE_BUSY_SNAPSHOT' }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
+    [
+      Object.assign(new Error('locked shared cache'), { code: 'SQLITE_LOCKED_SHAREDCACHE' }),
       'db.connection.timeout',
       504,
       true,
@@ -124,6 +150,12 @@ Deno.test('mapSqliteError classifies constraints, data errors, busy/lock, storag
     ],
     [
       Object.assign(new Error('SQLITE_IOERR_WRITE: disk I/O error'), { errcode: 778 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('io read error'), { code: 'SQLITE_IOERR_READ' }),
       'db.connection.unavailable',
       503,
       true,
@@ -442,4 +474,16 @@ Deno.test('SQLite adapter binds db.system.name=sqlite on spans and metrics when 
     true,
   );
   await telemetry.shutdown();
+});
+
+Deno.test('openNodeSqliteConnection maps SQLITE_RANGE extra bind parameter fault to 500 db.query.failed', async () => {
+  const conn = openNodeSqliteConnection({ target: 'main', location: ':memory:' });
+  try {
+    const err = await assertRejects(() => conn.all('SELECT 1', ['extra'], 'object'), DbError);
+    assertEquals(err.code, 'db.query.failed');
+    assertEquals(err.status, 500);
+    assertEquals(err.retryable, false);
+  } finally {
+    await conn.close();
+  }
 });

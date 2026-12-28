@@ -234,8 +234,8 @@ for multi-target and external datasources.
 ## Failure behavior, limits, and alternatives
 
 - **Failure modes:** Connection outages, lock or statement timeouts, serialization failures
-  (`40001`), deadlocks (`40P01`), constraint violations, invalid data values (`22xxx`), and schema
-  or unclassified query faults (`42xxx`, `P0001`) map to typed `DbError` codes
+  (`40001`), deadlocks (`40P01`), constraint violations, invalid data values (`22003`, `22P02`), and
+  schema or unclassified query faults (`42xxx`, `P0001`) map to typed `DbError` codes
   (`db.connection.unavailable`, `db.connection.timeout`, `db.tx.serialization_failure`,
   `db.constraint.unique`, `db.query.invalid_input`, `db.query.failed`, `db.capability.unsupported`)
   that `@netscript/telemetry`'s error plugin translates to stable HTTP and oRPC statuses without

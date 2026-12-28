@@ -23,7 +23,10 @@ export type DbErrorCode =
 export interface DbErrorDetails {
   /** Stable database failure code. */
   readonly code: DbErrorCode;
-  /** Whether the caller can retry the complete operation. */
+  /**
+   * Whether the failure is a recognized transient condition that may succeed on retry.
+   * On `db.query.failed`, `false` means there is no known reason why repeating the same call would succeed later.
+   */
   readonly retryable: boolean;
   /** Logical target identifier, when available. */
   readonly target?: string;
@@ -130,7 +133,10 @@ const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
 export class DbError extends Error implements DbErrorDetails {
   /** Stable failure code. */
   readonly code: DbErrorCode;
-  /** Transient failures may be retried at the operation boundary. */
+  /**
+   * `true` for recognized transient failures (`503` and `504`) that may succeed on retry.
+   * On `db.query.failed`, `false` means there is no known reason why repeating the same call would succeed later.
+   */
   readonly retryable: boolean;
   /** HTTP response status. */
   readonly status: number;

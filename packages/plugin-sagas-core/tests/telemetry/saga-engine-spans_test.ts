@@ -536,35 +536,46 @@ Deno.test('createSagaRuntime threads native instrumentation into the saga engine
   }
 });
 
-Deno.test('SagaEngine.classifyRetry retries transient DbErrors and stops on non-retryable DbErrors', () => {
-  const engine = createSagaEngine();
-  const outage = Object.assign(new Error('db.connection.unavailable'), {
-    name: 'DbError',
-    code: 'db.connection.unavailable',
-    retryable: true,
+Deno.test('SagaEngine.classifyRetry gives outages and unknown DbErrors all attempts and ends data errors at the attempt limit', async () => {
+  const { DbError } = await import('@netscript/database/contracts');
+  const engine = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: [],
+    },
   });
-  const timeout = Object.assign(new Error('db.connection.timeout'), {
-    name: 'DbError',
-    code: 'db.connection.timeout',
-    retryable: true,
-  });
-  const invalidInput = Object.assign(new Error('db.query.invalid_input'), {
-    name: 'DbError',
-    code: 'db.query.invalid_input',
-    retryable: false,
-  });
-  const queryFailed = Object.assign(new Error('db.query.failed'), {
-    name: 'DbError',
-    code: 'db.query.failed',
-    retryable: false,
-  });
+  const outage = new DbError('db.connection.unavailable');
+  const queryFailed = new DbError('db.query.failed');
+  const invalidInput = new DbError('db.query.invalid_input');
 
+  // Outages and unclassified DbErrors keep all configured attempts before stopping at the limit.
   assertEquals(engine.classifyRetry(outage, 1).retryable, true);
-  assertEquals(engine.classifyRetry(timeout, 1).retryable, true);
-  assertEquals(engine.classifyRetry(invalidInput, 1).retryable, false);
-  assertEquals(engine.classifyRetry(invalidInput, 1).errorType, 'db.query.invalid_input');
-  assertEquals(engine.classifyRetry(queryFailed, 1).retryable, false);
-  assertEquals(engine.classifyRetry(queryFailed, 1).errorType, 'db.query.failed');
+  assertEquals(engine.classifyRetry(outage, 2).retryable, true);
+  assertEquals(engine.classifyRetry(outage, 3).retryable, false);
+
+  assertEquals(engine.classifyRetry(queryFailed, 1).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 2).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 3).retryable, false);
+
+  // Data errors also terminate at the configured attempt limit rather than looping forever.
+  assertEquals(engine.classifyRetry(invalidInput, 1).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 2).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 3).retryable, false);
+
+  // Explicit nonRetryableErrorTypes excluding DbError still applies on next.
+  const restricted = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: ['DbError'],
+    },
+  });
+  assertEquals(restricted.classifyRetry(outage, 1).retryable, false);
 });
 
 class RecordingTelemetry {

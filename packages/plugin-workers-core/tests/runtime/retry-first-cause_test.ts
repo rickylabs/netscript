@@ -22,7 +22,7 @@ for (
   });
 }
 
-Deno.test('executeJobWithRetry retries transient DbErrors and stops immediately on non-retryable DbErrors', async () => {
+Deno.test('executeJobWithRetry bounds data errors at maxRetries and gives outages and unknown DbErrors all attempts', async () => {
   const immediateClock = {
     now: () => 0,
     schedule(_ms: number, run: () => void) {
@@ -30,7 +30,7 @@ Deno.test('executeJobWithRetry retries transient DbErrors and stops immediately 
       return () => {};
     },
   };
-  const policy = resolveJobRetryPolicy({ id: 'db-retry', maxRetries: 3, retryDelay: 1 });
+  const policy = resolveJobRetryPolicy({ id: 'db-retry', maxRetries: 2, retryDelay: 1 });
   const signal = new AbortController().signal;
 
   let outageAttempts = 0;
@@ -53,6 +53,26 @@ Deno.test('executeJobWithRetry retries transient DbErrors and stops immediately 
   );
   assertEquals(recovered, { success: true, attempts: 3 });
 
+  let unknownAttempts = 0;
+  const recoveredUnknown = await executeJobWithRetry(
+    () => {
+      unknownAttempts += 1;
+      if (unknownAttempts < 3) {
+        return Promise.reject(
+          Object.assign(new Error('db.query.failed'), {
+            name: 'DbError',
+            code: 'db.query.failed',
+            retryable: false,
+          }),
+        );
+      }
+      return Promise.resolve({ success: true });
+    },
+    policy,
+    { signal, clock: immediateClock },
+  );
+  assertEquals(recoveredUnknown, { success: true, attempts: 3 });
+
   let dataAttempts = 0;
   const badInput = Object.assign(new Error('db.query.invalid_input'), {
     name: 'DbError',
@@ -72,5 +92,5 @@ Deno.test('executeJobWithRetry retries transient DbErrors and stops immediately 
     Error,
   );
   assertStrictEquals(caught, badInput);
-  assertEquals(dataAttempts, 1);
+  assertEquals(dataAttempts, 3);
 });

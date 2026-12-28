@@ -4,7 +4,8 @@ const driverErrors = new WeakSet<object>();
 
 const UNIQUE_ERRCODES = new Set([1555, 2067, 2579]);
 const CHECK_ERRCODES = new Set([19, 275, 531, 1043, 1299, 2323, 2835]);
-const INVALID_INPUT_PRIMARY_CODES = new Set([18, 20, 25]);
+// Explicit 400 allowlist: SQLITE_TOOBIG (18) and SQLITE_MISMATCH (20); SQLITE_RANGE (25) stays 500.
+const INVALID_INPUT_PRIMARY_CODES = new Set([18, 20]);
 const DENIED_PRIMARY_CODES = new Set([3, 8, 23]);
 const TIMEOUT_PRIMARY_CODES = new Set([5, 6, 9]);
 const UNAVAILABLE_PRIMARY_CODES = new Set([7, 10, 13, 14, 15]);
@@ -17,6 +18,10 @@ const UNAVAILABLE_CODES = new Set([
   'EMFILE',
   'ENFILE',
 ]);
+
+function matchesSqliteFamily(code: string, family: string): boolean {
+  return code === family || code.startsWith(family + '_');
+}
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -143,14 +148,17 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
     if (errcode === 787) {
       return new DbError('db.constraint.foreign_key', names);
     }
+    if (primary === 25 || code === 'SQLITE_RANGE') {
+      return undefined;
+    }
     if (errcode === 3091 || (primary !== undefined && INVALID_INPUT_PRIMARY_CODES.has(primary))) {
       return new DbError('db.query.invalid_input', names);
     }
     // Application trigger RAISE(ABORT, ...) or SQLITE_ABORT stays a 500 query failure.
-    if (errcode === 1811 || primary === 4) {
+    if (errcode === 1811 || primary === 4 || code === 'SQLITE_CONSTRAINT_TRIGGER') {
       continue;
     }
-    if (errcode === 19) {
+    if (errcode === 19 || code === 'SQLITE_CONSTRAINT') {
       const msg = String(readProp(entry, 'message') ?? '');
       if (/UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg)) {
         return new DbError('db.constraint.unique', names);
@@ -163,21 +171,41 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
     if (errcode !== undefined && CHECK_ERRCODES.has(errcode)) {
       return new DbError('db.constraint.check', names);
     }
-    if (primary !== undefined && DENIED_PRIMARY_CODES.has(primary)) {
+    if (
+      (primary !== undefined && DENIED_PRIMARY_CODES.has(primary)) ||
+      matchesSqliteFamily(code, 'SQLITE_READONLY') ||
+      matchesSqliteFamily(code, 'SQLITE_AUTH') ||
+      code === 'SQLITE_PERM'
+    ) {
       sawDenied = true;
       continue;
     }
-    if (primary !== undefined && CORRUPT_PRIMARY_CODES.has(primary)) {
+    if (
+      (primary !== undefined && CORRUPT_PRIMARY_CODES.has(primary)) ||
+      matchesSqliteFamily(code, 'SQLITE_CORRUPT') ||
+      code === 'SQLITE_NOTADB'
+    ) {
       sawCorrupt = true;
       continue;
     }
-    if (code === 'ETIMEDOUT' || (primary !== undefined && TIMEOUT_PRIMARY_CODES.has(primary))) {
+    if (
+      code === 'ETIMEDOUT' ||
+      (primary !== undefined && TIMEOUT_PRIMARY_CODES.has(primary)) ||
+      matchesSqliteFamily(code, 'SQLITE_BUSY') ||
+      matchesSqliteFamily(code, 'SQLITE_LOCKED') ||
+      code === 'SQLITE_INTERRUPT'
+    ) {
       sawBusyOrTimeout = true;
       continue;
     }
     if (
       UNAVAILABLE_CODES.has(code) ||
-      (primary !== undefined && UNAVAILABLE_PRIMARY_CODES.has(primary))
+      (primary !== undefined && UNAVAILABLE_PRIMARY_CODES.has(primary)) ||
+      matchesSqliteFamily(code, 'SQLITE_IOERR') ||
+      matchesSqliteFamily(code, 'SQLITE_CANTOPEN') ||
+      code === 'SQLITE_FULL' ||
+      code === 'SQLITE_NOMEM' ||
+      code === 'SQLITE_PROTOCOL'
     ) {
       sawUnavailable = true;
     }
@@ -203,7 +231,7 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
         return new DbError('db.constraint.foreign_key', names);
       }
       if (
-        /SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_RANGE|SQLITE_CONSTRAINT_DATATYPE|datatype mismatch|cannot store .* value in .* column|string or blob too big|integer overflow/i
+        /SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_CONSTRAINT_DATATYPE|datatype mismatch|cannot store .* value in .* column|string or blob too big|integer overflow/i
           .test(combined)
       ) {
         return new DbError('db.query.invalid_input', names);

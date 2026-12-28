@@ -1,5 +1,13 @@
 export const SQLSTATE_PATTERN: RegExp = /^[0-9A-Z]{5}$/;
 
+/** Known SQL/expression faults that must stay 500 even when MySQL reports SQLSTATE 23000 or 22012. */
+export const QUERY_FAILED_CODES: ReadonlySet<string> = new Set([
+  'ER_NON_UNIQ_ERROR',
+  'ER_DIVISION_BY_ZERO',
+  'ER_INVALID_JSON_PATH',
+]);
+export const QUERY_FAILED_ERRNOS: ReadonlySet<number> = new Set([1052, 1365, 3143]);
+
 export const UNIQUE_CODES: ReadonlySet<string> = new Set([
   'ER_DUP_ENTRY',
   'ER_DUP_KEY',
@@ -23,11 +31,11 @@ export const CHECK_CODES: ReadonlySet<string> = new Set([
 ]);
 export const CHECK_ERRNOS: ReadonlySet<number> = new Set([1048, 1171, 1364, 3819]);
 
+/** Explicit 400 allowlist: supplied value does not fit type, range, length, encoding, or JSON text. */
 export const INVALID_INPUT_CODES: ReadonlySet<string> = new Set([
   'ER_WARN_DATA_OUT_OF_RANGE',
   'WARN_DATA_TRUNCATED',
   'ER_TRUNCATED_WRONG_VALUE',
-  'ER_DIVISION_BY_ZERO',
   'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD',
   'ER_DATA_TOO_LONG',
   'ER_WRONG_VALUE_FOR_TYPE',
@@ -35,14 +43,12 @@ export const INVALID_INPUT_CODES: ReadonlySet<string> = new Set([
   'ER_DATA_OUT_OF_RANGE',
   'ER_INVALID_JSON_TEXT',
   'ER_INVALID_JSON_TEXT_IN_PARAM',
-  'ER_INVALID_JSON_PATH',
   'ER_INVALID_JSON_CHARSET',
 ]);
 export const INVALID_INPUT_ERRNOS: ReadonlySet<number> = new Set([
   1264,
   1265,
   1292,
-  1365,
   1366,
   1406,
   1411,
@@ -50,8 +56,19 @@ export const INVALID_INPUT_ERRNOS: ReadonlySet<number> = new Set([
   1690,
   3140,
   3141,
-  3143,
   3144,
+]);
+export const INVALID_INPUT_SQLSTATES: ReadonlySet<string> = new Set([
+  '22001',
+  '22003',
+  '22007',
+  '22008',
+  '22021',
+  '22026',
+  '22032',
+  '22P02',
+  '22P03',
+  '22P05',
 ]);
 
 export const DENIED_CODES: ReadonlySet<string> = new Set([
@@ -63,7 +80,15 @@ export const DENIED_CODES: ReadonlySet<string> = new Set([
   'ER_PROCACCESS_DENIED_ERROR',
   'ER_ACCESS_DENIED_NO_PASSWORD_ERROR',
 ]);
-export const DENIED_ERRNOS: ReadonlySet<number> = new Set([1044, 1045, 1142, 1143, 1227, 1370, 1698]);
+export const DENIED_ERRNOS: ReadonlySet<number> = new Set([
+  1044,
+  1045,
+  1142,
+  1143,
+  1227,
+  1370,
+  1698,
+]);
 
 export const TIMEOUT_CODES: ReadonlySet<string> = new Set([
   'ER_LOCK_WAIT_TIMEOUT',
@@ -93,6 +118,10 @@ export const CONNECTION_CODES: ReadonlySet<string> = new Set([
   'ER_NET_WRITE_INTERRUPTED',
   'ER_TOO_MANY_USER_CONNECTIONS',
   'ER_USER_LIMIT_REACHED',
+  'ER_NEED_REPREPARE',
+  'ER_READ_ONLY_MODE',
+  'ER_SERVER_OFFLINE_MODE',
+  'ER_CLIENT_INTERACTION_TIMEOUT',
   'CR_CONNECTION_ERROR',
   'CR_CONN_HOST_ERROR',
   'CR_SERVER_GONE_ERROR',
@@ -143,10 +172,14 @@ export const CONNECTION_ERRNOS: ReadonlySet<number> = new Set([
   1161,
   1203,
   1226,
+  1615,
+  1836,
   2002,
   2003,
   2006,
   2013,
+  3032,
+  4031,
 ]);
 
 export const DENO_CONNECTION_ERROR_NAMES: ReadonlySet<string> = new Set([

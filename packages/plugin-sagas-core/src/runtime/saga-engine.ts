@@ -323,14 +323,8 @@ export class SagaEngine implements SagaBusPort {
     policy: RetryPolicy = this.#retryPolicy,
   ): SagaRetryClassification {
     const errorType = getErrorType(error);
-    const dbRetryable = readDbErrorRetryable(error);
-    const explicitlyNonRetryable = (error instanceof SagasError && !error.retryable) ||
-      dbRetryable === false;
-    const retryableError = error instanceof SagasError
-      ? error.retryable
-      : dbRetryable !== undefined
-      ? dbRetryable
-      : true;
+    const explicitlyNonRetryable = error instanceof SagasError && !error.retryable;
+    const retryableError = error instanceof SagasError ? error.retryable : true;
     const policyAllows = !policy.nonRetryableErrorTypes.includes(errorType);
     const retryable = retryableError && policyAllows && attempt < policy.maximumAttempts &&
       !explicitlyNonRetryable;
@@ -685,18 +679,8 @@ function computeRetryDelayMs(attempt: number, policy: RetryPolicy): number {
   return Math.min(exponential, policy.maximumIntervalMs);
 }
 
-function readDbErrorRetryable(error: unknown): boolean | undefined {
-  if (!(error instanceof Error) || error.name !== 'DbError') return undefined;
-  const retryable = (error as { readonly retryable?: unknown }).retryable;
-  return typeof retryable === 'boolean' ? retryable : undefined;
-}
-
 function getErrorType(error: unknown): string {
   if (error instanceof SagasError) return error.code;
-  if (error instanceof Error && error.name === 'DbError') {
-    const code = (error as { readonly code?: unknown }).code;
-    if (typeof code === 'string') return code;
-  }
   if (error instanceof Error) return error.constructor.name;
   return typeof error;
 }

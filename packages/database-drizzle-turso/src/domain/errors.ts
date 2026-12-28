@@ -1,16 +1,28 @@
 import { DbError } from '@netscript/database/contracts';
 import {
   CHECK_ERRCODES,
+  CHECK_MESSAGE_RE,
+  CORRUPT_MESSAGE_RE,
   CORRUPT_PRIMARY_CODES,
   DENIED_CODES,
+  DENIED_HTTP_MESSAGE_RE,
   DENIED_PRIMARY_CODES,
+  DENIED_SQLITE_MESSAGE_RE,
   DENO_CONNECTION_ERROR_NAMES,
+  FOREIGN_KEY_MESSAGE_RE,
+  INVALID_INPUT_MESSAGE_RE,
   INVALID_INPUT_PRIMARY_CODES,
+  matchesSqliteFamily,
   TIMEOUT_CODES,
+  TIMEOUT_HTTP_MESSAGE_RE,
   TIMEOUT_PRIMARY_CODES,
+  TIMEOUT_SQLITE_MESSAGE_RE,
   UNAVAILABLE_CODES,
+  UNAVAILABLE_HTTP_MESSAGE_RE,
   UNAVAILABLE_PRIMARY_CODES,
+  UNAVAILABLE_SQLITE_MESSAGE_RE,
   UNIQUE_ERRCODES,
+  UNIQUE_MESSAGE_RE,
 } from './error-codes.ts';
 
 const driverErrors = new WeakSet<object>();
@@ -44,19 +56,11 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
 
 /** Mark a raw error thrown directly by a Turso driver operation. */
 export function markTursoDriverError(error: unknown): void {
-  if (typeof error === 'object' && error !== null) {
-    driverErrors.add(error);
-  }
+  if (typeof error === 'object' && error !== null) driverErrors.add(error);
 }
 
-/**
- * Preserve application callback errors untouched while ensuring driver-originated errors
- * and Drizzle query wrappers are mapped to sanitized `DbError` instances.
- */
-export function resolveTursoCallbackError(
-  error: unknown,
-  context: ErrorContext = {},
-): unknown {
+/** Preserve application callback errors untouched while mapping driver/Drizzle errors. */
+export function resolveTursoCallbackError(error: unknown, context: ErrorContext = {}): unknown {
   if (error instanceof DbError) return error;
   if (typeof error === 'object' && error !== null) {
     if (driverErrors.has(error) || readProp(error, 'name') === 'DrizzleQueryError') {
@@ -116,7 +120,7 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
   let sawCorrupt = false;
   let hasStructuredCode = false;
 
-  // Pass 1: classify by structured errcode, string code, HTTP status, and error name.
+  // Pass 1: classify by structured errcode, extended SQLite string code family, HTTP status, and error name.
   for (const entry of chain) {
     const name = readProp(entry, 'name');
     if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') {
@@ -141,6 +145,10 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       hasStructuredCode = true;
     }
 
+    // 1. SQL/binding faults (SQLITE_RANGE = 25) remain 500 db.query.failed.
+    if (primary === 25 || code === 'SQLITE_RANGE') return undefined;
+
+    // 2. Constraints & explicit 400 allowlist.
     if (
       (errcode !== undefined && UNIQUE_ERRCODES.has(errcode)) ||
       code === 'SQLITE_CONSTRAINT_UNIQUE' ||
@@ -156,7 +164,6 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
       (primary !== undefined && INVALID_INPUT_PRIMARY_CODES.has(primary)) ||
       code === 'SQLITE_MISMATCH' ||
       code === 'SQLITE_TOOBIG' ||
-      code === 'SQLITE_RANGE' ||
       code === 'SQLITE_CONSTRAINT_DATATYPE'
     ) {
       return new DbError('db.query.invalid_input', names);
@@ -181,37 +188,51 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     ) {
       return new DbError('db.constraint.check', names);
     }
+
+    // 3. Policy / auth denials (HTTP 401/403 or SQLITE_READONLY*/AUTH*/PERM).
     if (
       httpStatus === 401 ||
       httpStatus === 403 ||
       DENIED_CODES.has(code) ||
+      matchesSqliteFamily(code, 'SQLITE_READONLY') ||
+      matchesSqliteFamily(code, 'SQLITE_AUTH') ||
       (primary !== undefined && DENIED_PRIMARY_CODES.has(primary))
     ) {
       sawDenied = true;
       continue;
     }
+
+    // 4. Corruption (500 unless commitPhase).
     if (
       (primary !== undefined && CORRUPT_PRIMARY_CODES.has(primary)) ||
-      code === 'SQLITE_CORRUPT' ||
+      matchesSqliteFamily(code, 'SQLITE_CORRUPT') ||
       code === 'SQLITE_NOTADB'
     ) {
       sawCorrupt = true;
       continue;
     }
+
+    // 5. Timeouts & lock contention (HTTP 408/504, SQLITE_BUSY_*, SQLITE_LOCKED_*).
     if (
       httpStatus === 408 ||
       httpStatus === 504 ||
       TIMEOUT_CODES.has(code) ||
+      matchesSqliteFamily(code, 'SQLITE_BUSY') ||
+      matchesSqliteFamily(code, 'SQLITE_LOCKED') ||
       (primary !== undefined && TIMEOUT_PRIMARY_CODES.has(primary))
     ) {
       sawTimeout = true;
       continue;
     }
+
+    // 6. Unavailable / transient remote HTTP (429/502/503) & extended SQLITE_IOERR_*/CANTOPEN_*.
     if (
       httpStatus === 429 ||
       httpStatus === 502 ||
       httpStatus === 503 ||
       UNAVAILABLE_CODES.has(code) ||
+      matchesSqliteFamily(code, 'SQLITE_IOERR') ||
+      matchesSqliteFamily(code, 'SQLITE_CANTOPEN') ||
       code.startsWith('ERR_TLS_') ||
       code.startsWith('ERR_SSL_') ||
       (primary !== undefined && UNAVAILABLE_PRIMARY_CODES.has(primary))
@@ -220,57 +241,44 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     }
   }
 
-  // Pass 2: text may decide only when the error chain carries no structured code or status.
+  // Pass 2: text may decide only when the error chain carries no structured code or HTTP status.
   if (!hasStructuredCode && !sawDenied && !sawTimeout && !sawUnavailable && !sawCorrupt) {
     for (const entry of chain) {
       if (isDrizzleQueryWrapper(entry)) continue;
       const message = String(readProp(entry, 'message') ?? '');
+      // Turso Local prefixes VM step errors (including RAISE(ABORT, ...) triggers) with `step failed:`.
+      // Never apply generic network/HTTP timeout or auth text heuristics to a local VM step message.
+      const isLocalStepFailure = message.startsWith('step failed:');
 
-      if (
-        /UNIQUE constraint failed|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i
-          .test(message)
-      ) {
-        return new DbError('db.constraint.unique', names);
-      }
-      if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(message)) {
+      if (UNIQUE_MESSAGE_RE.test(message)) return new DbError('db.constraint.unique', names);
+      if (FOREIGN_KEY_MESSAGE_RE.test(message)) {
         return new DbError('db.constraint.foreign_key', names);
       }
-      if (
-        /SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_RANGE|SQLITE_CONSTRAINT_DATATYPE|datatype mismatch|cannot store .* value in .* column|string or blob too big|integer overflow|only finite numbers.*can be passed|outside SQLite's signed 64-bit integer range/i
-          .test(message)
-      ) {
+      if (INVALID_INPUT_MESSAGE_RE.test(message)) {
         return new DbError('db.query.invalid_input', names);
       }
+      if (CHECK_MESSAGE_RE.test(message)) return new DbError('db.constraint.check', names);
       if (
-        /CHECK constraint failed|NOT NULL constraint failed|SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL/i
-          .test(message)
-      ) {
-        return new DbError('db.constraint.check', names);
-      }
-      if (
-        /SQLITE_READONLY|SQLITE_AUTH|SQLITE_PERM|attempt to write a readonly database|\b(?:401|403)\b|unauthorized|forbidden|invalid.*token|HRANA_UNAUTHORIZED|AUTH_INVALID/i
-          .test(message)
+        DENIED_SQLITE_MESSAGE_RE.test(message) ||
+        (!isLocalStepFailure && DENIED_HTTP_MESSAGE_RE.test(message))
       ) {
         sawDenied = true;
         continue;
       }
-      if (
-        /SQLITE_CORRUPT|SQLITE_NOTADB|database disk image is malformed|file is not a database/i
-          .test(message)
-      ) {
+      if (CORRUPT_MESSAGE_RE.test(message)) {
         sawCorrupt = true;
         continue;
       }
       if (
-        /SQLITE_BUSY|SQLITE_LOCKED|SQLITE_INTERRUPT|database is locked|database table is locked|database schema is locked|HTTP error!\s*status:\s*(?:408|504)|HRANA_TIMEOUT|STREAM_EXPIRED|timed?\s*out|abort(?:ed)?/i
-          .test(message)
+        TIMEOUT_SQLITE_MESSAGE_RE.test(message) ||
+        (!isLocalStepFailure && TIMEOUT_HTTP_MESSAGE_RE.test(message))
       ) {
         sawTimeout = true;
         continue;
       }
       if (
-        /SQLITE_CANTOPEN|SQLITE_IOERR|SQLITE_FULL|SQLITE_NOMEM|SQLITE_PROTOCOL|unable to open database|disk I\/O error|I\/O failure|database or disk is full|database(?: connection)? is not open|database is closed|HTTP error!\s*status:\s*(?:429|502|503)|no response body|no cursor response received|error sending request|fetch failed|failed to fetch|network\s+(?:error|reset|unreachable|failure)|connection\s+(?:is\s+)?(?:lost|closed|terminated|ended|refused|reset)|remote primary.*unreachable|tls\s+handshake|ssl\s+handshake/i
-          .test(message)
+        UNAVAILABLE_SQLITE_MESSAGE_RE.test(message) ||
+        (!isLocalStepFailure && UNAVAILABLE_HTTP_MESSAGE_RE.test(message))
       ) {
         sawUnavailable = true;
       }

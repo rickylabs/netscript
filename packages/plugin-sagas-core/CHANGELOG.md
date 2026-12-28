@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- Stop retrying non-retryable `DbError` failures (such as `db.query.invalid_input` and
-  `db.query.failed`) in `SagaEngine.classifyRetry`, while continuing to retry transient
-  `retryable: true` database outages and timeouts.
-
 - Add `createPrismaSagaCommandRetention` for bounded, cursor-based PostgreSQL outbox/replay cleanup,
   preserving active saga markers and leases with per-saga terminal-completion windows.
 

@@ -25,12 +25,7 @@ export async function executeJobWithRetry<T extends { readonly success: boolean 
       }
     } catch (error) {
       // A later shutdown must not rewrite an already observed failure/deadline.
-      if (
-        options.signal.aborted ||
-        isJobAbort(error) ||
-        isNonRetryableDbError(error) ||
-        attempt === policy.maxRetries
-      ) throw error;
+      if (options.signal.aborted || isJobAbort(error) || attempt === policy.maxRetries) throw error;
     }
     await waitForRetry(clock, jobRetryDelay(policy, attempt + 1), options.signal);
   }
@@ -40,12 +35,6 @@ export async function executeJobWithRetry<T extends { readonly success: boolean 
 export function isJobAbort(error: unknown): boolean {
   return error instanceof Error &&
     ['TimeoutError', 'ShutdownError', 'AbortError'].includes(error.name);
-}
-
-function isNonRetryableDbError(error: unknown): boolean {
-  return error instanceof Error &&
-    error.name === 'DbError' &&
-    (error as { readonly retryable?: unknown }).retryable === false;
 }
 
 function waitForRetry(clock: JobRunnerClock, delayMs: number, signal: AbortSignal): Promise<void> {

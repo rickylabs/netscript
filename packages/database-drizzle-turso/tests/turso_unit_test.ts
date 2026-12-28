@@ -13,6 +13,7 @@ import {
   tursoCapabilities,
 } from '../mod.ts';
 import { createTursoMigrationStore } from '../src/migrations/mod.ts';
+import { openTursoConnection } from '../src/adapters/turso-driver.ts';
 import { normalizeTursoLocalPath, normalizeTursoRemoteUrl } from '../src/domain/capabilities.ts';
 
 Deno.test('tursoCapabilities reports exact Turso capability profile', () => {
@@ -97,10 +98,17 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
       400,
       false,
     ],
+    // SQLITE_RANGE (25) is a SQL/binding fault -> 500 non-retryable (never 400)
     [
       Object.assign(new Error('SQLITE_RANGE'), { errcode: 25 }),
-      'db.query.invalid_input',
-      400,
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error('column index out of range'), { code: 'SQLITE_RANGE' }),
+      'db.query.failed',
+      500,
       false,
     ],
     [
@@ -115,14 +123,46 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
       400,
       false,
     ],
-    // Auth & read-only -> 403 non-retryable
-    [new Error(`HTTP 401 unauthorized ${sentinel}`), 'db.policy.denied', 403, false],
-    [new Error('HTTP 403 forbidden'), 'db.policy.denied', 403, false],
+    // Auth & read-only -> 403 non-retryable (HTTP status only in HTTP error context)
+    [new Error(`HTTP error! status: 401 ${sentinel}`), 'db.policy.denied', 403, false],
+    [new Error('HTTP error! status: 403'), 'db.policy.denied', 403, false],
+    [Object.assign(new Error('denied'), { status: 401 }), 'db.policy.denied', 403, false],
     [Object.assign(new Error('SQLITE_READONLY'), { errcode: 8 }), 'db.policy.denied', 403, false],
-    // Busy / locked / remote timeout -> 504 retryable
+    [
+      Object.assign(new Error('readonly moved'), { code: 'SQLITE_READONLY_DBMOVED' }),
+      'db.policy.denied',
+      403,
+      false,
+    ],
+    // Local trigger messages mentioning 401 or timed out stay 500 (never 403 or 504)
+    [
+      Object.assign(new Error('step failed: 401 records'), { code: 'GenericFailure' }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    [
+      Object.assign(new Error('step failed: Cancellation timed out'), { code: 'GenericFailure' }),
+      'db.query.failed',
+      500,
+      false,
+    ],
+    // Busy / locked / remote timeout -> 504 retryable (including extended SQLite string code families)
     [new Error('database is locked'), 'db.connection.timeout', 504, true],
     [Object.assign(new Error('SQLITE_BUSY'), { errcode: 5 }), 'db.connection.timeout', 504, true],
+    [
+      Object.assign(new Error('busy snapshot'), { code: 'SQLITE_BUSY_SNAPSHOT' }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
     [Object.assign(new Error('SQLITE_LOCKED'), { errcode: 6 }), 'db.connection.timeout', 504, true],
+    [
+      Object.assign(new Error('locked shared cache'), { code: 'SQLITE_LOCKED_SHAREDCACHE' }),
+      'db.connection.timeout',
+      504,
+      true,
+    ],
     [
       Object.assign(new Error('Query timed out'), { name: 'TimeoutError' }),
       'db.connection.timeout',
@@ -136,7 +176,7 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
       504,
       true,
     ],
-    // Local storage & remote Turso outages -> 503 retryable
+    // Local storage & remote Turso outages -> 503 retryable (including extended SQLite string families)
     [
       Object.assign(new Error('SQLITE_CANTOPEN'), { errcode: 14 }),
       'db.connection.unavailable',
@@ -144,7 +184,19 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
       true,
     ],
     [
+      Object.assign(new Error('cantopen isdir'), { code: 'SQLITE_CANTOPEN_ISDIR' }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
       Object.assign(new Error('SQLITE_IOERR'), { errcode: 10 }),
+      'db.connection.unavailable',
+      503,
+      true,
+    ],
+    [
+      Object.assign(new Error('io read error'), { code: 'SQLITE_IOERR_READ' }),
       'db.connection.unavailable',
       503,
       true,
@@ -454,4 +506,81 @@ Deno.test('Turso adapter binds db.system.name=sqlite on spans and metrics when i
     true,
   );
   await telemetry.shutdown();
+});
+
+Deno.test('openTursoConnection (External) preserves HTTP status from @tursodatabase/serverless JSON error responses', async () => {
+  let nextStatus = 503;
+  const server = Deno.serve(
+    { port: 0, hostname: '127.0.0.1', onListen() {} },
+    () =>
+      new Response(JSON.stringify({ message: 'try later' }), {
+        status: nextStatus,
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
+  try {
+    const conn = await openTursoConnection({
+      target: 'main',
+      mode: 'External',
+      location: `http://127.0.0.1:${server.addr.port}`,
+      authToken: 'test-token',
+    });
+    try {
+      const cases = [
+        [429, 'db.connection.unavailable', 503, true],
+        [502, 'db.connection.unavailable', 503, true],
+        [503, 'db.connection.unavailable', 503, true],
+        [504, 'db.connection.timeout', 504, true],
+        [408, 'db.connection.timeout', 504, true],
+        [401, 'db.policy.denied', 403, false],
+        [403, 'db.policy.denied', 403, false],
+      ] as const;
+      for (const [status, expectedCode, expectedHttp, expectedRetryable] of cases) {
+        nextStatus = status;
+        const err = await assertRejects(() => conn.all('SELECT 1', [], 'object'), DbError);
+        assertEquals(err.code, expectedCode, `HTTP ${status}`);
+        assertEquals(err.status, expectedHttp, `HTTP ${status}`);
+        assertEquals(err.retryable, expectedRetryable, `HTTP ${status}`);
+      }
+    } finally {
+      await conn.close();
+    }
+  } finally {
+    await server.shutdown();
+  }
+});
+
+Deno.test('openTursoConnection (Local) keeps RAISE(ABORT) trigger messages as 500 db.query.failed', async () => {
+  const conn = await openTursoConnection({
+    target: 'main',
+    mode: 'Local',
+    location: ':memory:',
+  });
+  try {
+    await conn.exec(`
+      CREATE TABLE trig_items (id INTEGER PRIMARY KEY, tag TEXT NOT NULL);
+      CREATE TRIGGER tr_401 BEFORE INSERT ON trig_items
+      WHEN NEW.tag = 'auth'
+      BEGIN
+        SELECT RAISE(ABORT, '401 records');
+      END;
+      CREATE TRIGGER tr_timeout BEFORE INSERT ON trig_items
+      WHEN NEW.tag = 'timeout'
+      BEGIN
+        SELECT RAISE(ABORT, 'Cancellation timed out');
+      END;
+    `);
+    for (const tag of ['auth', 'timeout'] as const) {
+      const err = await assertRejects(
+        () =>
+          conn.run('INSERT INTO trig_items (id, tag) VALUES (?, ?)', [tag === 'auth' ? 1 : 2, tag]),
+        DbError,
+      );
+      assertEquals(err.code, 'db.query.failed', `trigger tag=${tag}`);
+      assertEquals(err.status, 500, `trigger tag=${tag}`);
+      assertEquals(err.retryable, false, `trigger tag=${tag}`);
+    }
+  } finally {
+    await conn.close();
+  }
 });
