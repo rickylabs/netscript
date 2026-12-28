@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects } from '@std/assert';
+import { deadline } from 'jsr:@std/async@^1';
 import { MemoryKvAdapter } from '@netscript/kv';
-import type { WatchPrefixOptions } from '@netscript/kv';
+import type { WatchEvent, WatchPrefixOptions } from '@netscript/kv';
 import { KvJobRegistry, type RegistryKvStore } from '../../src/registry/mod.ts';
 import { type ExecutionChange, KvExecutionState } from '../../src/state/mod.ts';
 
@@ -12,13 +13,34 @@ Deno.test('watchExecutions reports the changes that another store instance write
   const writer = new KvExecutionState({ kv });
   try {
     const created = await writer.create({ jobId: 'import', triggeredBy: 'manual' });
-    const completed = await writer.complete(created.id, { status: 'completed' });
-    await writer.delete(created.id);
-
-    assertEquals(await take(changes, 3), [
+    assertEquals(await take(changes, 1), [
       { type: 'updated', executionId: created.id, execution: created },
+    ]);
+    const completed = await writer.complete(created.id, { status: 'completed' });
+    assertEquals(await take(changes, 1), [
       { type: 'updated', executionId: created.id, execution: completed! },
-      { type: 'deleted', executionId: created.id },
+    ]);
+    await writer.delete(created.id);
+    assertEquals(await take(changes, 1), [{ type: 'deleted', executionId: created.id }]);
+  } finally {
+    await changes.return();
+  }
+});
+
+Deno.test('watchExecutions reports the stored state once when changes are waiting', async () => {
+  await using kv = new MemoryKvAdapter();
+  const state = new KvExecutionState({ kv });
+  const changes = await state.watchExecutions(POLL);
+  try {
+    const removed = await state.create({ jobId: 'import', triggeredBy: 'manual' });
+    await state.start(removed.id);
+    await state.delete(removed.id);
+    const kept = await state.create({ jobId: 'import', triggeredBy: 'manual' });
+    const started = await state.start(kept.id);
+
+    assertEquals(await take(changes, 2), [
+      { type: 'deleted', executionId: removed.id },
+      { type: 'updated', executionId: kept.id, execution: started! },
     ]);
   } finally {
     await changes.return();
@@ -88,6 +110,52 @@ Deno.test('watchExecutions ends without an error when its signal aborts', async 
   assertEquals((await late.next()).done, true);
 });
 
+Deno.test('watchExecutions frees the store watch when it is returned after a change', async () => {
+  await using kv = new MemoryKvAdapter();
+  const state = new KvExecutionState({ kv });
+  const changes = await state.watchExecutions(POLL);
+  await state.create({ jobId: 'import', triggeredBy: 'manual' });
+  await take(changes, 1);
+  await changes.return();
+  assertEquals(kv['prefixWatchers'].size, 0);
+});
+
+Deno.test('watchExecutions ends on abort when the store never becomes ready', async () => {
+  await using kv = new MemoryKvAdapter();
+  const never = new Promise<never>(() => {});
+  const abort = new AbortController();
+  const state = new KvExecutionState({ kv: custom(kv, never, () => never) });
+  const start = state.watchExecutions({ signal: abort.signal });
+  abort.abort();
+  const changes = await deadline(start, 5_000);
+  assertEquals((await deadline(changes.next(), 5_000)).done, true);
+  await deadline(changes.return(), 5_000);
+});
+
+Deno.test('watchExecutions stops a store that fails to become ready', async () => {
+  await using kv = new MemoryKvAdapter();
+  let returned = 0;
+  const store = custom(kv, Promise.reject(new Error('no connection')), () => new Promise(() => {}));
+  const watchPrefix = store.watchPrefix!;
+  let signal: AbortSignal | undefined;
+  store.watchPrefix = <T>(prefix: readonly unknown[], options?: WatchPrefixOptions) => {
+    signal = options?.signal;
+    const stream = watchPrefix<T>(prefix, options);
+    const iterator = stream[Symbol.asyncIterator]();
+    iterator.return = () => {
+      returned++;
+      return Promise.resolve({ done: true, value: undefined });
+    };
+    return { ready: stream.ready, [Symbol.asyncIterator]: () => iterator };
+  };
+  await assertRejects(
+    () => new KvExecutionState({ kv: store }).watchExecutions(),
+    Error,
+    'no connection',
+  );
+  assertEquals([signal?.aborted, returned], [true, 1]);
+});
+
 Deno.test('watchExecutions rejects when the store cannot watch', async () => {
   await using memory = new MemoryKvAdapter();
   const kv: RegistryKvStore = {
@@ -103,13 +171,28 @@ Deno.test('watchExecutions rejects when the store cannot watch', async () => {
   );
 });
 
+/** A store of its own kind: `ready` and the reads of its watch are given. */
+function custom(
+  kv: MemoryKvAdapter,
+  ready: Promise<void>,
+  read: () => Promise<IteratorResult<WatchEvent<never>>>,
+): RegistryKvStore {
+  return {
+    get: kv.get.bind(kv),
+    set: kv.set.bind(kv),
+    delete: kv.delete.bind(kv),
+    list: kv.list.bind(kv),
+    watchPrefix: () => ({ ready, [Symbol.asyncIterator]: () => ({ next: read }) }),
+  };
+}
+
 async function take(
   changes: AsyncGenerator<ExecutionChange, void, void>,
   count: number,
 ): Promise<ExecutionChange[]> {
   const result: ExecutionChange[] = [];
   while (result.length < count) {
-    const next = await changes.next();
+    const next = await deadline(changes.next(), 5_000);
     if (next.done) break;
     result.push(next.value);
   }

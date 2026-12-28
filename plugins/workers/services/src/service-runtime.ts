@@ -2,6 +2,7 @@ import {
   type AtomicCheck,
   type AtomicMutation,
   type AtomicResult,
+  createLazyKv,
   getKv,
   type KvEntry,
   type KvKey,
@@ -71,13 +72,7 @@ class LazyWorkersKvStore implements RegistryKvStore, WorkerIdempotencyKvStore {
     prefix: readonly unknown[],
     options?: WatchPrefixOptions,
   ): WatchPrefixStream<TValue> {
-    const watch = this.#kv.then((kv) => kv.watchPrefix<TValue>(toKvKey(prefix), options));
-    const ready = watch.then((stream) => stream.ready);
-    void ready.catch(() => {});
-    const events = (async function* () {
-      yield* await watch;
-    })();
-    return Object.assign(events, { ready });
+    return createLazyKv().watchPrefix<TValue>(toKvKey(prefix), options);
   }
 }
 

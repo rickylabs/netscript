@@ -96,8 +96,9 @@ state, not event payload or stamp order; unchanged state produces no frame.
 First-party handles provide an optional `ready` promise. Start iteration before awaiting it;
 subscriptions are lazy. Redis resolves it on SUBSCRIBE acknowledgement, memory on listener
 registration, and Deno KV on the first native frame. Startup failure or abort before readiness
-rejects the promise. Third-party adapters may return an iterable without `ready`. `createLazyKv`
-uses the first delivered batch as readiness when its inner adapter has no promise. A readiness
+rejects the promise. Third-party adapters may return an iterable without `ready`. For
+`watch`, `createLazyKv` uses the first delivered batch as readiness when its inner adapter has no
+promise. A readiness
 rejection alone does not make iteration throw; iteration retains the inner adapter's completion or
 error behavior.
 
@@ -106,6 +107,9 @@ error behavior.
 `watchPrefix` exposes `ready` as well. Pass `skipInitial: true`, start iteration, await `ready`, and
 list the prefix after that. Each write after `ready` arrives as a change, and a write that races the
 listing may appear in both. Without `skipInitial`, the watch delivers the current entries itself.
+A prefix stream without `ready` counts as ready once its iteration has started, also behind
+`createLazyKv`. A custom store that needs time to start can miss a write during its start, so let it
+provide `ready`.
 
 ## `@netscript/kv/quota`
 
@@ -126,7 +130,7 @@ Use `RedisKvAdapter.openFixedWindow(options)` to probe Lua execution and expiry 
 Importing this module registers the `'redis'` provider factory with the shared lifecycle. It also
 re-exports the Redis adapter and the shared store contracts (`KvStore`, `WatchableKv`, `KvKey`,
 `KvEntry`, `KvListOptions`, `KvSetOptions`, `AtomicCheck`, `AtomicMutation`, `AtomicResult`,
-`WatchEvent`, `WatchOptions`, `WatchPrefixOptions`).
+`WatchEvent`, `WatchOptions`, `WatchPrefixOptions`, `WatchPrefixStream`).
 
 | Symbol           | Kind      | Signature                                     | Description                                    |
 | ---------------- | --------- | --------------------------------------------- | ---------------------------------------------- |

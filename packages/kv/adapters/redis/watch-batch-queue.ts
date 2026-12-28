@@ -40,6 +40,11 @@ export class WatchBatchQueue<T> {
     wake?.();
   }
 
+  /** Events that no batch has taken yet, oldest first. */
+  get pending(): readonly T[] {
+    return this.#events;
+  }
+
   /**
    * Take the next batch.
    *

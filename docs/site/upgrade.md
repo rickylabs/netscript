@@ -191,6 +191,16 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## Workers event stream
+
+`GET /api/v1/workers/subscribe` now sends `execution.updated` and `execution.deleted` after the
+snapshot, and a `heartbeat` after 30 seconds without another event. Check a client that accepts only
+the first events or closes the stream after them.
+
+The events use the same response schemas as the list and get routes. The `data` of
+`execution.deleted` is `{ id }`. See
+[Follow executions live](/background-processing/workers/#follow-executions-live) for each event.
+
 ## WorkOS and `@workos-inc/node` 12
 
 [`@netscript/auth-workos`](/reference/auth-workos/) and

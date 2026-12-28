@@ -349,22 +349,27 @@ endpoints to seed, trigger and inspect runs.
 
 ### Follow executions live
 
-`GET /api/v1/workers/subscribe` stays open and sends one event for each change of an execution. The
-query parameters `topic`, `jobId` and `concept` (`job` or `task`, default `job`) narrow the stream.
+`GET /api/v1/workers/subscribe` stays open and sends the changes of executions. The query
+parameters `concept` (`job` or `task`, default `job`) and `topic` narrow every event, and `jobId`
+narrows the executions.
+
+Each event is an object with `type`, `data` and an ISO `timestamp`. The events of one execution also
+hold its `id`. Definitions and executions have the same shape as in the list and get routes.
 
 {{ comp.apiTable({
-  caption: "Events of the subscribe stream, in the order they arrive",
+  caption: "Events of the subscribe stream, in the order of their first arrival",
   rows: [
-    { name: "heartbeat", type: "event", desc: "Confirms the subscription. Repeats after 30 seconds without another event, so that proxies keep the connection open." },
-    { name: "jobs / tasks", type: "event", desc: "The registered definitions that match the filters, without their payload validators." },
-    { name: "executions", type: "event", desc: "The latest 100 executions that match the filters." },
-    { name: "execution.updated", type: "event", desc: "An execution was created or changed. data holds the full record." },
-    { name: "execution.deleted", type: "event", desc: "An execution that this stream has sent was removed. data holds its id." }
+    { name: "heartbeat", type: "event", desc: "The first one confirms the subscription: data is { connected, topic, concept }. Later ones follow 30 seconds without another event, so that proxies keep the connection open: data is { timestamp }." },
+    { name: "jobs / tasks", type: "event", desc: "The registered definitions of the concept and topic: data is { jobs } or { tasks }." },
+    { name: "executions", type: "event", desc: "The latest 100 executions, narrowed by jobId: data is { executions }." },
+    { name: "execution.updated", type: "event", desc: "An execution was created or changed: data is the execution." },
+    { name: "execution.deleted", type: "event", desc: "An execution that this stream has sent was removed: data is { id }." }
   ]
 }) }}
 
-An execution that changes while the snapshot is read can appear in both. Its last event always holds
-the stored state.
+An event holds the state that is stored when it is sent. A stream never goes back to an older state
+and never repeats one. States that follow each other quickly can arrive as one event, so read the
+result from the last state and don't wait for a particular state in between.
 
 Each `*.ts` handler file in the jobs directory (`workers/jobs` by default) compiles into one
 generated registry, `.netscript/generated/plugin-workers/job-registry.ts`, keyed by filename:

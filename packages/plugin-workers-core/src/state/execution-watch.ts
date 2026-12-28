@@ -1,6 +1,6 @@
 import type { WatchEvent } from '@netscript/kv';
 import type { RegistryKvStore } from '../registry/registry-options.ts';
-import { EXECUTION_PREFIX, executionIdFromKey } from './execution-keys.ts';
+import { EXECUTION_PREFIX, executionIdFromKey, executionKey } from './execution-keys.ts';
 import type { ExecutionRecord } from './execution-state.ts';
 
 const DEFAULT_POLL_INTERVAL_MS = 500;
@@ -12,7 +12,7 @@ export type ExecutionChange =
     type: 'updated';
     /** Identifier of the execution. */
     executionId: string;
-    /** Stored record after the change. */
+    /** Stored record at the time of the delivery. */
     execution: ExecutionRecord;
   }>
   | Readonly<{
@@ -44,39 +44,81 @@ export async function watchExecutionRecords(
     pollInterval: options.pollInterval ?? DEFAULT_POLL_INTERVAL_MS,
   });
   const source = watch[Symbol.asyncIterator]();
+  // The abort ends a pending wait, the return ends a store that is paused at an event.
+  const close = async () => {
+    stop.abort();
+    await source.return?.();
+  };
   // The store subscribes on the first read. A failure also reaches the reader of `changes`.
   const first = source.next();
   void first.catch(() => {});
   try {
-    await watch.ready;
+    await settledOrAborted(watch.ready, signal);
   } catch (error) {
-    if (!signal.aborted) throw error;
+    if (!signal.aborted) {
+      await close();
+      throw error;
+    }
+  }
+  if (signal.aborted) {
+    // Not awaited: a store that has not started yet may never answer.
+    void close().catch(() => {});
+    return (async function* () {})();
   }
 
-  const changes = readChanges(source, first);
+  const changes = readChanges(kv, source, first, close);
   const finish = changes.return.bind(changes);
-  changes.return = () => {
-    // The watch is already running, also when nobody has read from `changes` yet.
-    stop.abort();
-    return finish();
+  changes.return = async () => {
+    // A generator that nobody has read from ends without its `finally`, so close here as well.
+    await close();
+    return await finish();
   };
   return changes;
 }
 
-async function* readChanges(
-  source: AsyncIterator<WatchEvent<ExecutionRecord>>,
-  first: Promise<IteratorResult<WatchEvent<ExecutionRecord>>>,
-): AsyncGenerator<ExecutionChange, void, void> {
-  for (let result = await first; !result.done; result = await source.next()) {
-    const change = toExecutionChange(result.value);
-    if (change) yield change;
+/** Wait for `ready`; an abort ends the wait, because a store may never settle it. */
+async function settledOrAborted(
+  ready: Promise<void> | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  const aborted = Promise.withResolvers<void>();
+  const onAbort = () => aborted.resolve();
+  signal.addEventListener('abort', onAbort, { once: true });
+  if (signal.aborted) onAbort();
+  try {
+    await Promise.race([ready, aborted.promise]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
 }
 
-function toExecutionChange(event: WatchEvent<ExecutionRecord>): ExecutionChange | undefined {
-  const executionId = executionIdFromKey(event.key);
-  if (executionId === undefined) return undefined;
-  if (event.type === 'delete' || event.value === null) return { type: 'deleted', executionId };
-  if (event.value.id !== executionId) return undefined;
-  return { type: 'updated', executionId, execution: event.value };
+/**
+ * An event says only that a record changed: stores may deliver events late or out of order. The
+ * record is read when the change is delivered, so a reader never goes back to an older state.
+ */
+async function* readChanges(
+  kv: RegistryKvStore,
+  source: AsyncIterator<WatchEvent<ExecutionRecord>>,
+  first: Promise<IteratorResult<WatchEvent<ExecutionRecord>>>,
+  close: () => Promise<void>,
+): AsyncGenerator<ExecutionChange, void, void> {
+  let previous: string | undefined;
+  try {
+    for (let result = await first; !result.done; result = await source.next()) {
+      const executionId = executionIdFromKey(result.value.key);
+      if (executionId === undefined) continue;
+      const entry = await kv.get<ExecutionRecord>(executionKey(executionId));
+      const execution = entry?.value ?? null;
+      if (execution && execution.id !== executionId) continue;
+      // Several events of one record in a row end in one stored state: report it once.
+      const state = `${executionId} ${execution ? entry?.versionstamp : 'deleted'}`;
+      if (state === previous) continue;
+      previous = execution && !entry?.versionstamp ? undefined : state;
+      yield execution
+        ? { type: 'updated', executionId, execution }
+        : { type: 'deleted', executionId };
+    }
+  } finally {
+    await close();
+  }
 }

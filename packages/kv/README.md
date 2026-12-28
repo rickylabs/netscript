@@ -198,8 +198,9 @@ console.log(await next);
 
 Each write after `ready` arrives as a change. A write that races the listing may appear in both.
 
-When `createLazyKv` wraps an adapter without `ready`, its promise resolves on the first delivered
-batch. A readiness rejection alone never becomes an iteration error: startup abort completes
+When `createLazyKv` wraps an adapter without `ready`, the promise of `watch` resolves on the first
+delivered batch, and the promise of `watchPrefix` once its iteration has started. A custom store that
+needs time to start can miss a write during its start, so let it provide `ready`. A readiness rejection alone never becomes an iteration error: startup abort completes
 cleanly, while an actual adapter failure still rejects iteration.
 
 ## Redis watch recovery

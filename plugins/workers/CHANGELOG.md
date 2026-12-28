@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- `GET /api/v1/workers/subscribe` sends `execution.updated` for each change of a job or task, and
-  `execution.deleted` with the id of a removed execution. An idle stream sends a heartbeat every 30
-  seconds. The `jobs` and `tasks` events leave out `payloadSchema`.
+- `GET /api/v1/workers/subscribe` sends `execution.updated` when a job or task execution changes, and
+  `execution.deleted` with `{ id }` when one is removed. An idle stream sends a heartbeat every 30
+  seconds. The events use the same response schemas as the list and get routes.
 - **Breaking:** Removed the deprecated singular `WORKER_CONCURRENCY` environment variable fallback
   (scheduled for removal after `0.0.8`). Rename any `WORKER_CONCURRENCY` env var and any
   `"ConcurrencyEnvVar": "WORKER_CONCURRENCY"` entry in `appsettings.json` to `WORKERS_CONCURRENCY`.

@@ -165,6 +165,14 @@ request-body `id` is optional and ignored, and a missing id returns a typed `VAL
 See the [background jobs guide](/background-processing/workers/#trigger-a-job-from-a-typed-client)
 for the typed-client walkthrough.
 
+### Event stream
+
+| Procedure | Route | Input | Output |
+| --- | --- | --- | --- |
+| `subscribe` | `GET /subscribe` | `{ topic?, jobId?, concept? }` | A stream of `SSEEvent`: `{ type, data, timestamp, id? }` |
+
+The guide lists [the events and their `data`](/background-processing/workers/#follow-executions-live).
+
 ## `@netscript/plugin-workers/service` {#sub-path-service}
 
 | Symbol                  | Kind      | Signature                                                                                                     | Description                                                                          |

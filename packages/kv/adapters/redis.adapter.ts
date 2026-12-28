@@ -601,14 +601,13 @@ export class RedisKvAdapter implements WatchableKv {
     const knownVersions = new Map<string, string>();
 
     const queue = new WatchBatchQueue<WatchEvent<T>>();
-    const startupKeys = new Set<string>();
-    let initializing = true;
+    // Keys that have a queued notification while a scan runs. The queue delivers them, because a
+    // scan result next to an older notification would move the consumer backwards.
+    let queuedKeys: Set<string> | undefined = new Set();
     const messageHandler = (data: WatchMessage): void => {
       if (!keyHasPrefix(data.key, prefix)) return;
       const versionstamp = data.versionstamp ?? generateVersionstamp();
-      if (initializing) {
-        startupKeys.add(keyToString(data.key));
-      }
+      queuedKeys?.add(keyToString(data.key));
       queue.push({
         key: data.key,
         timestamp: new Date(data.timestamp),
@@ -632,9 +631,7 @@ export class RedisKvAdapter implements WatchableKv {
       for await (const entry of this.scanPrefix<T>(prefix)) {
         const keyStr = keyToString(entry.key);
         const versionstamp = entry.versionstamp ?? generateVersionstamp();
-        // Buffered writes own this key's startup history. Yielding a newer
-        // snapshot before that history would move the consumer backwards.
-        if (startupKeys.has(keyStr)) continue;
+        if (queuedKeys.has(keyStr)) continue;
         knownVersions.set(keyStr, versionstamp);
         if (!options?.skipInitial) {
           yield {
@@ -648,13 +645,12 @@ export class RedisKvAdapter implements WatchableKv {
       }
       // skipInitial suppresses the baseline only, never a subscribed change.
       if (options?.skipInitial) {
-        for (const key of startupKeys) knownVersions.delete(key);
+        for (const key of queuedKeys) knownVersions.delete(key);
         // Not earlier: a write that the scan records before its notification
         // arrives belongs to the baseline and is never delivered as a change.
         ready();
       }
-      initializing = false;
-      startupKeys.clear();
+      queuedKeys = undefined;
       let nextScanAt = Date.now() + pollInterval;
       while (!options?.signal?.aborted) {
         const poll = new AbortController();
@@ -688,10 +684,12 @@ export class RedisKvAdapter implements WatchableKv {
         const seenKeys = new Set<string>();
 
         await this.subscriptions.waitForRecovery(options?.signal);
+        queuedKeys = new Set(queue.pending.map((event) => keyToString(event.key)));
         for await (const entry of this.scanPrefix<T>(prefix)) {
           const keyStr = keyToString(entry.key);
           const versionstamp = entry.versionstamp ?? generateVersionstamp();
           seenKeys.add(keyStr);
+          if (queuedKeys.has(keyStr)) continue;
 
           const existingVersion = knownVersions.get(keyStr);
           if (existingVersion === versionstamp) {
@@ -709,7 +707,7 @@ export class RedisKvAdapter implements WatchableKv {
         }
 
         for (const keyStr of [...knownVersions.keys()]) {
-          if (seenKeys.has(keyStr)) {
+          if (seenKeys.has(keyStr) || queuedKeys.has(keyStr)) {
             continue;
           }
 
@@ -722,6 +720,7 @@ export class RedisKvAdapter implements WatchableKv {
             versionstamp: null,
           };
         }
+        queuedKeys = undefined;
         nextScanAt = Date.now() + pollInterval;
       }
     } catch (error) {

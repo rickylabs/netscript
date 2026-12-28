@@ -389,6 +389,11 @@ export class MemoryKvAdapter implements WatchableKv {
       this.prefixWatchers.set(prefixStr, { prefix, handlers: new Set() });
     }
     this.prefixWatchers.get(prefixStr)!.handlers.add(handler);
+    const wake = (): void => {
+      resolveNext?.();
+      resolveNext = null;
+    };
+    options?.signal?.addEventListener('abort', wake, { once: true });
     ready();
 
     try {
@@ -432,6 +437,7 @@ export class MemoryKvAdapter implements WatchableKv {
         }
       }
     } finally {
+      options?.signal?.removeEventListener('abort', wake);
       const entry = this.prefixWatchers.get(prefixStr);
       if (entry) {
         entry.handlers.delete(handler);

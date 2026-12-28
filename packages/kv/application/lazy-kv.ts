@@ -83,14 +83,19 @@ class LazyKv implements WatchableKv {
     options: WatchPrefixOptions | undefined,
     ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
-    yield* forwardWatch((await this.resolve()).watchPrefix<T>(prefix, options), ready);
+    const stream = (await this.resolve()).watchPrefix<T>(prefix, options);
+    yield* forwardWatch(stream, ready, 'start');
   }
 }
 
-/** Forward iteration and readiness; without an inner signal the first item is readiness. */
+/**
+ * Forward iteration and readiness. A handle without its own signal is ready with its first item,
+ * or with `start` once its iteration has started: a quiet prefix may never deliver an item.
+ */
 async function* forwardWatch<T>(
   handle: AsyncIterable<T> & { readonly ready?: Promise<void> },
   ready: () => void,
+  readyWithout: 'first-item' | 'start' = 'first-item',
 ): AsyncIterable<T> {
   const iterator = handle[Symbol.asyncIterator]();
   try {
@@ -101,6 +106,8 @@ async function* forwardWatch<T>(
       // Readiness is a separate signal, not an iteration failure. A startup
       // abort ends pending cleanly; a real failure is thrown by pending below.
       await handle.ready.then(ready, () => {});
+    } else if (readyWithout === 'start') {
+      ready();
     }
     while (true) {
       const result = await pending;

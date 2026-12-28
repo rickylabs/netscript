@@ -75,7 +75,8 @@ export type WatchStream<T = unknown> = AsyncIterable<WatchEvent<T>[]> & {
  * that point leaves no gap to the watched changes, although a write that races
  * the read may appear in both. Without `skipInitial`, the watch delivers the
  * current entries itself. Startup failure or an early abort rejects readiness.
- * Third-party adapters may return a plain async iterable.
+ * Third-party adapters may return a plain async iterable. It counts as ready
+ * once its iteration has started, so a write during its own start can be missed.
  */
 export type WatchPrefixStream<T = unknown> = AsyncIterable<WatchEvent<T>> & {
   readonly ready?: Promise<void>;

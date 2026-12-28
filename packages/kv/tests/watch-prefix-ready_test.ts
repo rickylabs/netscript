@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import { deadline } from '@std/async';
+import { deadline, delay } from '@std/async';
 import { closeKv, createLazyKv, DenoKvAdapter, getKv, MemoryKvAdapter } from '../mod.ts';
-import type { WatchableKv, WatchEvent } from '../mod.ts';
+import type { KvKey, WatchableKv, WatchEvent, WatchPrefixOptions } from '../mod.ts';
+import { registerKvAdapter, resetKv } from '../application/mod.ts';
 import { RedisKvAdapter } from '../redis.ts';
 
 const redisUrl = Deno.env.get('NETSCRIPT_TEST_REDIS_URL');
@@ -82,7 +83,89 @@ for (const { name, make, ignore } of backends) {
       await assertRejects(() => wait(watch.ready!), DOMException);
     },
   });
+
+  Deno.test({
+    name: `watchPrefix: ${name} ends an idle wait when the signal aborts`,
+    ignore,
+    sanitizeOps: true,
+    sanitizeResources: true,
+    async fn() {
+      await using kv = await make();
+      for (const skipInitial of [true, false]) {
+        const abort = new AbortController();
+        const watch = kv.watchPrefix(PREFIX, {
+          signal: abort.signal,
+          skipInitial,
+          pollInterval: 60_000,
+        });
+        const pending = watch[Symbol.asyncIterator]().next();
+        await wait(watch.ready!);
+        abort.abort();
+        assertEquals((await wait(pending)).done, true);
+      }
+    },
+  });
 }
+
+Deno.test({
+  name: 'watchPrefix: Redis delivers a waiting write before the removal that a scan finds',
+  ignore: !redisUrl,
+  async fn() {
+    await using kv = new RedisKvAdapter({
+      url: redisUrl!,
+      namespace: `order-${crypto.randomUUID()}`,
+    });
+    const [paused, expiring] = [[...PREFIX, 'paused'], [...PREFIX, 'expiring']];
+    await kv.set(expiring, 'old');
+    const abort = new AbortController();
+    const watch = kv.watchPrefix<string>(PREFIX, {
+      signal: abort.signal,
+      skipInitial: true,
+      pollInterval: 50,
+    });
+    const iterator = watch[Symbol.asyncIterator]();
+    const first = iterator.next();
+    try {
+      await wait(watch.ready!);
+      await kv.set(paused, 'new');
+      assertEquals((await wait(first)).value?.key, paused);
+      // The reader stands at its event: the write waits, expires, and the next scan is due.
+      await kv.set(expiring, 'new', { expireIn: 20 });
+      await delay(200);
+      const events = [await wait(iterator.next()), await wait(iterator.next())];
+      assertEquals(events.map(({ value }) => [value?.key, value?.type]), [
+        [expiring, 'set'],
+        [expiring, 'delete'],
+      ]);
+    } finally {
+      abort.abort();
+      await iterator.return?.();
+    }
+  },
+});
+
+Deno.test('watchPrefix ready: the lazy adapter starts with a quiet store that has no readiness', async () => {
+  await resetKv();
+  const memory = new MemoryKvAdapter();
+  const watchPrefix = memory.watchPrefix.bind(memory);
+  memory.watchPrefix = <T>(prefix: KvKey, options?: WatchPrefixOptions) => {
+    const stream = watchPrefix<T>(prefix, options);
+    return { [Symbol.asyncIterator]: () => stream[Symbol.asyncIterator]() };
+  };
+  registerKvAdapter('redis', () => memory);
+  const abort = new AbortController();
+  try {
+    const watch = createLazyKv({ provider: 'redis', redisUrl: 'redis://quiet.test' })
+      .watchPrefix(PREFIX, { signal: abort.signal, skipInitial: true });
+    const pending = watch[Symbol.asyncIterator]().next();
+    await wait(watch.ready!);
+    abort.abort();
+    assertEquals((await wait(pending)).done, true);
+  } finally {
+    abort.abort();
+    await resetKv();
+  }
+});
 
 Deno.test('watchPrefix ready: the memory adapter delivers a write that races the current entries', async () => {
   await using kv = new MemoryKvAdapter();

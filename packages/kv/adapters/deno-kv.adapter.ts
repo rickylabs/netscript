@@ -412,7 +412,9 @@ export class DenoKvAdapter implements WatchableKv {
             type: 'events' as const,
             events: eventArrays.flat(),
           })),
-          delay(Math.min(pollInterval, 500)).then(() => ({ type: 'timeout' as const })),
+          pause(Math.min(pollInterval, 500), options?.signal).then(() => ({
+            type: 'timeout' as const,
+          })),
         ]);
 
         if (result.type === 'events') {
@@ -421,7 +423,7 @@ export class DenoKvAdapter implements WatchableKv {
           }
         }
       } else {
-        await delay(pollInterval);
+        await pause(pollInterval, options?.signal);
       }
 
       if (Date.now() - lastPollTime < pollInterval) {
@@ -543,7 +545,7 @@ export class DenoKvAdapter implements WatchableKv {
     ready();
 
     while (!options.signal?.aborted) {
-      await delay(pollInterval);
+      await pause(pollInterval, options.signal);
 
       if (options.signal?.aborted) {
         break;
@@ -656,5 +658,14 @@ export class DenoKvAdapter implements WatchableKv {
       controller.abort();
       reader.releaseLock();
     }
+  }
+}
+
+/** Wait `ms`, or until the watch is aborted. */
+async function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  try {
+    await delay(ms, { signal });
+  } catch (error) {
+    if (!signal?.aborted) throw error;
   }
 }

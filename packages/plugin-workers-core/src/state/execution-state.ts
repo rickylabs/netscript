@@ -324,8 +324,8 @@ export class KvExecutionState {
    * Watches the stored executions, whichever process writes them.
    *
    * The promise resolves once the watch is active, so records read after that leave no gap to the
-   * changes. A change that races such a read can appear in both. A store that polls reports only
-   * the latest state when a record changes several times between two scans.
+   * changes. Each change holds the record as it is stored at the delivery, and never an older state
+   * than the change before. States that follow each other quickly can arrive as one change.
    *
    * @example
    * ```ts

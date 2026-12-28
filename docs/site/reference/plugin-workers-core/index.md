@@ -261,11 +261,14 @@ for await (const change of changes) {
 
 | Type | Fields |
 | --- | --- |
-| `ExecutionChange` | `type: 'updated'` with `executionId` and the stored `execution`, or `type: 'deleted'` with `executionId`. |
+| `ExecutionChange` | `type: 'updated'` with `executionId` and the `execution` as it is stored at the delivery, or `type: 'deleted'` with `executionId`. |
 | `WatchExecutionsOptions` | `signal` ends the watch. `pollInterval` sets the time between two scans of a store that polls (default 500 ms). |
 
-Redis and Garnet push each write. Deno KV is scanned at the poll interval and reports the latest
-state of a record that changed several times in between.
+A change never holds an older state than the change before. States that follow each other quickly can
+arrive as one change. Redis and Garnet push each write, and Deno KV is scanned at the poll interval.
+
+A custom `RegistryKvStore` needs `watchPrefix`. If its stream has no `ready` promise, a write during
+the start of the watch can be missed.
 
 ## Discovery metadata
 
