@@ -1,0 +1,14 @@
+.ns-message {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  --ns-fg: var(--ns-tactile-text-body);
+  & .ns-message__head {
+    flex-wrap: wrap;
+  }
+  & .ns-message__model {
+    color: var(--ns-tactile-text-muted);
+    background: none;
+  }
+  & .ns-message__time {
+    font-variant-numeric: tabular-nums;
+  }
+}
