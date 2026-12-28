@@ -6,9 +6,9 @@ import {
   type PostgresBatchItem,
   type PostgresBatchOptions,
   type PostgresClient,
-  PostgresDatabase,
   type PostgresPreparedQuery,
   PostgresSession,
+  PostgresTransaction,
 } from 'drizzle-orm/postgres';
 import { markPostgresDriverError, resolvePostgresError } from '../domain/error-boundary.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
@@ -81,7 +81,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
   }
 
   override transaction<T>(
-    transaction: Parameters<PostgresSession<typeof EMPTY_RELATIONS>['transaction']>[0],
+    transaction: (tx: PostgresTransaction<typeof EMPTY_RELATIONS>) => Promise<T>,
   ): Promise<T> {
     const guard = this.#guard;
     guard.assertActive();
@@ -95,15 +95,19 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
         this.#rawConn,
         { ...guard, txDepth: guard.txDepth + 1, inTransaction: true },
       );
-      const nestedDb = new PostgresDatabase(SHARED_DIALECT, nestedSession, EMPTY_RELATIONS);
-      Object.defineProperty(nestedDb, '$client', {
+      const nestedTx = new PostgresTransaction(
+        SHARED_DIALECT,
+        nestedSession,
+        EMPTY_RELATIONS,
+        guard.txDepth,
+        false,
+      );
+      Object.defineProperty(nestedTx, '$client', {
         value: this.#guardedClient,
         configurable: true,
         writable: true,
       });
-      return (
-        transaction as unknown as (tx: PostgresDatabase<typeof EMPTY_RELATIONS>) => Promise<T>
-      )(nestedDb);
+      return transaction(nestedTx);
     });
   }
 
