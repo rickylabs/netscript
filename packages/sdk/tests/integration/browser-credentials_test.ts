@@ -96,7 +96,8 @@ Deno.test('Chromium sends the session cookie to a service on another origin only
         },
       });
     }
-    if (request.method !== 'OPTIONS') {
+    // Chrome also asks each origin for its favicon.
+    if (request.method !== 'OPTIONS' && url.pathname.startsWith(RPC_PATH)) {
       requests.push({
         method: request.method,
         cookie: request.headers.get('cookie'),
