@@ -176,6 +176,76 @@ Deno.test('generated workspace app origins extend declared extra origins for ser
   );
 });
 
+const ALLOCATED = new Map([
+  ['first', 'http://localhost:52137'],
+  ['second', 'https://second.example'],
+  ['third', 'http://localhost:52139'],
+]);
+
+for (
+  const { title, enabled, declared, expected } of [
+    { title: 'no app', enabled: [], declared: undefined, expected: '' },
+    {
+      title: 'no app and one declared origin',
+      enabled: [],
+      declared: 'https://extra.example',
+      expected: 'https://extra.example',
+    },
+    {
+      title: 'one app',
+      enabled: ['first'],
+      declared: undefined,
+      expected: 'http://localhost:52137',
+    },
+    {
+      title: 'one app and one declared origin',
+      enabled: ['first'],
+      declared: 'https://extra.example',
+      expected: 'http://localhost:52137,https://extra.example',
+    },
+    {
+      title: 'two apps with a disabled app between them',
+      enabled: ['first', 'third'],
+      declared: undefined,
+      expected: 'http://localhost:52137,http://localhost:52139',
+    },
+    {
+      title: 'three apps and repeated, empty and padded declared origins',
+      enabled: ['first', 'second', 'third'],
+      declared: ' https://extra.example,, https://two.example ,https://extra.example,',
+      expected:
+        'http://localhost:52137,https://second.example,http://localhost:52139,https://extra.example,https://two.example',
+    },
+    {
+      title: 'three apps and an empty declaration',
+      enabled: ['first', 'second', 'third'],
+      declared: ' , ',
+      expected: 'http://localhost:52137,https://second.example,http://localhost:52139',
+    },
+  ]
+) {
+  Deno.test(`workspace origins are one flat list: ${title}`, async () => {
+    const registered = await registerWorkspace({
+      ...EMPTY_CONFIG,
+      Apps: Object.fromEntries(
+        [...ALLOCATED.keys()].map((
+          name,
+        ) => [name, { ...UNPINNED_APP, Enabled: enabled.includes(name) }]),
+      ),
+      Services: {
+        users: {
+          ...UNPINNED_SERVICE,
+          ...(declared === undefined ? {} : { Environment: { NETSCRIPT_CORS_ORIGINS: declared } }),
+        },
+      },
+    });
+    assertEquals(
+      allocatedValue(corsValue(registered.services.get('users')!), ALLOCATED),
+      expected,
+    );
+  });
+}
+
 Deno.test('app discovery reads current plugin links and injects only linked endpoint references', async () => {
   const generated = { ...EMPTY_CONFIG, Apps: { shop: UNPINNED_APP, admin: UNPINNED_APP } };
   const current = {
