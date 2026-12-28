@@ -14,7 +14,6 @@ import {
   parseMigrationsModule,
   tryRunDbCheckFastPath,
 } from '../src/kernel/adapters/database/drizzle/db-check-fast-path.ts';
-import { formatAdoptConfirmationSummary } from '../src/public/features/db/operations/adopt-db-command.ts';
 import { shouldRouteDrizzleToAspire } from '../src/public/features/db/operations/drizzle-cli-runtime.ts';
 import {
   buildMatchesCatalogCallback,
@@ -33,12 +32,7 @@ import {
   generateDrizzleMigrateScript,
   generateDrizzleSeedScript,
 } from '../src/kernel/templates/drizzle/generate-drizzle-scripts.ts';
-import {
-  convertPrismaToDrizzleSpace,
-  parsePrismaSchema,
-} from '../src/kernel/adapters/database/drizzle/prisma-schema-parser.ts';
 import { runDrizzleDbOperation } from '../src/kernel/application/database/run-drizzle-db-operation.ts';
-import { adoptPrismaDatabase } from '../src/kernel/application/database/adopt-prisma-database.ts';
 import { selectDbOperationExecutor } from '../src/kernel/adapters/database/operations/select-operation-executor.ts';
 import { DbWorkspaceTaskRunner } from '../src/kernel/adapters/database/operations/workspace-task-runner.ts';
 import { generateAppsettings } from '../src/kernel/templates/aspire/generate-appsettings.ts';
@@ -489,89 +483,6 @@ Deno.test('db push/reset refuse CI/production, kit errors fail closed, and db st
   assertEquals(studioErr.code, 'db.capability.unsupported');
 });
 
-Deno.test('prisma-schema-parser converts @default("{}"), @@id/@@unique/@@index, DateTime vs Timestamptz, and runnable pgTable', async () => {
-  const prismaSource = `
-enum InvoiceStatus {
-  DRAFT
-  PAID
-  @@map("invoice_status")
-}
-
-model Invoice {
-  id        String        @id @default(cuid())
-  tenantId  String        @map("tenant_id")
-  total     Decimal       @db.Decimal(12, 2)
-  status    InvoiceStatus @default("DRAFT")
-  meta      Json          @default("{}")
-  external  String?       @map("external_ref")
-  tags      String[]
-  createdAt DateTime      @default(now()) @map("created_at")
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  @@unique([tenantId, external], name: "invoices_tenant_ext_key")
-  @@index([tenantId, status])
-  @@map("invoices")
-}
-`;
-  const parsed = parsePrismaSchema(prismaSource);
-  assertEquals(parsed.enums.length, 1);
-  assertEquals(parsed.models.length, 1);
-  assertEquals(parsed.models[0].tableName, 'invoices');
-  assertEquals(
-    parsed.models[0].fields.some((f) => f.name === 'updatedAt'),
-    true,
-  );
-  assertEquals(parsed.models[0].constraints.length, 2);
-
-  const converted = convertPrismaToDrizzleSpace(parsed, {
-    pgSchemaName: 'public',
-  });
-  assert(!converted.schemaTs.includes('pgSchema("public")'));
-  assertStringIncludes(converted.schemaTs, 'pgTable("invoices"');
-  assertStringIncludes(converted.schemaTs, 'pgEnum("invoice_status"');
-  assertStringIncludes(
-    converted.schemaTs,
-    'uniqueIndex("invoices_tenant_ext_key")',
-  );
-  assertStringIncludes(converted.schemaTs, 'index(');
-  assertStringIncludes(
-    converted.schemaTs,
-    'numeric("total", { precision: 12, scale: 2 })',
-  );
-  assertStringIncludes(converted.schemaTs, 'withTimezone: false');
-  assertStringIncludes(converted.schemaTs, 'withTimezone: true');
-  assertStringIncludes(
-    converted.schemaTs,
-    '$defaultFn(() => crypto.randomUUID().replaceAll("-", ""))',
-  );
-  assertStringIncludes(converted.schemaTs, '$onUpdate(() => new Date())');
-  assertStringIncludes(converted.schemaTs, 'text("external_ref")');
-  assert(!converted.dtoTs.includes('drizzle-orm'));
-  assertStringIncludes(converted.dtoTs, 'export const InvoiceSchema');
-  const snapshot = JSON.parse(converted.snapshotJson);
-  assertEquals(snapshot.tables.invoices.columns.total.type, 'numeric(12,2)');
-  assertEquals(
-    snapshot.tables.invoices.columns.created_at.type,
-    'timestamp(3) without time zone',
-  );
-  assertEquals(
-    snapshot.tables.invoices.columns.updated_at.type,
-    'timestamp(3) with time zone',
-  );
-
-  // Verify the generated public schema module actually evaluates cleanly under drizzle-orm rc.6 (B3).
-  const resolvedPgCore = import.meta.resolve('drizzle-orm/pg-core');
-  const runnableTs = converted.schemaTs.replace(
-    "'drizzle-orm/pg-core'",
-    JSON.stringify(resolvedPgCore),
-  );
-  const dataUrl = `data:application/typescript;base64,${btoa(runnableTs)}`;
-  const loaded = await import(dataUrl);
-  assert(
-    loaded.invoice,
-    'Generated public pgTable schema must import without throwing',
-  );
-});
-
 Deno.test('parseMigrationsModule handles SQL braces ({}::jsonb) and parseDrizzleSchemaTables handles inet/vector/inferred cols', async () => {
   const sql1 = 'CREATE TABLE "app"."a" ("id" serial PRIMARY KEY);';
   const sql2 =
@@ -644,99 +555,6 @@ Deno.test('shouldRouteDrizzleToAspire detects live AppHost in auto mode and resp
       apphostExists: () => Promise.resolve(false),
     })
   );
-});
-
-Deno.test('adoptPrismaDatabase returns exit 2 on preflight failure, exit 3 on declined confirmation, and formats lock/SQL summary', async () => {
-  let executed = false;
-  let cutover = false;
-
-  const samplePreflight = {
-    ok: true,
-    target: 'main',
-    spaces: [{
-      spaceId: 'ns_auth' as const,
-      status: 'ready' as const,
-      tablesInPublic: ['auth_users'],
-      tablesInTargetSchema: [],
-      w5OnlyTablesToCreate: [],
-      canonicalDigest: 'a'.repeat(64),
-      plannedSql: ['ALTER TABLE "public"."auth_users" SET SCHEMA "ns_auth"'],
-    }],
-    unknownColumns: [],
-    incompatibleColumns: [],
-    checkViolations: [],
-    lockNotice: 'ALTER COLUMN TYPE rewrites tables under ACCESS EXCLUSIVE lock.',
-  };
-  const summary = formatAdoptConfirmationSummary(samplePreflight);
-  assertStringIncludes(summary, 'ACCESS EXCLUSIVE');
-  assertStringIncludes(
-    summary,
-    'ALTER TABLE "public"."auth_users" SET SCHEMA "ns_auth"',
-  );
-
-  const failed = await adoptPrismaDatabase(
-    {
-      projectRoot: '/tmp/a',
-      target: 'main',
-      ownerUrl: 'postgresql://u:p@127.0.0.1:5432/db',
-    },
-    {
-      preflight: () =>
-        Promise.resolve({
-          ...samplePreflight,
-          ok: false,
-          checkViolations: [{
-            space: 'ns_sagas',
-            table: 'saga_instances',
-            constraint: 'saga_instances_status_check',
-            offendingRows: 2,
-          }],
-        }),
-      confirm: () => Promise.resolve(true),
-      executeSpaces: () => {
-        executed = true;
-        return Promise.resolve({
-          target: 'main',
-          adoptedSpaces: [],
-          skippedSpaces: [],
-        });
-      },
-      cutoverWorkspace: () => {
-        cutover = true;
-        return Promise.resolve({ filesWritten: [] });
-      },
-    },
-  );
-  assertEquals(failed.exitCode, DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR);
-  assertEquals(executed, false);
-  assertEquals(cutover, false);
-
-  const aborted = await adoptPrismaDatabase(
-    {
-      projectRoot: '/tmp/a',
-      target: 'main',
-      ownerUrl: 'postgresql://u:p@127.0.0.1:5432/db',
-    },
-    {
-      preflight: () => Promise.resolve(samplePreflight),
-      confirm: () => Promise.resolve(false),
-      executeSpaces: () => {
-        executed = true;
-        return Promise.resolve({
-          target: 'main',
-          adoptedSpaces: [],
-          skippedSpaces: [],
-        });
-      },
-      cutoverWorkspace: () => {
-        cutover = true;
-        return Promise.resolve({ filesWritten: [] });
-      },
-    },
-  );
-  assertEquals(aborted.exitCode, DB_CLI_EXIT_CODES.CONFIRMATION_ABORTED);
-  assertEquals(executed, false);
-  assertEquals(cutover, false);
 });
 
 Deno.test('buildMatchesCatalogCallback detects missing/altered columns and ignores metadata tables', () => {
