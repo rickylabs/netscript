@@ -26,6 +26,7 @@ on:
       - 'packages/cli/src/public/features/db/**'
       - 'packages/cli/src/public/features/plugins/host/plugin-db-command.ts'
       - 'packages/cli/bin/netscript.ts'
+      - 'packages/cli/tests/drizzle-no-transaction_test.ts'
       - 'packages/cli/tests/drizzle-w6-postgres_live_test.ts'
       - 'packages/cli/tests/drizzle-w7-cli_test.ts'
       - 'packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts'
@@ -112,8 +113,11 @@ jobs:
             --allow-all --unstable-kv \
             packages/database-drizzle-postgres/tests/command-outbox-do-block_live_test.ts \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
+            packages/database-drizzle-postgres/tests/concurrent-index_live_test.ts \
+            packages/database-drizzle-postgres/tests/concurrent-index-recovery_live_test.ts \
             packages/database-drizzle-postgres/tests/realtime_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
+            packages/cli/tests/drizzle-no-transaction_test.ts \
             packages/cli/tests/drizzle-w6-postgres_live_test.ts \
             packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
