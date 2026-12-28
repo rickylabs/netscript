@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, stream readers, A2UI formats, charts and themes on the next channel.
 ---
 
 # Upgrade
@@ -120,6 +120,26 @@ with `dehydrateQueryClient()` from `@netscript/fresh/query`. Fresh now requires 
 `getIslandQueryClient()` now throws on the server. During rendering, call `useQueryClient()`
 inside `QueryIsland`. In a loader, create a client for each request with `createSsrQueryClient()`
 from `@netscript/fresh/query/ssr`.
+
+## Stream readers
+
+[`createNetScriptStreamDB`](/web-layer/defer-streaming-ui/#factory-options), the StreamDB factories of
+the workers, sagas, triggers and auth plugins, and the consumer that `add-consumer` generates no
+longer follow redirects. A redirect ends the read with an error. Set `baseUrl` or
+`DURABLE_STREAMS_URL` to the address that serves the streams. If the redirect leads to a sign-in page,
+let the user sign in before you open the stream.
+
+`createNetScriptStreamDB` now compares the offsets of the answers as text. An offset that sorts before
+the consumed one means that the stream was deleted and created again, and the status changes to
+`failed`. If a server, proxy or test fixture of your own sends offsets, pad numbers to a fixed width:
+`0009` sorts before `0010`, but `9` sorts after `10`.
+
+A handle whose retries are used up now pauses in `failed` and keeps its collections. `preload()` still
+rejects while it is `failed`. Call `restart()` to continue from the last consumed batch, and `stop()`
+when you no longer need the handle. After a failed long poll the status stays `retrying` until events
+arrive or a long poll completes.
+[Follow the status and restart after an outage](/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
+shows a listener that offers the right action for each failure.
 
 ## Charts
 

@@ -24,6 +24,7 @@ export {
   type NetScriptStreamDB,
   type NetScriptStreamDBFactory,
   type NetScriptStreamDBFactoryInput,
+  type NetScriptStreamDBFailure,
   type NetScriptStreamDBOptions,
   type NetScriptStreamDBReconnectOptions,
   type NetScriptStreamDBStatus,

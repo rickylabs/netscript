@@ -1,7 +1,7 @@
 /** `fetch`, `onStatusChange` and `restart` of `createNetScriptStreamDB` against a real server. @module */
 
 import { assert, assertEquals, assertExists, assertRejects } from '@std/assert';
-import { DurableStream } from '@durable-streams/client';
+import { DurableStream, FetchError } from '@durable-streams/client';
 import { createStateSchema } from '@durable-streams/state';
 import { createStreamDB } from '@durable-streams/state/db';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import {
   createNetScriptStreamDB,
   type NetScriptStreamDB,
   type NetScriptStreamDBFactoryInput,
+  type NetScriptStreamDBFailure,
   type NetScriptStreamDBOptions,
 } from '../src/runtime/streams/create-stream-db.ts';
 import { startReferenceServer } from './_fixtures/stream-db-test-runtime.ts';
@@ -328,12 +329,41 @@ test('a redirect fails the default reader once and sends nothing to its target',
   });
   try {
     assertExists(db.preload);
-    await assertRejects(db.preload);
+    await assertRejects(db.preload, FetchError, 'answered with a redirect');
     assertEquals([db.status, asked, reached], ['failed', 1, 0]);
   } finally {
     db.stop?.();
     await Promise.all([source.shutdown(), target.shutdown()]);
   }
+});
+
+test('the hidden redirect response of a browser fails the default reader once', async () => {
+  let asked = 0;
+  const failures: (NetScriptStreamDBFailure | undefined)[] = [];
+  const db = createNetScriptStreamDB<Members>({
+    baseUrl: 'https://streams.example.test',
+    streamPath: '/members',
+    schema,
+    headers: {},
+    fetch() {
+      asked++;
+      return Promise.resolve(
+        Object.defineProperties(new Response(null), {
+          type: { value: 'opaqueredirect' },
+          status: { value: 0 },
+          ok: { value: false },
+        }),
+      );
+    },
+  });
+  db.onStatusChange?.((status, failure) => {
+    if (status === 'failed') failures.push(failure);
+  });
+  assertExists(db.preload);
+  const error = await assertRejects(db.preload, FetchError, 'answered with a redirect');
+  assertEquals([db.status, asked], ['failed', 1]);
+  assertEquals(failures, [{ error, restartable: true }]);
+  db.stop?.();
 });
 
 test('an alternate adapter receives a fetch for catch-up, long poll and SSE reads', async () => {
@@ -383,8 +413,16 @@ test('restart is refused after the collections refused a batch', async () => {
     const db = open({ fetch: withCookie() });
     assertExists(db.preload);
     assertExists(db.restart);
+    const failures: (NetScriptStreamDBFailure | undefined)[] = [];
+    db.onStatusChange?.((status, failure) => {
+      if (status === 'failed') failures.push(failure);
+    });
     await assertRejects(db.preload, Error, 'object values');
     await until(() => db.status === 'failed', 'failed');
+    assertEquals(failures.map((failure) => failure?.restartable), [false]);
+    const [failure] = failures;
+    assert(failure?.error instanceof Error);
+    assertEquals(failure.error.name, 'StreamBatchRefusedError');
     assertEquals(db.restart(), false);
     await assertRejects(db.preload);
     assertEquals(db.status, 'failed');

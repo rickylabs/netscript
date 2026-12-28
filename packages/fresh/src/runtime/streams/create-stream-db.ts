@@ -37,10 +37,27 @@ export type NetScriptStreamDBStatus =
   | 'stopped'
   | 'failed';
 
+/** Cause of the status `failed`. */
+export interface NetScriptStreamDBFailure {
+  /**
+   * What ended the reads. An HTTP error, also a refused redirect, is a `FetchError` of
+   * `@durable-streams/client` with a `status`.
+   */
+  readonly error: unknown;
+  /**
+   * Whether `restart()` continues this handle. With `false` it returns `false`, and only a new
+   * handle can load the stream.
+   */
+  readonly restartable: boolean;
+}
+
 /**
  * Finite retry policy for an outage.
  *
- * A completed long poll, a batch with events and `restart()` reset the budget.
+ * Retries that follow each other without a completed read count toward `maxRetries`. Long polls that
+ * fail one after another have a count of their own with the same limit, because catch-up reads can
+ * succeed while long polls do not. A completed long poll or a batch with events sets that count to
+ * zero. `restart()` sets both to zero.
  */
 export interface NetScriptStreamDBReconnectOptions {
   /** Retries after the first failed read; zero disables recovery. Defaults to five. */
@@ -72,9 +89,12 @@ export interface NetScriptStreamDB<TDef extends NetScriptStreamStateDefinition> 
    *
    * The call itself never runs the listener. The returned function ends the subscription. A
    * listener that throws does not affect the stream or the other listeners. `stopped` is the last
-   * status that a listener receives. Alternate adapters may omit this hook.
+   * status that a listener receives. The second argument is present only for `failed`. Alternate
+   * adapters may omit this hook.
    */
-  readonly onStatusChange?: (listener: (status: NetScriptStreamDBStatus) => void) => () => void;
+  readonly onStatusChange?: (
+    listener: (status: NetScriptStreamDBStatus, failure?: NetScriptStreamDBFailure) => void,
+  ) => () => void;
   /**
    * Reset the retry budget and read again from the last consumed batch.
    *
@@ -83,6 +103,10 @@ export interface NetScriptStreamDB<TDef extends NetScriptStreamStateDefinition> 
    * nothing when the handle has no read to continue: before `preload()`, after `stop()`, after the
    * producer closed the stream, when the collections refused a batch, and when the server no longer
    * holds the consumed offset. Alternate adapters may omit this hook.
+   *
+   * A stream that was deleted and created again is recognized by the answer `410` or by an offset
+   * before the consumed one. The protocol has no ID for the new stream. When its end has reached or
+   * passed the consumed offset, reads continue from that offset.
    */
   readonly restart?: () => boolean;
   /** Optional stop hook exposed by compatible stream DB adapters. */
@@ -110,8 +134,8 @@ export interface NetScriptStreamDBFactoryInput<TDef extends NetScriptStreamState
     /**
      * Fetch function for every read; `createNetScriptStreamDB` always sets it.
      *
-     * It wraps the `fetch` option, or `globalThis.fetch` without one, does not follow redirects and
-     * can be called as a method. An adapter that leaves it out sends requests without the caller's
+     * It wraps the `fetch` option, or `globalThis.fetch` without one, rejects redirects and can be
+     * called as a method. An adapter that leaves it out sends requests without the caller's
      * credentials.
      */
     fetch?: typeof globalThis.fetch;
@@ -161,7 +185,7 @@ export interface NetScriptStreamDBOptions<TDef extends NetScriptStreamStateDefin
    * carries the reader headers and the signal that cancels the read.
    *
    * Requests carry `redirect: 'manual'`, so headers and cookies do not reach the target of a
-   * redirect. The default adapter treats a redirect as a failed read without a retry.
+   * redirect. A redirect is a failed read that is not retried.
    */
   fetch?: typeof globalThis.fetch;
   /** Bounded reconnect policy; the default adapter resumes the last consumed batch. */
@@ -178,9 +202,9 @@ export interface NetScriptStreamDBOptions<TDef extends NetScriptStreamStateDefin
  * outages use finite exponential backoff and resume the last consumed batch
  * without replacing collections. Authentication, malformed data and invalid
  * retained offsets enter `failed`; they never trigger a full-log replay.
- * `onStatusChange()` reports each change, and `restart()` continues a consumer
- * whose budget is used up. `stop()` and `dispose()` cancel reads and backoff
- * and are idempotent.
+ * `onStatusChange()` reports each change and the cause of `failed`, and
+ * `restart()` continues a consumer whose budget is used up. `stop()` and
+ * `dispose()` cancel reads and backoff and are idempotent.
  *
  * @example
  * ```ts

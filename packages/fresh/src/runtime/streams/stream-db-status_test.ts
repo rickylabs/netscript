@@ -3,6 +3,8 @@
 import { assertEquals } from '@std/assert';
 import { createStreamDBStatusTracker } from './stream-db-status.ts';
 
+const offline = { error: new TypeError('offline'), restartable: true };
+
 function silenced(action: (errors: unknown[]) => void | Promise<void>): Promise<void> {
   const original = console.error;
   const errors: unknown[] = [];
@@ -51,7 +53,7 @@ Deno.test('a change made inside a status listener reaches every listener in orde
     tracker.set('connecting');
   });
   tracker.subscribe((status) => second.push(status));
-  tracker.set('failed');
+  tracker.fail(offline);
   assertEquals(first, ['failed', 'connecting']);
   assertEquals(second, ['failed', 'connecting']);
   assertEquals(late, ['connecting']);
@@ -66,7 +68,7 @@ Deno.test('closing inside a status listener leaves only stopped for the others',
     if (status === 'failed') tracker.close();
   });
   tracker.subscribe((status) => second.push(status));
-  tracker.set('failed');
+  tracker.fail(offline);
   tracker.set('live');
   tracker.close();
   assertEquals(first, ['failed', 'stopped']);
@@ -93,4 +95,17 @@ Deno.test('a status listener that throws or rejects harms nobody else', async ()
     assertEquals(seen, ['connecting', 'stopped']);
     assertEquals(errors, [thrown, thrown, rejected, rejected]);
   });
+});
+
+Deno.test('only a failed notification carries the failure, also when it waited in the queue', () => {
+  const tracker = createStreamDBStatusTracker();
+  const calls: unknown[][] = [];
+  tracker.subscribe((status) => {
+    if (status !== 'retrying') return;
+    tracker.fail(offline);
+    tracker.set('connecting');
+  });
+  tracker.subscribe((...call) => calls.push(call));
+  tracker.set('retrying');
+  assertEquals(calls, [['retrying'], ['failed', offline], ['connecting']]);
 });

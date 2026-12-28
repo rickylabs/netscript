@@ -8,6 +8,7 @@ import {
 } from '@netscript/fresh/streams';
 import type {
   CreateNetScriptStreamEventSourceOptionsV1,
+  NetScriptStreamDBFailure,
   NetScriptStreamDBReconnectOptions,
   NetScriptStreamDBStatus,
 } from '@netscript/fresh/streams';
@@ -94,6 +95,13 @@ const withFetch = createNetScriptStreamDB({
 const unsubscribe: (() => void) | undefined = withFetch.onStatusChange?.(
   (next: NetScriptStreamDBStatus) => void next,
 );
+const unsubscribeFailure: (() => void) | undefined = withFetch.onStatusChange?.(
+  (next, failure) => {
+    const cause: NetScriptStreamDBFailure | undefined = failure;
+    if (next === 'failed' && cause?.restartable) withFetch.restart?.();
+  },
+);
+void unsubscribeFailure;
 const restarted: boolean | undefined = withFetch.restart?.();
 void unsubscribe;
 void restarted;

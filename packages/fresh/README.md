@@ -353,9 +353,9 @@ replaying the log. Stop or dispose cancels reads and backoff and is idempotent. 
 adapters may omit these optional lifecycle hooks.
 
 The `fetch` option sends every read, for example with `credentials: 'include'`, and keeps this
-recovery. Reads do not follow redirects. `db.onStatusChange?.(listener)` reports each status change
-and returns a function that ends the subscription. `db.restart?.()` resets the retry budget and
-continues from the last consumed batch, for example when a page is visible or online again. It
-returns `false` when the handle has no read to continue.
+recovery. Reads do not follow redirects. `db.onStatusChange?.(listener)` reports each status change,
+for `failed` also the cause, and returns a function that ends the subscription. `db.restart?.()`
+resets the retry budget and continues from the last consumed batch, for example when a page is
+visible or online again. It returns `false` when the handle has no read to continue.
 [Follow the status and restart after an outage](https://rickylabs.github.io/netscript/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
 lists the result for each status.

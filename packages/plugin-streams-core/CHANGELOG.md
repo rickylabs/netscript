@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add `createStreamReadFetch` to the root and `./config`. It wraps the fetch function of a stream
-  reader, does not follow redirects and can be called as a method.
+  reader, rejects redirects with an error that is not retried, and can be called as a method.
 
 - Publish factory-owned discovery axes and exclusions through `./discovery`.
 

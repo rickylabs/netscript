@@ -1,4 +1,5 @@
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { FetchError } from '@durable-streams/client';
 import { createStreamReadFetch } from '../../src/public/config.ts';
 
 /** Native browser fetch accepts only an undefined or global receiver. */
@@ -30,25 +31,82 @@ Deno.test('stream read fetch without an argument uses the current global fetch',
   assertEquals(calls, [{ redirect: 'manual' }]);
 });
 
-Deno.test('stream read fetch keeps headers and cookies away from a redirect target', async () => {
+async function refusal(read: typeof globalThis.fetch, url: string): Promise<FetchError> {
+  const error = await assertRejects(
+    () => read(url, { headers: { 'x-reader-key': 'fixture' } }),
+    FetchError,
+    'answered with a redirect',
+  );
+  assertEquals(error.status, 403);
+  assertStringIncludes(error.message, '`baseUrl`');
+  return error;
+}
+
+Deno.test('stream read fetch rejects a redirect and sends nothing to its target', async () => {
   let reached = 0;
   const listen = { hostname: '127.0.0.1', port: 0, onListen() {} };
   const target = Deno.serve(listen, () => {
     reached++;
     return new Response('[]');
   });
+  const address = `http://127.0.0.1:${target.addr.port}/?ticket=redirect-target`;
   const source = Deno.serve(
     listen,
-    () => Response.redirect(`http://127.0.0.1:${target.addr.port}/`, 302),
+    ({ url }) =>
+      new Response('moved', {
+        status: Number(new URL(url).searchParams.get('status')),
+        headers: { location: address },
+      }),
   );
   try {
-    const read = createStreamReadFetch();
-    const response = await read(`http://127.0.0.1:${source.addr.port}/`, {
-      headers: { 'x-reader-key': 'fixture' },
-    });
-    await response.body?.cancel();
-    assertEquals([response.status, reached], [302, 0]);
+    for (const status of [301, 302, 303, 307, 308]) {
+      const url = `http://127.0.0.1:${source.addr.port}/?status=${status}`;
+      const error = await refusal(createStreamReadFetch(), url);
+      assertEquals(error.url, url);
+      assert(!Deno.inspect(error).includes('redirect-target'));
+    }
+    assertEquals(reached, 0);
   } finally {
     await Promise.all([source.shutdown(), target.shutdown()]);
+  }
+});
+
+Deno.test('stream read fetch rejects the hidden redirect response of a browser', async () => {
+  // Browsers answer a manual redirect with this type, the status 0 and no body.
+  const hidden = Object.defineProperties(new Response(null), {
+    type: { value: 'opaqueredirect' },
+    status: { value: 0 },
+    ok: { value: false },
+  });
+  await refusal(
+    createStreamReadFetch(() => Promise.resolve(hidden)),
+    'https://streams.example.test/',
+  );
+});
+
+Deno.test('stream read fetch cancels the body of a redirect and reports the redirect', async () => {
+  let canceled = 0;
+  const read = createStreamReadFetch(() =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          cancel() {
+            canceled++;
+            throw new Error('cancel failed');
+          },
+        }),
+        { status: 302 },
+      ),
+    )
+  );
+  await refusal(read, 'https://streams.example.test/');
+  assertEquals(canceled, 1);
+});
+
+Deno.test('stream read fetch returns answers that are not redirects', async () => {
+  for (const status of [200, 204, 304, 401, 503]) {
+    const answer = new Response(null, { status });
+    const read = createStreamReadFetch(() => Promise.resolve(answer));
+    assert(await read('https://streams.example.test/') === answer);
   }
 });

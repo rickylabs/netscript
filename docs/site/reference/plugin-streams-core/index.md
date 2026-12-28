@@ -82,7 +82,7 @@ browsers.
 | `getStreamsUrl`               | function  | Resolve the base URL of the durable streams server.            |
 | `getStreamsAuth`              | function  | Resolve authentication headers for the durable streams server. |
 | `buildStreamUrl`              | function  | Build the full stream URL for a NetScript stream path.         |
-| `createStreamReadFetch`       | function  | Wrap the fetch function of a stream reader; no redirects.      |
+| `createStreamReadFetch`       | function  | Wrap the fetch function of a stream reader; rejects redirects. |
 | `inspectStreamTopic`          | function  | Inspect a stream schema and optional producer metadata.        |
 | `StreamTopicInspectionInput`  | interface | Input accepted by `inspectStreamTopic`.                        |
 | `StreamTopicInspectionReport` | interface | Diagnostic report returned by `inspectStreamTopic`.            |

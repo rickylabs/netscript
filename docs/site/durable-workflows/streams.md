@@ -320,8 +320,10 @@ const sagas = createSagasStreamDB({
 ```
 
 Stream reads do not follow redirects, with and without this option, so headers and cookies do not
-reach another address. `createNetScriptStreamDB` reports a redirect as `failed`. The plugin factories
-treat it like an unavailable server and try again until they are closed.
+reach another address. The first redirect ends the read, and `preload()` rejects with a `FetchError`
+that names the settings to check. `createNetScriptStreamDB` also changes its status to `failed`. After
+you correct the URL or sign in, call `restart()` on the Fresh handle, or create the handle of a plugin
+factory again.
 
 A factory of your own gets the same behavior from `createStreamReadFetch(fetch?)` in
 `@netscript/plugin-streams-core/config`. Pass its result as `streamOptions.fetch`.

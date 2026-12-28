@@ -507,6 +507,7 @@ Client SDK for end-to-end durable streams backed by a TanStack DB StreamDB.
 | `NetScriptStreamDB`                         | interface  | Stream database handle: `collections`, `preload`, `status`, `onStatusChange`, `restart`, `stop` and `dispose`.       |
 | `NetScriptStreamDBFactory`                  | type alias | Factory port used to create a durable stream DB handle.                                                              |
 | `NetScriptStreamDBFactoryInput`             | interface  | Input passed to the underlying stream DB factory port.                                                               |
+| `NetScriptStreamDBFailure`                  | interface  | Cause of the status `failed`: `error` and `restartable`.                                                             |
 | `NetScriptStreamDBOptions`                  | interface  | Options for `createNetScriptStreamDB`.                                                                               |
 | `NetScriptStreamDBReconnectOptions`         | interface  | Finite retry policy: `maxRetries`, `initialDelayMs` and `maxDelayMs`.                                                |
 | `NetScriptStreamDBStatus`                   | type alias | Status of the default consumer, also passed to `onStatusChange` listeners.                                           |

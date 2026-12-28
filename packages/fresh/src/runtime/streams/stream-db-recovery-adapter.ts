@@ -8,6 +8,7 @@ import type {
   StreamResponse,
 } from '@durable-streams/client';
 import type {
+  NetScriptStreamDBFailure,
   NetScriptStreamDBReconnectOptions,
   NetScriptStreamDBStatus,
 } from './create-stream-db.ts';
@@ -61,6 +62,18 @@ class StreamPositionLostError extends Error {
     super(
       `The stream answered offset ${requested} with the earlier offset ${received}, so it was ` +
         'replaced. Create a new StreamDB to load it from the start.',
+    );
+  }
+}
+
+/** The collections stopped the consumer, so they may hold a part of the batch. */
+class StreamBatchRefusedError extends Error {
+  override readonly name = 'StreamBatchRefusedError';
+
+  constructor() {
+    super(
+      'The collections refused a batch of the stream; the console shows the reason. ' +
+        'Create a new StreamDB after the event or the schema is corrected.',
     );
   }
 }
@@ -131,20 +144,30 @@ export function createStreamDBRecoveryAdapter(
   const status = createStreamDBStatusTracker();
   const waiting = new Set<(error: unknown) => void>();
   let position = START;
+  /** Retries of the present outage. A completed read ends it. */
   let retries = 0;
+  /** Long polls in a row that failed. A catch-up read between them does not show that they work. */
+  let failedLongPolls = 0;
   /** The read, backoff or pause in progress; there is never more than one. */
   let step: AbortController | undefined;
-  let failure: { readonly error: unknown; readonly final: boolean } | undefined;
+  let failure: NetScriptStreamDBFailure | undefined;
+  /** The producer closed the stream, and the batch that says so arrived completely. */
+  let ended = false;
 
   function stop(): void {
     lifetime.abort();
     status.close();
   }
 
-  function restart(): boolean {
-    if (lifetime.signal.aborted || failure?.final) return false;
-    if (status.current === 'idle' || status.current === 'stopped') return false;
+  function resetBudget(): void {
     retries = 0;
+    failedLongPolls = 0;
+  }
+
+  function restart(): boolean {
+    if (lifetime.signal.aborted || ended || failure?.restartable === false) return false;
+    if (status.current === 'idle' || status.current === 'stopped') return false;
+    resetBudget();
     // The open request already is the new connection.
     if (status.current === 'connecting') return true;
     failure = undefined;
@@ -155,14 +178,14 @@ export function createStreamDBRecoveryAdapter(
   }
 
   async function orFailure<T>(pending: Promise<T>): Promise<T> {
-    const present = failure;
     let reject!: (error: unknown) => void;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const failed = new Promise<never>((_, rejectFailed) => {
-      reject = rejectFailed;
-      // Collections that loaded before the failure settle `pending` in microtasks.
-      if (present) timer = setTimeout(() => rejectFailed(present.error), 0);
+      // Collections that loaded before the failure, or that caused it, settle `pending`
+      // in microtasks. Their result is the better one.
+      reject = (error) => timer ??= setTimeout(() => rejectFailed(error), 0);
     });
+    if (failure) reject(failure.error);
     waiting.add(reject);
     try {
       return await Promise.race([pending, failed]);
@@ -181,8 +204,9 @@ export function createStreamDBRecoveryAdapter(
     signal.throwIfAborted();
     signal.addEventListener('abort', () => step?.abort(signal.reason), { once: true });
     position = { ...START, offset: readOptions.offset ?? START.offset };
-    retries = 0;
+    resetBudget();
     failure = undefined;
+    ended = false;
     status.set('connecting');
 
     function begin(): AbortController {
@@ -191,38 +215,50 @@ export function createStreamDBRecoveryAdapter(
       return step;
     }
 
+    /** Record the failure and pass it to every caller that waits for the consumer. */
+    function fail(error: unknown, restartable: boolean): void {
+      const observers = [...waiting];
+      failure = { error, restartable };
+      status.fail(failure);
+      for (const reject of observers) reject(error);
+    }
+
     /** End the consumer: neither a retry nor a restart can continue it correctly. */
     function endWith(error: unknown): never {
-      failure = { error, final: true };
-      status.set('failed');
+      fail(error, false);
       throw error;
     }
 
     /** Keep the consumer in `failed` until `restart()` or `stop()`. */
     async function pause(error: unknown): Promise<void> {
       const { signal: resumed } = begin();
-      const observers = [...waiting];
-      failure = { error, final: false };
-      status.set('failed');
-      if (observers.length === 0) console.error('StreamDB stopped reading its stream', error);
-      for (const reject of observers) reject(error);
+      // StreamDB logs only the failures that end its read.
+      if (waiting.size === 0) console.error('StreamDB stopped reading its stream', error);
+      fail(error, true);
       await aborted(resumed);
       signal.throwIfAborted();
     }
 
     /** Return when the next read may start. */
-    async function recover(error: unknown, controller: AbortController): Promise<void> {
+    async function recover(
+      error: unknown,
+      { controller, longPoll }: Omit<Attempt<TJson>, 'session'>,
+    ): Promise<void> {
       const restarted = controller.signal.reason === RESTART;
       controller.abort();
       signal.throwIfAborted();
       if (restarted) return;
       if (error instanceof FetchError && error.status === 410 && position.consumed) endWith(error);
-      if (!isRecoverableReadError(error) || retries >= maxRetries) return await pause(error);
+      const failures = longPoll ? failedLongPolls : retries;
+      if (!isRecoverableReadError(error) || failures >= maxRetries) return await pause(error);
+      // The read after a failed long poll is the first retry of a new outage.
+      retries = longPoll ? 1 : retries + 1;
+      if (longPoll) failedLongPolls++;
 
       const backoff = begin();
-      const delayMs = Math.min(maxDelayMs, initialDelayMs * 2 ** retries++);
+      const delayMs = Math.min(maxDelayMs, initialDelayMs * 2 ** failures);
       // A long poll of a quiet stream answers late. Read without waiting first, so
-      // that `live` follows the outage and not the next event.
+      // that the end of the outage does not depend on the next event.
       position = { ...position, upToDate: false };
       status.set('retrying');
       try {
@@ -257,7 +293,7 @@ export function createStreamDBRecoveryAdapter(
           controller.signal.throwIfAborted();
           return { session, controller, longPoll };
         } catch (error) {
-          await recover(error, controller);
+          await recover(error, { controller, longPoll });
         }
       }
     }
@@ -298,23 +334,27 @@ export function createStreamDBRecoveryAdapter(
         if (position.consumed && batch.offset < position.offset) {
           endWith(new StreamPositionLostError(position.offset, batch.offset));
         }
+        // No read follows, so a restart from here on has nothing to continue.
+        ended = batch.streamClosed;
         try {
           await subscriber(batch);
-          signal.throwIfAborted();
         } catch (error) {
           lifetime.signal.throwIfAborted();
-          // The collections refused the batch and may hold a part of it.
           endWith(error);
         }
+        lifetime.signal.throwIfAborted();
+        // StreamDB reports a batch that it cannot apply only by aborting its read.
+        if (signal.aborted) endWith(new StreamBatchRefusedError());
         position = {
           offset: batch.offset,
           cursor: batch.cursor,
           consumed: true,
           upToDate: batch.upToDate,
         };
-        // An empty catch-up read does not show that long polls work again.
-        if (longPoll || items.length > 0) retries = 0;
-        status.set('live');
+        retries = 0;
+        if (longPoll || items.length > 0) failedLongPolls = 0;
+        // After a failed long poll, an empty catch-up read does not show that events arrive again.
+        if (failedLongPolls === 0) status.set('live');
         return batch.streamClosed;
       }
 
@@ -327,13 +367,13 @@ export function createStreamDBRecoveryAdapter(
             release(current);
           } catch (error) {
             release(current);
-            if (failure?.final) throw error;
-            await recover(error, current.controller);
+            if (failure?.restartable === false) throw error;
+            await recover(error, current);
           }
           if (streamClosed) break;
           current = await connect();
         }
-        status.set('stopped');
+        status.close();
       }
       void consume().then(resolveClosed, rejectClosed);
       return stop;

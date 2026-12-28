@@ -328,23 +328,151 @@ test('restart after stop is refused and no later status arrives', async () => {
   assertEquals(statuses, ['connecting', 'live', 'stopped']);
 });
 
-test('an outage of a quiet stream ends in live without waiting for the next event', async () => {
+test('an outage of a quiet stream ends in live with the next completed long poll', async () => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => release = resolve);
   const { recovery, reads, statuses } = start([
     () => batch('01', ['a']),
     offline,
-    (read) => read.live === null ? batch('01') : open(read),
+    () => batch('01'),
+    async () => {
+      await released;
+      return batch('01');
+    },
+    open,
   ]);
   await until(() => reads.length === 4);
+  // The read without `live` succeeded, but whether long polls work is not known yet.
+  assertEquals(reads.map(({ live }) => live), [null, 'long-poll', null, 'long-poll']);
+  assertEquals(recovery.status, 'retrying');
+  release();
+  await until(() => recovery.status === 'live');
+  assertEquals(statuses, ['connecting', 'live', 'retrying', 'live']);
+  stopped(recovery);
+});
+
+test('events in the first read after an outage end it in live at once', async () => {
+  const { recovery, reads, items, statuses } = start([
+    () => batch('01', ['a']),
+    offline,
+    () => batch('02', ['b']),
+    open,
+  ]);
+  await until(() => reads.length === 4);
+  assertEquals([items, recovery.status], [['a', 'b'], 'live']);
+  assertEquals(statuses, ['connecting', 'live', 'retrying', 'live']);
+  stopped(recovery);
+});
+
+test('one short error after the recovery of a quiet stream does not end in failed', async () => {
+  const unavailable = () => new Response(null, { status: 503 });
+  const { recovery, reads, statuses } = start([
+    () => batch('01'),
+    unavailable,
+    unavailable,
+    // The outage took every retry, and the stream has no new event.
+    () => batch('01'),
+    unavailable,
+    () => batch('01'),
+    () => batch('01'),
+    open,
+  ], { maxRetries: 2 });
+  await until(() => reads.length === 8 || recovery.status === 'failed');
   assertEquals(recovery.status, 'live');
   assertEquals(statuses, ['connecting', 'live', 'retrying', 'live']);
   stopped(recovery);
 });
 
-test('long polls that always fail still use up the budget', async () => {
-  const { recovery, reads } = start([
+test('an outage has one budget, also when it starts with a long poll', async () => {
+  const delays: number[] = [];
+  const { recovery, reads } = start([() => batch('01'), offline], { maxRetries: 3 }, (ms) => {
+    delays.push(ms);
+    return turn();
+  });
+  await until(() => recovery.status === 'failed');
+  assertEquals(reads.length, 5);
+  assertEquals(delays, [100, 200, 400]);
+  stopped(recovery);
+});
+
+test('long polls that always fail use up their budget and never report live', async () => {
+  const { recovery, reads, statuses } = start([
     (read) => read.live === null ? batch('01') : new Response(null, { status: 504 }),
   ], { maxRetries: 2 });
   await until(() => recovery.status === 'failed');
   assertEquals(reads.filter(({ live }) => live === 'long-poll').length, 3);
+  assertEquals(statuses, ['connecting', 'live', 'retrying', 'failed']);
+  assert(recovery.restart());
+  const before = reads.length;
+  await until(() => reads.length > before && recovery.status === 'failed');
+  assertEquals(reads.filter(({ live }) => live === 'long-poll').length, 6);
   stopped(recovery);
+});
+
+test('restart is refused from the batch that closes the stream', async () => {
+  const native = new DurableStream({
+    url: 'https://streams.example.test/v1/stream/netscript/closed',
+    fetch: () => Promise.resolve(batch('01', ['a'], { 'stream-closed': 'true' })),
+  });
+  const recovery = createStreamDBRecoveryAdapter(native, {}, immediate);
+  const statuses: string[] = [];
+  const restarts: boolean[] = [];
+  recovery.onStatusChange((status) => {
+    statuses.push(status);
+    if (status === 'live') restarts.push(recovery.restart());
+  });
+  const session = await recovery.stream.stream();
+  session.subscribeJson(() => {
+    restarts.push(recovery.restart());
+  });
+  await session.closed;
+  assertEquals(restarts, [false, false]);
+  assertEquals(statuses, ['connecting', 'live', 'stopped']);
+  stopped(recovery);
+});
+
+test('a final failure rejects every caller that already waits', async () => {
+  const broken = new Error('clock broken');
+  const { recovery, session } = start([offline], {}, () => Promise.reject(broken));
+  const never = new Promise<never>(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve('still waiting'), 1_000);
+  });
+  const outcome = (pending: Promise<unknown>) =>
+    Promise.race([recovery.orFailure(pending).catch((error) => error), late]);
+  try {
+    assertEquals(await Promise.all([outcome(session), outcome(never)]), [broken, broken]);
+  } finally {
+    clearTimeout(timer);
+  }
+  assertEquals([recovery.status, recovery.restart()], ['failed', false]);
+  stopped(recovery);
+});
+
+test('failed names its cause and whether restart continues the stream', async () => {
+  const cases: [Reply[], boolean, number | string][] = [
+    [[() => batch('05'), () => new Response(null, { status: 401 })], true, 401],
+    [[() => batch('05'), () => new Response(null, { status: 400 })], true, 400],
+    [[() => batch('05'), offline], true, 'TypeError'],
+    [[() => batch('05'), () => new Response(null, { status: 410 })], false, 410],
+    [[() => batch('05'), () => batch('02')], false, 'StreamPositionLostError'],
+  ];
+  for (const [replies, restartable, cause] of cases) {
+    const { recovery } = start(replies, { maxRetries: 0 });
+    const calls: unknown[][] = [];
+    const restarts: boolean[] = [];
+    recovery.onStatusChange((...call) => {
+      calls.push(call);
+      if (call[0] === 'failed' && restarts.length === 0) restarts.push(recovery.restart());
+    });
+    await until(() => calls.some(([status]) => status === 'failed'));
+    const [failed] = calls.filter(([status]) => status === 'failed');
+    const failure = failed[1] as { error: Error & { status?: number }; restartable: boolean };
+    assertEquals(failure.restartable, restartable);
+    assertEquals(failure.error.status ?? failure.error.name, cause);
+    assertEquals(restarts, [restartable], 'The value agrees with the result of restart().');
+    for (const call of calls) assertEquals(call.length, call[0] === 'failed' ? 2 : 1);
+    recovery.stop();
+  }
 });

@@ -1,6 +1,6 @@
 import { prepareLockedFixture } from '../../../../../.llm/tools/testing/locked-fixture.ts';
 import { checkGeneratedFiles } from '../../../../../.llm/tools/testing/check-generated-files.ts';
-import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { artifactText, collectInstallArtifacts, substituteTokens } from '@netscript/plugin/adapter';
 import { AstExtractor, RegistryEmitter } from '@netscript/plugin/sdk';
 import { streamsAdapterPlugin } from '../plugin.ts';
@@ -124,6 +124,69 @@ Deno.test('consumer scaffolder emits StreamDB, query island, and Fresh seed load
     "import { createDefine } from '@netscript/fresh-runtime'",
   );
 });
+
+const REDIRECTS = {
+  'status 302': () => new Response(null, { status: 302, headers: { location: '/sign-in' } }),
+  // Browsers hide a manual redirect behind this type and the status 0.
+  'opaque redirect': () =>
+    Object.defineProperties(new Response(null), {
+      type: { value: 'opaqueredirect' },
+      status: { value: 0 },
+      ok: { value: false },
+    }),
+};
+
+for (const [name, answer] of Object.entries(REDIRECTS)) {
+  Deno.test(`generated consumer ends its read at the first refused redirect: ${name}`, async () => {
+    const [factory] = streamConsumerScaffolder.emit({ topic: '/billing/invoices' });
+    const root = await Deno.makeTempDir({ prefix: 'streams-consumer-run-' });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // The module runs outside the workspace, so its imports are resolved here.
+      const file = `${root}/invoices-db.ts`;
+      await Deno.writeTextFile(
+        file,
+        artifactText(factory).replaceAll(
+          /from '([^']+)'/g,
+          (_, specifier: string) =>
+            `from '${
+              specifier === '@durable-streams/state/db'
+                ? 'npm:@durable-streams/state@0.3.2/db'
+                : import.meta.resolve(specifier)
+            }'`,
+        ),
+      );
+      const { createInvoicesStreamDB } = await import(new URL(`file://${file}`).href);
+      let requests = 0;
+      const db = createInvoicesStreamDB({
+        baseUrl: 'https://streams.example.test',
+        fetch() {
+          requests++;
+          return Promise.resolve(answer());
+        },
+      });
+      try {
+        await assertRejects(
+          () =>
+            Promise.race([
+              db.preload(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('The read did not end.')), 1_000);
+              }),
+            ]),
+          Error,
+          'answered with a redirect',
+        );
+        assertEquals(requests, 1);
+      } finally {
+        db.close();
+      }
+    } finally {
+      clearTimeout(timer);
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
 
 Deno.test({
   name: 'generated schema, producer, and consumer modules type-check together',

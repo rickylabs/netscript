@@ -31,8 +31,8 @@ sagas, sessions) into durable topics.
   `@netscript/plugin-streams-core/config` in browser code. This entry point keeps the server
   producer out of the bundle. In the browser, `getStreamsAuth()` returns an empty header object.
 - **Read requests without redirects**: `createStreamReadFetch(fetch?)` wraps the fetch function of a
-  stream reader. Headers and cookies do not reach the target of a redirect, and the native browser
-  `fetch` keeps working when a client calls it as a method.
+  stream reader. A redirect ends the read with an error, so headers and cookies do not reach its
+  target, and the native browser `fetch` keeps working when a client calls it as a method.
 - **Diagnostics without a socket**: `inspectStreamTopic` produces a JSON-stable inspection report
   for a schema and optional producer metadata.
 - **Test without a server**: `./testing` ships `MemoryStreamProducer` and
