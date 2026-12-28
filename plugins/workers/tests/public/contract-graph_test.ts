@@ -16,6 +16,8 @@ import type {
   WorkersContractRoute as CoreRoute,
   WorkersContractRouteSchemas as CoreSchemas,
 } from '@netscript/plugin-workers-core/contracts/v1';
+import type { WorkerTriggerClient } from '@netscript/plugin-workers-core/integration/commands';
+import type { ServiceClient } from '../../../../packages/sdk/src/client/mod.ts';
 
 type Payloads = {
   email: { to: string };
@@ -51,6 +53,10 @@ const invalidOutput: TriggerOutput = {
 };
 // @ts-expect-error A trigger without a run id is no acceptance.
 const unnamedRun: TriggerOutput = { jobId: 'email', triggered: true, acceptedAt: '' };
+const serviceClientsTrigger: [
+  ServiceClient<WorkersContract> extends WorkerTriggerClient ? true : false,
+  ServiceClient<WorkersContract<Payloads>> extends WorkerTriggerClient ? true : false,
+] = [true, true];
 // @ts-expect-error Route vocabulary is finite, even though the base seam has an index signature.
 const invalidRoute: WorkersContractRouteName = 'missing';
 
@@ -114,6 +120,7 @@ Deno.test('public workers graph preserves literal payload and handler inference'
   void invalidInput;
   void invalidOutput;
   void unnamedRun;
+  void serviceClientsTrigger;
   void invalidRoute;
 });
 

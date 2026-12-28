@@ -28,12 +28,12 @@ function fixture(runId = '0b7c1f0e-6a68-4e2c-8a0a-0d5c1f7f2a11') {
   const client: WorkerTriggerClient = {
     triggerJob(input, options) {
       requests.push(input);
-      signals.push(options?.signal);
+      signals.push(options?.context.signal);
       return Promise.resolve({ jobId: input.id, triggered: true, runId, acceptedAt });
     },
     triggerTask(input, options) {
       requests.push(input);
-      signals.push(options?.signal);
+      signals.push(options?.context.signal);
       return Promise.resolve({ taskId: input.id, triggered: true, runId, acceptedAt });
     },
   };

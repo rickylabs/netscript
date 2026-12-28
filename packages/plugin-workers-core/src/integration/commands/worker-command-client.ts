@@ -18,22 +18,25 @@ export type WorkerTriggerRequest = Readonly<{
   tracestate?: string;
 }>;
 
-/** The two operations used from a typed client of the workers contract. */
+/** Call options of a service client: the signal travels in the call context. */
+export type WorkerTriggerCallOptions = Readonly<{ context: { signal?: AbortSignal } }>;
+
+/** The two operations used from a typed service client of the workers contract. */
 export interface WorkerTriggerClient {
   /** Trigger a job. */
   triggerJob(
     input: WorkerTriggerRequest,
-    options?: { signal?: AbortSignal },
+    options?: WorkerTriggerCallOptions,
   ): Promise<JobTriggerOutput>;
   /** Trigger a task. */
   triggerTask(
     input: WorkerTriggerRequest,
-    options?: { signal?: AbortSignal },
+    options?: WorkerTriggerCallOptions,
   ): Promise<TaskTriggerOutput>;
 }
 
 /**
- * Connect a typed client of the workers contract to {@link createWorkerCommandOutboxSink}.
+ * Connect a typed service client of the workers contract to {@link createWorkerCommandOutboxSink}.
  *
  * The dedupe key of the command becomes the idempotency key of the trigger, so a command that the
  * relay sends twice gives one run. The acceptance time arrives as a `Date`.
@@ -47,7 +50,7 @@ export interface WorkerTriggerClient {
  *   type WorkerTriggerClient,
  * } from '@netscript/plugin-workers-core/integration/commands';
  *
- * declare const client: WorkerTriggerClient; // for example from createServiceClient(...)
+ * declare const client: WorkerTriggerClient; // createServiceClient(...) of @netscript/sdk/client
  * declare const targets: ReadonlyMap<string, WorkerCommandTarget>;
  * const sink = createWorkerCommandOutboxSink({
  *   id: 'workers',
@@ -61,7 +64,7 @@ export function createWorkerCommandClient(client: WorkerTriggerClient): WorkerCo
     async triggerJob({ jobId, payload, ...metadata }, signal) {
       const receipt = await client.triggerJob(
         { id: jobId, ...triggerPayload(payload), ...metadata },
-        { signal },
+        { context: { signal } },
       );
       return {
         jobId: receipt.jobId,
@@ -72,7 +75,7 @@ export function createWorkerCommandClient(client: WorkerTriggerClient): WorkerCo
     async triggerTask({ taskId, payload, ...metadata }, signal) {
       const receipt = await client.triggerTask(
         { id: taskId, ...triggerPayload(payload), ...metadata },
-        { signal },
+        { context: { signal } },
       );
       return {
         taskId: receipt.taskId,

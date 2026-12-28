@@ -7,6 +7,7 @@
 export { createWorkerCommandOutboxSink } from './src/integration/commands/worker-command-sink.ts';
 export { createWorkerCommandClient } from './src/integration/commands/worker-command-client.ts';
 export type {
+  WorkerTriggerCallOptions,
   WorkerTriggerClient,
   WorkerTriggerRequest,
 } from './src/integration/commands/worker-command-client.ts';
