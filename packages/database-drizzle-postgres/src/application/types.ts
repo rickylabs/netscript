@@ -34,7 +34,19 @@ export interface PostgresTargetOptions {
    * driver details are discarded. Return an application `Error` to replace the
    * default `DbError`, or `undefined` to keep it.
    */
-  readonly mapError?: DbDriverErrorMapper;
+  readonly mapError?: (
+    raw: unknown,
+    context: {
+      readonly phase: 'acquire' | 'begin' | 'query' | 'transaction' | 'commit' | 'rollback';
+      readonly target?: string;
+      readonly space?: string;
+      readonly sqlState?: string;
+      readonly constraint?: string;
+      readonly defaultError: InstanceType<
+        (typeof import('@netscript/database/contracts'))['DbError']
+      >;
+    },
+  ) => Error | undefined;
 }
 
 /** Validated immutable configuration for a PostgreSQL 18 target. */
