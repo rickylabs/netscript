@@ -1,609 +1,584 @@
-/**
- * Live PostgreSQL 18 regression tests for #3356 (cases (a)-(e)):
- * (a) application callback instanceof & identity passthrough after rollback (+ rollback-failure retirement)
- * (b) immediate 23000 / P0001 PL/pgSQL trigger containing "cancel"
- * (c) deferred DEFERRABLE INITIALLY DEFERRED P0001 / 23000 trigger at COMMIT
- * (d) 57014 statement timeout vs 57014 administrative cancellation (pg_cancel_backend)
- * (e) simulated lost COMMIT acknowledgement via local TCP proxy vs pre-COMMIT dropped connection
- */
 import { assert, assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
-import {
-  type DbDriverErrorMapper,
-  DbError,
-  type DbErrorBoundaryContext,
-} from '@netscript/database/contracts';
+import { createPostgresCommandClient } from '@netscript/database/commands/postgres';
+import { type DbDriverErrorMapper, DbError } from '@netscript/database/contracts';
+import { createDbHooks } from '@netscript/database-drizzle/hooks';
 import { type DbQueryRecord, instrument } from '@netscript/database-drizzle/telemetry';
 import { sql } from 'drizzle-orm';
 import { integer, pgSchema, text } from 'drizzle-orm/pg-core';
 import { createPool } from 'drizzle-orm/postgres';
-import { defineAppDatabase, defineDbSpace, postgres, unwrapDrizzle } from '../mod.ts';
+import {
+  createSystemDbCapability,
+  defineAppDatabase,
+  defineDbSpace,
+  postgres,
+  unwrapDrizzle,
+} from '../mod.ts';
 import { createTestDatabase } from '../src/testing/mod.ts';
 
 const adminUrl = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ||
   Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')?.trim() ||
   '';
-const enabled = adminUrl.length > 0;
+const ignore = adminUrl.length === 0;
+const PRIVATE_TEXT = 'private-text-of-the-trigger';
 
-async function adminExec(url: string, statements: readonly string[]): Promise<void> {
+const items = pgSchema('orders').table('items', {
+  id: integer('id').primaryKey(),
+  sqlState: text('sql_state'),
+});
+const space = defineDbSpace('orders', { schema: { items } });
+
+/** One statement on a connection of its own. */
+async function admin(
+  url: string,
+  statement: string,
+  params: unknown[] = [],
+): Promise<readonly Record<string, unknown>[]> {
   const pool = createPool({ url, max: 1 });
   try {
-    const conn = await pool.acquire();
-    try {
-      for (const s of statements) await conn.query(s);
-    } finally {
-      pool.release(conn);
-    }
+    return (await pool.execute(statement, params, { mode: 'object' })).rows as never;
   } finally {
     await pool.end();
   }
 }
 
-async function adminQuery<R = Record<string, unknown>>(
-  url: string,
-  sqlText: string,
-  params: readonly unknown[] = [],
-): Promise<readonly R[]> {
-  const pool = createPool({ url, max: 1 });
-  try {
-    const conn = await pool.acquire();
+/**
+ * A database whose triggers raise the SQLSTATE of a row: `items` while the statement runs, and
+ * `deferred` at `COMMIT`.
+ */
+async function createFixture() {
+  const database = await createTestDatabase({ adminUrl, prefix: 'errors' });
+  const raise = `BEGIN
+    IF NEW.sql_state IS NOT NULL THEN
+      RAISE EXCEPTION '${PRIVATE_TEXT} cancelled' USING ERRCODE = NEW.sql_state, CONSTRAINT = 'items_rule';
+    END IF;
+    RETURN NEW;
+  END;`;
+  for (
+    const statement of [
+      'CREATE SCHEMA orders',
+      'CREATE TABLE orders.items (id integer PRIMARY KEY, sql_state text)',
+      'CREATE TABLE orders.deferred (id integer PRIMARY KEY, sql_state text)',
+      `CREATE FUNCTION orders.raise() RETURNS trigger LANGUAGE plpgsql AS $$ ${raise} $$`,
+      `CREATE TRIGGER raise_now BEFORE INSERT ON orders.items
+        FOR EACH ROW EXECUTE FUNCTION orders.raise()`,
+      `CREATE CONSTRAINT TRIGGER raise_late AFTER INSERT ON orders.deferred
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION orders.raise()`,
+    ]
+  ) await admin(database.url, statement);
+  const { url } = database;
+  return {
+    url,
+    ids: async (table: 'items' | 'deferred' = 'items') =>
+      (await admin(url, `SELECT id FROM orders.${table} ORDER BY id`)).map(({ id }) => id),
+    terminate: (pid: unknown) => admin(url, 'SELECT pg_catalog.pg_terminate_backend($1)', [pid]),
+    connect: (options: Omit<Parameters<typeof postgres>[0], 'connection'> = {}, through = url) =>
+      defineAppDatabase({ target: postgres({ connection: through, ...options }), space }).connect(),
+    commands: (
+      options: Omit<
+        Extract<Parameters<typeof createPostgresCommandClient>[0], { connectionString: string }>,
+        'connectionString'
+      > = {},
+      through = url,
+    ) => createPostgresCommandClient({ connectionString: through, ...options }),
+    [Symbol.asyncDispose]: () => database[Symbol.asyncDispose](),
+  };
+}
+
+/**
+ * A TCP proxy that keeps back each answer of the server from the moment a client sends `text`. The
+ * server still gets and runs the statement.
+ */
+function createProxy(url: string, text: string) {
+  const upstream = new URL(url);
+  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
+  const connections = new Set<Deno.Conn>();
+  const reached = Promise.withResolvers<void>();
+  const close = (connection: Deno.Conn) => {
+    if (connections.delete(connection)) connection.close();
+  };
+  async function forward(from: Deno.Conn, onChunk: (chunk: Uint8Array) => Promise<unknown>) {
+    const buffer = new Uint8Array(16_384);
     try {
-      const res = await conn.query(sqlText, params, { mode: 'object' });
-      return res.rows as unknown as readonly R[];
-    } finally {
-      pool.release(conn);
+      for (let size = await from.read(buffer); size !== null; size = await from.read(buffer)) {
+        await onChunk(buffer.subarray(0, size));
+      }
+    } catch {
+      // One of the two sockets is closed.
     }
-  } finally {
-    await pool.end();
   }
+  const accepted = (async () => {
+    for await (const client of listener) {
+      const server = await Deno.connect({
+        hostname: upstream.hostname,
+        port: Number(upstream.port || 5432),
+      });
+      connections.add(client).add(server);
+      let silent = false;
+      void Promise.race([
+        forward(client, async (chunk) => {
+          silent ||= new TextDecoder().decode(chunk).includes(text);
+          await server.write(chunk);
+          if (silent) reached.resolve();
+        }),
+        forward(server, async (chunk) => {
+          if (!silent) await client.write(chunk);
+        }),
+      ]).then(() => [client, server].forEach(close));
+    }
+  })();
+  const through = new URL(url);
+  through.hostname = '127.0.0.1';
+  through.port = String(listener.addr.port);
+  return {
+    url: through.toString(),
+    /** The server has got the statement. */
+    reached: reached.promise,
+    cut: () => connections.forEach(close),
+    async [Symbol.asyncDispose]() {
+      listener.close();
+      connections.forEach(close);
+      await accepted.catch(() => {});
+    },
+  };
 }
 
-async function waitForPgSleepPid(
-  url: string,
-  databaseName: string,
-  timeoutMs = 5000,
-): Promise<number> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const rows = await adminQuery<{ pid: number }>(
-      url,
-      `SELECT pid FROM pg_catalog.pg_stat_activity
-        WHERE datname = $1 AND state = 'active' AND wait_event = 'PgSleep'
-          AND pid <> pg_catalog.pg_backend_pid()`,
-      [databaseName],
-    );
-    if (rows.length > 0) return Number(rows[0]!.pid);
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('Timed out waiting for PgSleep backend');
+function assertSanitized(error: unknown): asserts error is DbError {
+  assert(error instanceof DbError);
+  assertEquals(error.cause, undefined);
+  assertEquals(error.message, error.code);
+  assertFalse(Deno.inspect(error, { showHidden: true }).includes(PRIVATE_TEXT));
 }
 
-class DomainConflictError extends Error {
-  readonly kind = 'conflict';
-}
-
-class CancellationImmutableError extends Error {
-  readonly kind = 'cancellation_immutable';
-}
-
-class DeferredCancellationError extends Error {
-  readonly kind = 'deferred_cancellation';
-}
-
-class StatementTimeoutError extends Error {
-  readonly kind = 'statement_timeout';
-}
-
-class AdminCancelledError extends Error {
-  readonly kind = 'admin_cancelled';
+function observers() {
+  const seen: string[] = [];
+  const note = (phase: string) => () => Promise.resolve(void seen.push(phase));
+  const hooks = createDbHooks([{
+    name: 'audit',
+    transaction: { afterCommit: note('afterCommit'), afterRollback: note('afterRollback') },
+  }]);
+  return { seen, hooks };
 }
 
 Deno.test({
-  name:
-    'PG 18 live (#3356 a-d): callback passthrough, immediate/deferred cancel triggers, 57014 timeout vs admin cancel, and zero telemetry leaks',
-  ignore: !enabled,
+  name: 'PostgreSQL 18: an error of the application stays the same object after a rollback',
+  ignore,
   async fn() {
-    await using testDb = await createTestDatabase({ adminUrl, prefix: 'err_bdy' });
+    await using fixture = await createFixture();
+    await using db = await fixture.connect();
+    await using commands = fixture.commands();
+    const reason = Object.assign(new Error('Connection lost: out of stock'), { code: '23505' });
 
-    await adminExec(testDb.url, [
-      'CREATE SCHEMA orders',
-      `CREATE TABLE orders.orders (
-        id integer PRIMARY KEY,
-        status text NOT NULL,
-        code text UNIQUE
-      )`,
-      `CREATE FUNCTION orders.guard_immediate_fn() RETURNS trigger AS $$
-      BEGIN
-        IF NEW.status = 'cancel_p0001' THEN
-          RAISE EXCEPTION 'Cancellation #% is immutable (secret_payload_xyz)', NEW.id
-            USING ERRCODE = 'P0001', CONSTRAINT = 'orders_cancel_immutable';
-        END IF;
-        IF NEW.status = 'cancel_23000' THEN
-          RAISE EXCEPTION 'Cancellation #% violates integrity (secret_payload_xyz)', NEW.id
-            USING ERRCODE = '23000', CONSTRAINT = 'orders_cancel_integrity';
-        END IF;
-        RETURN NEW;
-      END;
-      $$ LANGUAGE plpgsql`,
-      `CREATE TRIGGER trg_orders_immediate
-        BEFORE INSERT ON orders.orders
-        FOR EACH ROW EXECUTE FUNCTION orders.guard_immediate_fn()`,
-      `CREATE FUNCTION orders.guard_deferred_fn() RETURNS trigger AS $$
-      BEGIN
-        IF NEW.status = 'deferred_p0001' THEN
-          RAISE EXCEPTION 'Deferred cancellation invariant failed (secret_payload_xyz)'
-            USING ERRCODE = 'P0001', CONSTRAINT = 'orders_deferred_cancel';
-        END IF;
-        IF NEW.status = 'deferred_23000' THEN
-          RAISE EXCEPTION 'Deferred integrity violation (secret_payload_xyz)'
-            USING ERRCODE = '23000', CONSTRAINT = 'orders_deferred_integrity';
-        END IF;
-        RETURN NEW;
-      END;
-      $$ LANGUAGE plpgsql`,
-      `CREATE CONSTRAINT TRIGGER trg_orders_deferred
-        AFTER INSERT ON orders.orders
-        DEFERRABLE INITIALLY DEFERRED
-        FOR EACH ROW EXECUTE FUNCTION orders.guard_deferred_fn()`,
-    ]);
-
-    const ordersSchema = pgSchema('orders');
-    const ordersTable = ordersSchema.table('orders', {
-      id: integer('id').primaryKey(),
-      status: text('status').notNull(),
-      code: text('code'),
-    });
-    const space = defineDbSpace('orders', { schema: { orders: ordersTable } });
-
-    // --- Default database (no mapError) ---
-    await using defaultDb = await defineAppDatabase({
-      target: postgres({ connection: testDb.url, max: 4 }),
-      space,
-    }).connect();
-
-    // (a) Callback instanceof & exact identity passthrough after real ROLLBACK + savepoint + rollback-failure retirement
-    const domainErr = new DomainConflictError('order state conflict');
-    const caughtTx = await assertRejects(
-      () =>
-        defaultDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(defaultDb, space, tx);
-          await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (1, 'ok')`);
-          throw domainErr;
-        }),
+    const outer = await assertRejects(() =>
+      db.transaction(async (tx) => {
+        await unwrapDrizzle(db, space, tx).insert(items).values({ id: 1 });
+        throw reason;
+      })
     );
-    assertStrictEquals(caughtTx, domainErr);
-    assert(caughtTx instanceof DomainConflictError);
-    assertEquals((await adminQuery(testDb.url, 'SELECT id FROM orders.orders')).length, 0);
+    assertStrictEquals(outer, reason);
+    const command = await assertRejects(() =>
+      commands.transactions.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('INSERT INTO orders.items VALUES (1)');
+        throw reason;
+      })
+    );
+    assertStrictEquals(command, reason);
+    assertEquals(await fixture.ids(), []);
 
-    // Nested savepoint preserves outer insert and rethrows exact inner domain error
-    const spErr = new DomainConflictError('inner savepoint conflict');
-    await defaultDb.transaction(async (tx) => {
-      const d = unwrapDrizzle(defaultDb, space, tx);
-      await d.execute(sql`INSERT INTO orders.orders (id, status, code) VALUES (10, 'ok', 'u10')`);
-      const caughtSp = await assertRejects(
-        () =>
-          defaultDb.transaction(async (innerTx) => {
-            const inner = unwrapDrizzle(defaultDb, space, innerTx);
-            await inner.execute(sql`INSERT INTO orders.orders (id, status) VALUES (11, 'ok')`);
-            throw spErr;
-          }),
+    await db.transaction(async (tx) => {
+      await unwrapDrizzle(db, space, tx).insert(items).values({ id: 2 });
+      const inner = await assertRejects(() =>
+        db.transaction(async (nested) => {
+          await unwrapDrizzle(db, space, nested).insert(items).values({ id: 3 });
+          throw reason;
+        })
       );
-      assertStrictEquals(caughtSp, spErr);
+      assertStrictEquals(inner, reason);
     });
-    assertEquals(
-      (await adminQuery<{ id: number }>(testDb.url, 'SELECT id FROM orders.orders ORDER BY id'))
-        .map((r) => r.id),
-      [10],
-    );
+    assertEquals(await fixture.ids(), [2]);
 
-    // Rethrown driver error inside callback stays mapped to DbError with sqlState & constraint
-    const caughtDriver = await assertRejects(
-      () =>
-        defaultDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(defaultDb, space, tx);
-          try {
-            await d.execute(
-              sql`INSERT INTO orders.orders (id, status, code) VALUES (12, 'ok', 'u10')`,
-            );
-          } catch (err) {
-            throw err;
-          }
-        }),
-      DbError,
+    // The server ends the connection before the rollback.
+    const pid = 'SELECT pg_catalog.pg_backend_pid() AS pid';
+    const killed = await assertRejects(() =>
+      db.transaction(async (tx) => {
+        const { rows } = await unwrapDrizzle(db, space, tx).execute<{ pid: number }>(sql.raw(pid));
+        await fixture.terminate(rows[0]!.pid);
+        throw reason;
+      })
     );
-    assertEquals(caughtDriver.code, 'db.constraint.unique');
-    assertEquals(caughtDriver.sqlState, '23505');
-    assertEquals(caughtDriver.constraint, 'orders_code_key');
+    assertStrictEquals(killed, reason);
+    const killedCommand = await assertRejects(() =>
+      commands.transactions.$transaction(async (tx) => {
+        const [row] = await tx.$queryRawUnsafe<{ pid: number }[]>(pid);
+        await fixture.terminate(row!.pid);
+        throw reason;
+      })
+    );
+    assertStrictEquals(killedCommand, reason);
+    // The next transaction gets another connection.
+    assertEquals(await db.transaction(() => Promise.resolve(1)), 1);
+    assertEquals(await commands.transactions.$transaction(() => Promise.resolve(1)), 1);
+  },
+});
 
-    // When ROLLBACK itself fails (backend terminated before throw), connection is retired and caller still gets its own error
-    const rollbackFailErr = new DomainConflictError('preserve me even if rollback fails');
-    const caughtAfterKill = await assertRejects(
-      () =>
-        defaultDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(defaultDb, space, tx);
-          const pidRows = await d.execute(sql`SELECT pg_catalog.pg_backend_pid() AS pid`);
-          const pid = Number((pidRows.rows[0] as { pid: number }).pid);
-          await adminQuery(testDb.url, 'SELECT pg_catalog.pg_terminate_backend($1)', [pid]);
-          await new Promise((r) => setTimeout(r, 40));
-          throw rollbackFailErr;
-        }),
-    );
-    assertStrictEquals(caughtAfterKill, rollbackFailErr);
-    // Pool recovers cleanly on next transaction because the dead backend was retired
-    const recovered = await defaultDb.transaction(async (tx) => {
-      const d = unwrapDrizzle(defaultDb, space, tx);
-      const res = await d.execute(sql`SELECT 1 AS ok`);
-      return Number((res.rows[0] as { ok: number }).ok);
+Deno.test({
+  name: 'PostgreSQL 18: a statement and a COMMIT that the server refuses keep its SQLSTATE',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    const { seen, hooks } = observers();
+    await using db = await fixture.connect({ hooks });
+    await using commands = fixture.commands();
+    const cases = [
+      ['P0001', 'db.query.failed'],
+      ['23000', 'db.constraint.check'],
+      ['55P03', 'db.connection.timeout'],
+      ['40001', 'db.tx.serialization_failure'],
+      ['Z1234', 'db.query.failed'],
+    ] as const;
+    for (const [state, code] of cases) {
+      for (const table of ['items', 'deferred'] as const) {
+        seen.length = 0;
+        const insert = `INSERT INTO orders.${table} VALUES (1, '${state}')`;
+        const rejected = [
+          await assertRejects(() =>
+            db.transaction((tx) => unwrapDrizzle(db, space, tx).execute(sql.raw(insert)))
+          ),
+          await assertRejects(() =>
+            commands.transactions.$transaction((tx) => tx.$executeRawUnsafe(insert))
+          ),
+        ];
+        for (const error of rejected) {
+          assertSanitized(error);
+          assertEquals([error.code, error.sqlState, error.constraint], [code, state, 'items_rule']);
+        }
+        assertEquals(seen, ['afterRollback']);
+        assertEquals(await fixture.ids(table), []);
+      }
+    }
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: a COMMIT that ends in a rollback returns no value',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    const { seen, hooks } = observers();
+    await using db = await fixture.connect({ hooks });
+    await using commands = fixture.commands();
+    const audit: string[] = [];
+    await using system = createSystemDbCapability({
+      target: 'main',
+      connection: fixture.url,
+      allowedOperations: ['orders.close'],
+      auditSink: { record: ({ outcome }) => Promise.resolve(void audit.push(outcome)) },
     });
-    assertEquals(recovered, 1);
-
-    // (b) Immediate P0001 and 23000 triggers containing "Cancellation" (default mapping)
-    const immP0001 = await assertRejects(
-      () =>
-        defaultDb.spaces.orders.execute((d) =>
-          d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (20, 'cancel_p0001')`)
-        ),
-      DbError,
-    );
-    assertEquals(immP0001.code, 'db.query.failed');
-    assertEquals(immP0001.status, 500);
-    assertEquals(immP0001.retryable, false);
-    assertEquals(immP0001.sqlState, 'P0001');
-    assertEquals(immP0001.constraint, 'orders_cancel_immutable');
-    assertFalse(JSON.stringify(immP0001).includes('secret_payload_xyz'));
-
-    const imm23000 = await assertRejects(
-      () =>
-        defaultDb.spaces.orders.execute((d) =>
-          d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (21, 'cancel_23000')`)
-        ),
-      DbError,
-    );
-    assertEquals(imm23000.code, 'db.constraint.check');
-    assertEquals(imm23000.status, 400);
-    assertEquals(imm23000.retryable, false);
-    assertEquals(imm23000.sqlState, '23000');
-    assertEquals(imm23000.constraint, 'orders_cancel_integrity');
-
-    // (c) Deferred P0001 and 23000 triggers at COMMIT (default mapping -> NOT unknown_commit_outcome!)
-    const defP0001 = await assertRejects(
-      () =>
-        defaultDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(defaultDb, space, tx);
-          await d.execute(
-            sql`INSERT INTO orders.orders (id, status) VALUES (30, 'deferred_p0001')`,
-          );
-        }),
-      DbError,
-    );
-    assertEquals(defP0001.code, 'db.query.failed');
-    assertEquals(defP0001.sqlState, 'P0001');
-    assertEquals(defP0001.constraint, 'orders_deferred_cancel');
-    assertEquals(defP0001.retryable, false);
-
-    const def23000 = await assertRejects(
-      () =>
-        defaultDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(defaultDb, space, tx);
-          await d.execute(
-            sql`INSERT INTO orders.orders (id, status) VALUES (31, 'deferred_23000')`,
-          );
-        }),
-      DbError,
-    );
-    assertEquals(def23000.code, 'db.constraint.check');
-    assertEquals(def23000.sqlState, '23000');
-    assertEquals(def23000.constraint, 'orders_deferred_integrity');
-    assertEquals(
-      (await adminQuery(testDb.url, 'SELECT id FROM orders.orders WHERE id IN (30, 31)')).length,
-      0,
-    );
-
-    // --- Hooked database with telemetry (cases b, c, d) ---
-    const spanErrors: string[] = [];
-    const logs: DbQueryRecord[] = [];
-    const telemetry = {
-      ...instrument({
-        target: 'main',
-        database: testDb.databaseName,
-        operations: [
-          {
-            name: 'orders.insert.orders',
-            operation: 'INSERT',
-            space: 'orders',
-            namespace: 'orders',
-            collection: 'orders',
-          },
-          {
-            name: 'orders.select.orders',
-            operation: 'SELECT',
-            space: 'orders',
-            namespace: 'orders',
-            collection: 'orders',
-          },
-          {
-            name: 'orders.other.orders',
-            operation: 'OTHER',
-            space: 'orders',
-            namespace: 'orders',
-            collection: 'orders',
-          },
-        ],
-        meter: {
-          getMeter: () => ({
-            createHistogram: () => ({ record() {} }),
-            createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
-          }),
-          forceFlush: () => {},
-        } as never,
-        tracer: {
-          startSpan: () => ({
-            setAttribute: (k: string, v: string) => {
-              if (k === 'error.type') spanErrors.push(v);
-            },
-            recordException() {},
-            setStatus() {},
-            end() {},
-          }),
-        },
-        log: (rec) => logs.push(rec),
-      }),
-      operation: (sp: string, op: string, col: string) =>
-        op === 'INSERT' || op === 'SELECT'
-          ? `${sp}.${op.toLowerCase()}.${col === 'orders' ? 'orders' : sp}`
-          : `${sp}.other.${sp}`,
+    const statements = [
+      'INSERT INTO orders.items VALUES (1)',
+      'INSERT INTO orders.items VALUES (1)',
+      'SELECT 1',
+    ];
+    // The callback catches each error of the driver and returns a value.
+    const ignoring = async (send: (statement: string) => Promise<unknown>) => {
+      for (const statement of statements) await send(statement).catch(() => {});
+      return 'stored';
     };
+    const adapter = await assertRejects(() =>
+      db.transaction((tx) =>
+        ignoring(async (text) => await unwrapDrizzle(db, space, tx).execute(sql.raw(text)))
+      )
+    );
+    assertSanitized(adapter);
+    assertEquals(adapter.code, 'db.query.failed');
+    assertEquals(seen, ['afterRollback']);
 
-    const seenPhases: string[] = [];
-    const mapError: DbDriverErrorMapper = (raw: unknown, ctx: DbErrorBoundaryContext) => {
-      seenPhases.push(`${ctx.phase}:${ctx.sqlState ?? ctx.defaultError.code}`);
-      const msg = raw instanceof Error ? raw.message : '';
-      if (ctx.phase === 'query' && ctx.sqlState === 'P0001' && /Cancellation/i.test(msg)) {
-        return new CancellationImmutableError('cannot mutate cancelled order');
-      }
-      if (
-        ctx.phase === 'commit' && ctx.sqlState === 'P0001' && /Deferred cancellation/i.test(msg)
-      ) {
-        return new DeferredCancellationError('deferred cancellation rejected');
-      }
-      if (ctx.sqlState === '57014') {
-        if (/statement timeout/i.test(msg)) return new StatementTimeoutError('statement timeout');
-        if (/user request/i.test(msg)) return new AdminCancelledError('admin cancel');
-      }
-      return undefined;
+    const command = await assertRejects(() =>
+      commands.transactions.$transaction((tx) => ignoring((text) => tx.$executeRawUnsafe(text)))
+    );
+    assertSanitized(command);
+    assertEquals([command.code, command.sqlState], ['db.constraint.unique', '23505']);
+
+    const audited = await assertRejects(() =>
+      system.run(
+        { operation: 'orders.close', actor: 'job' },
+        (tx) => ignoring((text) => tx.query(text)),
+      )
+    );
+    assertSanitized(audited);
+    assertEquals(audit, ['started', 'failed']);
+    assertEquals(await fixture.ids(), []);
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: a COMMIT without an answer is unknown, although the server stored it',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    const phases: string[] = [];
+    // A retry could store the change twice, so the hook cannot make this error retryable.
+    const mapError: DbDriverErrorMapper = (_raw, { phase, defaultError }) => {
+      phases.push(`${phase} ${defaultError.code}`);
+      return new DbError('db.connection.unavailable');
     };
+    const reasons = [undefined, new Error('of the application'), new DbError('db.policy.denied')];
+    let id = 0;
+    for (const reason of reasons) {
+      await using proxy = createProxy(fixture.url, 'COMMIT');
+      await using db = await fixture.connect({ mapError }, proxy.url);
+      const controller = new AbortController();
+      void proxy.reached.then(() => controller.abort(reason));
+      const error = await assertRejects(() =>
+        db.transaction(
+          async (tx) => await unwrapDrizzle(db, space, tx).insert(items).values({ id: ++id }),
+          { signal: controller.signal },
+        )
+      );
+      assertSanitized(error);
+      assertEquals([error.code, error.retryable], ['db.tx.unknown_commit_outcome', false]);
+    }
 
-    await using hookedDb = await defineAppDatabase({
-      target: postgres({ connection: testDb.url, max: 4, telemetry, mapError }),
-      space,
-    }).connect();
-
-    // (b) Hook maps immediate P0001 without leaking raw text to telemetry/logs
-    await assertRejects(
-      () =>
-        hookedDb.spaces.orders.execute((d) =>
-          d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (40, 'cancel_p0001')`)
-        ),
-      CancellationImmutableError,
+    await using lost = createProxy(fixture.url, 'COMMIT');
+    await using db = await fixture.connect({ mapError }, lost.url);
+    void lost.reached.then(lost.cut);
+    const closed = await assertRejects(() =>
+      db.transaction(async (tx) => {
+        await unwrapDrizzle(db, space, tx).insert(items).values({ id: ++id });
+      })
     );
+    assertSanitized(closed);
+    assertEquals(closed.code, 'db.tx.unknown_commit_outcome');
 
-    // (c) Hook maps deferred P0001 at COMMIT with phase === 'commit'
-    await assertRejects(
-      () =>
-        hookedDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(hookedDb, space, tx);
-          await d.execute(
-            sql`INSERT INTO orders.orders (id, status) VALUES (41, 'deferred_p0001')`,
-          );
+    for (const timeout of [undefined, 500]) {
+      await using proxy = createProxy(fixture.url, 'COMMIT');
+      const commands = fixture.commands({ mapError }, proxy.url);
+      if (timeout === undefined) void proxy.reached.then(proxy.cut);
+      const error = await assertRejects(() =>
+        commands.transactions.$transaction(
+          (tx) => tx.$executeRawUnsafe('INSERT INTO orders.items VALUES ($1)', ++id),
+          { timeout },
+        )
+      );
+      assertSanitized(error);
+      assertEquals(error.code, 'db.tx.unknown_commit_outcome');
+      proxy.cut();
+      await commands.close();
+    }
+    assertEquals(phases, Array(id).fill('commit db.tx.unknown_commit_outcome'));
+    assertEquals(await fixture.ids(), Array.from({ length: id }, (_, index) => index + 1));
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: a connection that is lost before COMMIT stores nothing',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    await using proxy = createProxy(fixture.url, 'never sent');
+    await using db = await fixture.connect({}, proxy.url);
+    const error = await assertRejects(() =>
+      db.transaction(async (tx) => {
+        const d = unwrapDrizzle(db, space, tx);
+        await d.insert(items).values({ id: 1 });
+        proxy.cut();
+        // The driver learns of the closed socket from this statement.
+        await assertRejects(async () => await d.select().from(items), DbError);
+      })
+    );
+    assertSanitized(error);
+    assertEquals([error.code, error.retryable], ['db.connection.unavailable', true]);
+    assertEquals(await fixture.ids(), []);
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: a ROLLBACK without an answer keeps the error of the application',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    const reason = new Error('of the application');
+    await using proxy = createProxy(fixture.url, 'ROLLBACK');
+    const commands = fixture.commands({ max: 1 }, proxy.url);
+    void proxy.reached.then(proxy.cut);
+    const command = await assertRejects(() =>
+      commands.transactions.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('INSERT INTO orders.items VALUES (1)');
+        throw reason;
+      })
+    );
+    assertStrictEquals(command, reason);
+    const stored = 'SELECT id FROM orders.items';
+    assertEquals(await commands.transactions.$transaction((tx) => tx.$queryRawUnsafe(stored)), []);
+    await commands.close();
+
+    await using second = createProxy(fixture.url, 'ROLLBACK');
+    await using db = await fixture.connect({ max: 1 }, second.url);
+    void second.reached.then(second.cut);
+    const adapter = await assertRejects(() => db.transaction(() => Promise.reject(reason)));
+    assertStrictEquals(adapter, reason);
+    assertEquals(await db.transaction(() => Promise.resolve(1)), 1);
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: a transaction reads the snapshot that another connection exported',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    await using db = await fixture.connect({ max: 2 });
+    const source = createPool({ url: fixture.url, max: 1 });
+    const connection = await source.acquire();
+    try {
+      await connection.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      const exported = await connection.query('SELECT pg_catalog.pg_export_snapshot() AS id', [], {
+        mode: 'object',
+      });
+      const snapshot = String((exported.rows[0] as unknown as { id: string }).id);
+      await admin(fixture.url, 'INSERT INTO orders.items VALUES (1)');
+
+      const read = (config?: { isolationLevel: 'repeatable read'; snapshot: string }) =>
+        db.spaces.orders.execute((d) =>
+          d.transaction(async (tx) => await tx.select({ id: items.id }).from(items), config)
+        );
+      assertEquals(await read(), [{ id: 1 }]);
+      assertEquals(await read({ isolationLevel: 'repeatable read', snapshot }), []);
+      const error = await assertRejects(() =>
+        read({ isolationLevel: 'repeatable read', snapshot: 'unknown' })
+      );
+      assertSanitized(error);
+      assertEquals(error.sqlState, '22023');
+
+      const settings = await db.spaces.orders.execute((d) =>
+        d.transaction(async (tx) => {
+          const setting = sql`SELECT current_setting('transaction_isolation') AS isolation,
+            current_setting('transaction_read_only') AS read_only`;
+          return (await tx.execute(setting)).rows;
+        }, { isolationLevel: 'serializable', accessMode: 'read only' })
+      );
+      assertEquals(settings.map((row) => ({ ...row })), [{
+        isolation: 'serializable',
+        read_only: 'on',
+      }]);
+    } finally {
+      await connection.query('ROLLBACK');
+      source.release(connection);
+      await source.end();
+    }
+  },
+});
+
+Deno.test({
+  name: 'PostgreSQL 18: the hook tells a timeout of a statement from a cancellation by hand',
+  ignore,
+  async fn() {
+    await using fixture = await createFixture();
+    const seen: string[] = [];
+    const mapError: DbDriverErrorMapper = (raw, { phase, defaultError }) => {
+      const message = raw instanceof Error ? raw.message : '';
+      seen.push(`${phase} ${defaultError.sqlState}`);
+      return new Error(/user request/.test(message) ? 'cancelled' : 'too slow');
+    };
+    const records: DbQueryRecord[] = [];
+    const telemetry = instrument({
+      target: 'main',
+      database: 'app',
+      operations: [{
+        name: 'orders.read',
+        operation: 'OTHER',
+        space: 'orders',
+        namespace: 'orders',
+        collection: 'items',
+      }],
+      meter: {
+        getMeter: () => ({
+          createHistogram: () => ({ record() {} }),
+          createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
         }),
-      DeferredCancellationError,
-    );
-    assert(seenPhases.includes('commit:P0001'));
-
-    // (d-1) 57014 statement timeout -> StatementTimeoutError
-    await assertRejects(
-      () =>
-        hookedDb.transaction(async (tx) => {
-          const d = unwrapDrizzle(hookedDb, space, tx);
-          await d.execute(sql`SET LOCAL statement_timeout = '50ms'`);
-          await d.execute(sql`SELECT pg_catalog.pg_sleep(2)`);
-        }),
-      StatementTimeoutError,
-    );
-
-    // (d-2) 57014 administrative cancellation via pg_cancel_backend -> AdminCancelledError
-    const sleepPromise = hookedDb.transaction(async (tx) => {
-      const d = unwrapDrizzle(hookedDb, space, tx);
-      await d.execute(sql`SELECT pg_catalog.pg_sleep(5)`);
+        forceFlush: () => {},
+      } as never,
+      tracer: {
+        startSpan: () => ({ setAttribute() {}, recordException() {}, setStatus() {}, end() {} }),
+      },
+      log: (record) => void records.push(record),
     });
-    const sleepPid = await waitForPgSleepPid(testDb.url, testDb.databaseName);
-    await adminQuery(testDb.url, 'SELECT pg_catalog.pg_cancel_backend($1)', [sleepPid]);
-    await assertRejects(() => sleepPromise, AdminCancelledError);
+    await using db = await fixture.connect({
+      mapError,
+      telemetry,
+      defaultOperation: 'orders.read',
+    });
+    await using commands = fixture.commands({ mapError });
+    const sleep = 'SELECT pg_catalog.pg_sleep(5) AS asleep';
+    const limit = "SET LOCAL statement_timeout = '30ms'";
 
-    // Telemetry never saw raw PostgreSQL text or secret payload!
-    const serializedTelemetry = JSON.stringify([spanErrors, logs]);
-    assertFalse(serializedTelemetry.includes('secret_payload_xyz'));
-    assertFalse(serializedTelemetry.includes('statement timeout'));
-    assertFalse(serializedTelemetry.includes('user request'));
-    assert(spanErrors.includes('db.query.failed'));
-    assert(spanErrors.includes('db.connection.timeout'));
+    async function cancel(): Promise<void> {
+      const asleep = `FROM pg_catalog.pg_stat_activity
+        WHERE datname = pg_catalog.current_database() AND wait_event = 'PgSleep'`;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const rows = await admin(fixture.url, `SELECT pg_catalog.pg_cancel_backend(pid) ${asleep}`);
+        if (rows.length > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('No statement sleeps.');
+    }
 
+    const adapter = (limited: boolean) =>
+      db.transaction(async (tx) => {
+        const d = unwrapDrizzle(db, space, tx);
+        if (limited) await d.execute(sql.raw(limit));
+        await d.execute(sql.raw(sleep));
+      });
+    const command = (limited: boolean) =>
+      commands.transactions.$transaction(async (tx) => {
+        if (limited) await tx.$executeRawUnsafe(limit);
+        await tx.$queryRawUnsafe(sleep);
+      });
+    for (const run of [adapter, command]) {
+      await assertRejects(() => run(true), Error, 'too slow');
+      await Promise.all([assertRejects(() => run(false), Error, 'cancelled'), cancel()]);
+    }
+    assertEquals(seen, Array(4).fill('query 57014'));
+    const failed = records.flatMap(({ errorType }) => errorType ?? []);
+    assertEquals(failed, ['db.connection.timeout', 'db.connection.timeout']);
+    assertFalse(JSON.stringify(records).includes('canceling'));
     await telemetry.shutdown();
   },
 });
 
 Deno.test({
-  name:
-    'PG 18 live (#3356 e): lost COMMIT acknowledgement via TCP proxy -> db.tx.unknown_commit_outcome (non-retryable), while pre-COMMIT disconnect -> db.connection.unavailable',
-  ignore: !enabled,
+  name: 'PostgreSQL 18: a full pool and a late transaction of the command client end in a timeout',
+  ignore,
   async fn() {
-    await using testDb = await createTestDatabase({ adminUrl, prefix: 'err_commit' });
-
-    await adminExec(testDb.url, [
-      'CREATE SCHEMA orders',
-      'CREATE TABLE orders.orders (id integer PRIMARY KEY, status text NOT NULL)',
-    ]);
-
-    const ordersSchema = pgSchema('orders');
-    const ordersTable = ordersSchema.table('orders', {
-      id: integer('id').primaryKey(),
-      status: text('status').notNull(),
+    await using fixture = await createFixture();
+    await using commands = fixture.commands({ max: 1 });
+    const { $transaction } = commands.transactions;
+    const occupied = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    const first = $transaction(async () => {
+      occupied.resolve();
+      await finished.promise;
     });
-    const space = defineDbSpace('orders', { schema: { orders: ordersTable } });
+    await occupied.promise;
+    const full = await assertRejects(
+      () => $transaction(() => Promise.resolve(1), { maxWait: 30 }),
+      DbError,
+    );
+    assertEquals(full.code, 'db.connection.timeout');
+    finished.resolve();
+    await first;
 
-    const upstream = new URL(testDb.url);
-    const upstreamHost = upstream.hostname;
-    const upstreamPort = Number(upstream.port || '5432');
-
-    // Mode 1: drop TCP socket right AFTER forwarding COMMIT bytes to PostgreSQL
-    let proxyMode: 'drop_after_commit' | 'drop_on_signal' = 'drop_after_commit';
-    const activeSockets = new Set<Deno.Conn>();
-    const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
-    const proxyAddr = listener.addr as Deno.NetAddr;
-    const proxyUrl = new URL(testDb.url);
-    proxyUrl.hostname = '127.0.0.1';
-    proxyUrl.port = String(proxyAddr.port);
-
-    const proxyLoop = (async () => {
-      for await (const clientConn of listener) {
-        activeSockets.add(clientConn);
-        const serverConn = await Deno.connect({ hostname: upstreamHost, port: upstreamPort });
-        activeSockets.add(serverConn);
-        const closeBoth = () => {
-          try {
-            clientConn.close();
-          } catch {
-            // already closed
-          }
-          try {
-            serverConn.close();
-          } catch {
-            // already closed
-          }
-          activeSockets.delete(clientConn);
-          activeSockets.delete(serverConn);
-        };
-        const c2s = (async () => {
-          const buf = new Uint8Array(8192);
-          try {
-            while (true) {
-              const n = await clientConn.read(buf);
-              if (n === null) break;
-              const slice = buf.subarray(0, n);
-              await serverConn.write(slice);
-              if (
-                proxyMode === 'drop_after_commit' &&
-                new TextDecoder().decode(slice).includes('COMMIT')
-              ) {
-                // Cut the client socket right after COMMIT hits PostgreSQL!
-                try {
-                  clientConn.close();
-                } catch {
-                  // ignore
-                }
-                // Let PostgreSQL finish committing briefly, then close server side too.
-                await new Promise((r) => setTimeout(r, 30));
-                closeBoth();
-                break;
-              }
-            }
-          } catch {
-            closeBoth();
-          }
-        })();
-        const s2c = (async () => {
-          const buf = new Uint8Array(8192);
-          try {
-            while (true) {
-              const n = await serverConn.read(buf);
-              if (n === null) break;
-              await clientConn.write(buf.subarray(0, n));
-            }
-          } catch {
-            closeBoth();
-          }
-        })();
-        void Promise.allSettled([c2s, s2c]).then(() => closeBoth());
-      }
-    })();
-
-    const observedCommitPhases: string[] = [];
-    const proxyDb = await defineAppDatabase({
-      target: postgres({
-        connection: proxyUrl.toString(),
-        max: 2,
-        mapError(_raw, ctx) {
-          observedCommitPhases.push(`${ctx.phase}:${ctx.defaultError.code}`);
-          return undefined;
-        },
-      }),
-      space,
-    }).connect();
-
-    try {
-      // (e-1) Lost COMMIT acknowledgement -> db.tx.unknown_commit_outcome (500, retryable: false)
-      const lostCommitErr = await assertRejects(
-        () =>
-          proxyDb.transaction(async (tx) => {
-            const d = unwrapDrizzle(proxyDb, space, tx);
-            await d.execute(sql`INSERT INTO orders.orders (id, status) VALUES (100, 'committed')`);
-          }),
-        DbError,
-      );
-      assertEquals(lostCommitErr.code, 'db.tx.unknown_commit_outcome');
-      assertEquals(lostCommitErr.status, 500);
-      assertEquals(lostCommitErr.retryable, false);
-      assertEquals(observedCommitPhases.at(-1), 'commit:db.tx.unknown_commit_outcome');
-
-      // Prove PostgreSQL actually committed row 100 even though the ack was lost!
-      await new Promise((r) => setTimeout(r, 50));
-      const committedRows = await adminQuery<{ id: number }>(
-        testDb.url,
-        'SELECT id FROM orders.orders WHERE id = 100',
-      );
-      assertEquals(committedRows.map((r) => r.id), [100]);
-
-      // (e-2) Connection dropped BEFORE COMMIT is sent -> db.connection.unavailable (503, retryable: true)
-      proxyMode = 'drop_on_signal';
-      const preCommitErr = await assertRejects(
-        () =>
-          proxyDb.transaction(async (tx) => {
-            const d = unwrapDrizzle(proxyDb, space, tx);
-            await d.execute(
-              sql`INSERT INTO orders.orders (id, status) VALUES (200, 'uncommitted')`,
-            );
-            // Sever the proxied sockets BEFORE returning to COMMIT and allow TCP FIN to arrive.
-            for (const sock of activeSockets) {
-              try {
-                sock.close();
-              } catch {
-                // ignore
-              }
-            }
-            activeSockets.clear();
-            await new Promise((r) => setTimeout(r, 60));
-          }),
-        DbError,
-      );
-      assertEquals(preCommitErr.code, 'db.connection.unavailable');
-      assertEquals(preCommitErr.status, 503);
-      assertEquals(preCommitErr.retryable, true);
-      assertEquals(observedCommitPhases.at(-1), 'commit:db.connection.unavailable');
-      const uncommittedRows = await adminQuery<{ id: number }>(
-        testDb.url,
-        'SELECT id FROM orders.orders WHERE id = 200',
-      );
-      assertEquals(uncommittedRows.length, 0);
-    } finally {
-      await proxyDb.close();
-      listener.close();
-      for (const sock of activeSockets) {
-        try {
-          sock.close();
-        } catch {
-          // ignore
-        }
-      }
-      await proxyLoop.catch(() => {});
-    }
+    const started = performance.now();
+    const late = await assertRejects(
+      () =>
+        $transaction(async (tx) => {
+          await tx.$executeRawUnsafe('INSERT INTO orders.items VALUES (1)');
+          await tx.$executeRawUnsafe('SELECT pg_catalog.pg_sleep(20)');
+        }, { timeout: 200 }),
+      DbError,
+    );
+    assertEquals(late.code, 'db.connection.timeout');
+    assert(performance.now() - started < 5_000);
+    assertEquals(await fixture.ids(), []);
+    // The connection is free again.
+    assertEquals(await $transaction(() => Promise.resolve(1), { maxWait: 5_000 }), 1);
   },
 });
