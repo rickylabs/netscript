@@ -5,7 +5,6 @@
  */
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
-import { MigrationStepError } from '@netscript/database-drizzle/migrations';
 import { createPostgresMigrationStore } from '../src/migrations/mod.ts';
 import {
   blocker,
@@ -14,7 +13,6 @@ import {
   HEADER,
   live,
   stopBuild,
-  TABLE,
   until,
 } from './fixtures/concurrent-index.ts';
 
@@ -30,7 +28,7 @@ async function interrupt(fixture: Fixture, statement: string): Promise<void> {
   const migrations = await fixture.port(HEADER + statement);
   const open = await blocker(fixture.url);
   try {
-    const run = assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+    const run = assertRejects(() => migrations.applyLatest('main'), DbError);
     await until(() => building(fixture));
     await stopBuild(fixture);
     assertEquals((await run).code, 'db.tx.unknown_commit_outcome');
@@ -47,7 +45,7 @@ live('an index that was built but not recorded is refused or accepted', async (f
   const create = `${HEADER}CREATE INDEX CONCURRENTLY members_email ON members (email);`;
   const refused = await assertRejects(
     async () => (await port(create)).applyLatest('main'),
-    MigrationStepError,
+    DbError,
   );
   assertEquals(refused.code, 'db.migration.stale_plan');
   assertStringIncludes(refused.message, 'The index app.members_email already exists.');
@@ -74,7 +72,7 @@ live('IF NOT EXISTS does not accept an index with another definition', async (fi
     const migrations = await port(HEADER + statement);
     const refused = await assertRejects(
       () => migrations.applyLatest('main'),
-      MigrationStepError,
+      DbError,
       'The index app.members_email already exists with another definition.',
     );
     assertEquals(refused.code, 'db.migration.stale_plan');
@@ -100,7 +98,7 @@ live('a drop without its index is refused unless the statement allows it', async
   const drop = `${HEADER}DROP INDEX CONCURRENTLY members_email;`;
   const refused = await assertRejects(
     async () => (await port(drop)).applyLatest('main'),
-    MigrationStepError,
+    DbError,
     'The index members_email does not exist.',
   );
   assertEquals(refused.code, 'db.migration.stale_plan');
@@ -118,7 +116,7 @@ live('a rebuild that stopped halfway names the index it left behind', async (fix
   // PostgreSQL would skip the leftover with a warning, or add a second one.
   for (const statement of ['INDEX CONCURRENTLY members_pkey', 'TABLE CONCURRENTLY members']) {
     const migrations = await port(`${HEADER}REINDEX ${statement};`);
-    const refused = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+    const refused = await assertRejects(() => migrations.applyLatest('main'), DbError);
     assertEquals(
       refused.nextAction,
       'Run `DROP INDEX CONCURRENTLY app.members_pkey_ccnew;`, then apply again.',
@@ -148,7 +146,7 @@ live('a rebuild of a partitioned table looks at its partitions', async (fixture)
   const migrations = await port(`${HEADER}REINDEX TABLE CONCURRENTLY events;`);
   await assertRejects(
     () => migrations.applyLatest('main'),
-    MigrationStepError,
+    DbError,
     'Run `DROP INDEX CONCURRENTLY app.broken;`, then apply again.',
   );
   await sql.query('DROP INDEX CONCURRENTLY app.broken');
@@ -165,7 +163,7 @@ live('lock_timeout ends a build and the message names the leftover', async (fixt
   );
   const open = await blocker(fixture.url);
   try {
-    const failed = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+    const failed = await assertRejects(() => migrations.applyLatest('main'), DbError);
     assertEquals(failed.code, 'db.migration.stale_plan');
     assertStringIncludes(failed.message, '`DROP INDEX CONCURRENTLY app.members_email;`');
     assertEquals(failed.cause instanceof DbError, true);
@@ -182,7 +180,7 @@ live('a statement that fails and leaves nothing behind keeps its own error', asy
     `${HEADER}CREATE INDEX CONCURRENTLY members_name ON members (name);`,
   );
   const failed = await assertRejects(() => migrations.applyLatest('main'), DbError);
-  assertEquals(failed instanceof MigrationStepError, false);
+  assertEquals(failed.message, failed.code);
   await sql.query('ALTER TABLE app.members ADD COLUMN name text');
   await migrations.applyLatest('main');
   assertEquals(await journal(), ['0001']);

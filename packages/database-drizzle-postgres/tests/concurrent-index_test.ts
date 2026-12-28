@@ -1,6 +1,5 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
-import { MigrationStepError } from '@netscript/database-drizzle/migrations';
 import { commitConcurrentIndex } from '../src/adapters/concurrent-index.ts';
 import type { PostgresClientPort } from '../src/ports/pool.ts';
 
@@ -83,7 +82,7 @@ Deno.test('a connection lost after the statement leaves the outcome open', async
   const cut = connect((sql) => {
     if (sql.startsWith('INSERT')) throw new DbError('db.connection.unavailable');
   });
-  const error = await assertRejects(() => cut.run(), MigrationStepError);
+  const error = await assertRejects(() => cut.run(), DbError);
   assertEquals(error.code, 'db.tx.unknown_commit_outcome');
   assertEquals(
     error.message,

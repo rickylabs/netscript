@@ -80,8 +80,8 @@ writes `<space>.__ns_migrations` atomically, classifying a lost connection durin
 
 A step with `concurrent` runs its index statement outside a transaction on the connection that holds
 the lock. `commit` reads `pg_index` before and after the statement and writes the journal entry only
-when the index is valid and ready. For an invalid index it throws a `MigrationStepError` that
-contains the `DROP INDEX CONCURRENTLY` command.
+when the index is valid and ready. For an invalid index it throws a `DbError` whose `message` and
+`nextAction` contain the `DROP INDEX CONCURRENTLY` command.
 [Build an index concurrently](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql)
 shows the migration file.
 

@@ -198,7 +198,6 @@ index. The digest covers the first line. The guide lists the
 | `MigrationReader`, `MigrationState` | Read the catalog fingerprint and ordered journal without writing. |
 | `MigrationStore`, `MigrationSession`, `MigrationStep` | Hold the target lock while installing extensions and committing ordered statements. |
 | `ConcurrentIndexStatement` | Read the action, the index and the table of a step that runs outside a transaction. |
-| `MigrationStepError` | Read which `migration` cannot run or stopped halfway, and the `nextAction` that repairs it. Extends `DbError`. |
 | `ExtensionRequirement`, `ApprovedExtension` | Compare a requested extension with operator policy. Use `preProvisioned` to require an existing installation. |
 | `ExtensionState`, `ExtensionInstall` | Check privileges and resolve the selected version and schema. |
 | `migrationDigest` | Hash UTF-8 SQL with SHA-256 after converting CRLF to LF. |

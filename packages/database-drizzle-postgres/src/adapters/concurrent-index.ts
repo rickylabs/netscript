@@ -1,8 +1,7 @@
 import { DbError, type DbErrorCode } from '@netscript/database/contracts';
-import {
-  type ConcurrentIndexStatement,
-  type MigrationStep,
-  MigrationStepError,
+import type {
+  ConcurrentIndexStatement,
+  MigrationStep,
 } from '@netscript/database-drizzle/migrations';
 import { quoteIdent } from '../domain/identifiers.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -131,11 +130,9 @@ async function runStatement(run: ConcurrentIndexRun): Promise<void> {
   const { client, target, step, statement, signal } = run;
   const migration = `${step.namespace}.${step.id}`;
   const failure = (code: DbErrorCode, finding: Finding, cause?: unknown) =>
-    new MigrationStepError({
-      code,
-      target,
-      migration,
-      ...finding,
+    Object.assign(new DbError(code, { target }), {
+      message: `Migration ${migration}: ${finding.problem} ${finding.action}`,
+      nextAction: finding.action,
       ...(cause instanceof DbError ? { cause } : {}),
     });
 
@@ -197,7 +194,8 @@ export async function commitConcurrentIndex(run: ConcurrentIndexRun): Promise<vo
     if (!signal?.aborted) throw error;
     // The server may still work on the statement. Give up the session, and with it the lock.
     await client.destroy();
-    if (error instanceof MigrationStepError) throw error;
+    // Only a failure with instructions has a message other than its code.
+    if (error instanceof DbError && error.message !== error.code) throw error;
     throw new DOMException('Migration cancelled.', 'AbortError');
   }
 }

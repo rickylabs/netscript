@@ -7,7 +7,6 @@ import {
   createMigrationPort,
   migrationDigest,
   type MigrationStep,
-  MigrationStepError,
 } from '../src/migrations/mod.ts';
 import { MemoryMigrationStore } from '../src/testing/memory-migration-store.ts';
 
@@ -178,9 +177,8 @@ Deno.test('a plan covers the mode and hands the statement to the store', async (
 Deno.test('a refused migration writes nothing, not even the ones before it', async () => {
   const { port, store } = await setup('SELECT 1;', BUILD);
   for (const run of [() => port.plan('app'), () => port.applyLatest('app')]) {
-    const error = await assertRejects(run, MigrationStepError);
-    assertEquals(error instanceof DbError && error.code, 'db.policy.denied');
-    assertEquals(error.migration, 'app.0002');
+    const error = await assertRejects(run, DbError);
+    assertEquals(error.code, 'db.policy.denied');
     assertEquals(
       error.message,
       `Migration app.0002: CREATE INDEX CONCURRENTLY cannot run inside a transaction. ${error.nextAction}`,
@@ -207,7 +205,7 @@ Deno.test('emission keeps the header and refuses what cannot run', async () => {
   assertStringIncludes(generated, await migrationDigest(HEADER + BUILD));
   await assertRejects(
     () => emitSpace({ ...input, migrations: [{ id: '0001', sql: BUILD }] }),
-    MigrationStepError,
+    DbError,
     'Migration app.0001: CREATE INDEX CONCURRENTLY cannot run inside a transaction.',
   );
   await assertRejects(
@@ -217,7 +215,7 @@ Deno.test('emission keeps the header and refuses what cannot run', async () => {
         dialect: 'mysql',
         migrations: [{ id: '0001', sql: HEADER + 'SELECT 1;' }],
       }),
-    MigrationStepError,
+    DbError,
     'works only on PostgreSQL',
   );
 });

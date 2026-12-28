@@ -4,7 +4,7 @@
  * Set `NETSCRIPT_TEST_POSTGRES_URL` to a PostgreSQL 18 admin URL.
  */
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { MigrationStepError } from '@netscript/database-drizzle/migrations';
+import { DbError } from '@netscript/database/contracts';
 import {
   blocker,
   building,
@@ -47,7 +47,7 @@ live('a unique index over duplicates names the repair and builds after it', asyn
     build,
     'CREATE TABLE teams (id int PRIMARY KEY);',
   );
-  const failed = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+  const failed = await assertRejects(() => migrations.applyLatest('main'), DbError);
   assertEquals(failed.code, 'db.constraint.unique');
   assertEquals(
     failed.message,
@@ -59,7 +59,7 @@ live('a unique index over duplicates names the repair and builds after it', asyn
   assertEquals((await indexes()).members_email, false);
 
   // IF NOT EXISTS would accept the invalid index. The next run must not.
-  const again = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+  const again = await assertRejects(() => migrations.applyLatest('main'), DbError);
   assertEquals(again.code, 'db.migration.stale_plan');
   assertEquals(again.nextAction.includes('`DROP INDEX CONCURRENTLY app.members_email;`'), true);
   assertEquals(await journal(), ['0001']);
@@ -79,7 +79,7 @@ live('an interrupted build is neither recorded nor skipped', async (fixture) => 
   await (await port(TABLE)).applyLatest('main');
   const open = await blocker(url);
   try {
-    const run = assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+    const run = assertRejects(() => migrations.applyLatest('main'), DbError);
     await until(() => building(fixture));
     await stopBuild(fixture);
     const lost = await run;
@@ -92,7 +92,7 @@ live('an interrupted build is neither recorded nor skipped', async (fixture) => 
   assertEquals((await indexes()).members_email, false);
 
   await migrations.plan('main');
-  const next = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+  const next = await assertRejects(() => migrations.applyLatest('main'), DbError);
   assertEquals(next.code, 'db.migration.stale_plan');
   assertEquals(
     next.message,
@@ -124,7 +124,7 @@ live('a cancelled build releases the lock and is noticed by the next run', async
   } finally {
     await open.end();
   }
-  const next = await assertRejects(() => migrations.applyLatest('main'), MigrationStepError);
+  const next = await assertRejects(() => migrations.applyLatest('main'), DbError);
   assertStringIncludes(next.message, '`DROP INDEX CONCURRENTLY app.members_email;`');
   assertEquals(await journal(), ['0001']);
 });

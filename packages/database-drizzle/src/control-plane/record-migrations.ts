@@ -1,7 +1,7 @@
 import { migrationDigest, normalizeSql } from '../domain/digest.ts';
 import { migrationMode } from '../domain/migration-mode.ts';
 import { localId } from '../domain/migration-plan.ts';
-import { acceptedMode, MigrationStepError } from '../application/migration-step-error.ts';
+import { acceptedMode, migrationStepError } from '../application/migration-step-error.ts';
 import type { SpaceDialect, SpaceMigration } from '../domain/space.ts';
 import { splitSqlForDialect } from '../domain/split.ts';
 import type { StagedFiles } from '../ports/kit-runner.ts';
@@ -34,7 +34,7 @@ export interface RecordedMigrations {
  *
  * @param input Files and entries of one space.
  * @returns The complete entries and the IDs that changed. Nothing is written.
- * @throws {MigrationStepError} When a new text cannot run as written.
+ * @throws {DbError} When a new text cannot run as written.
  * @example
  * ```ts
  * import { recordMigrations } from '@netscript/database-drizzle/control-plane';
@@ -63,7 +63,7 @@ export async function recordMigrations(input: MigrationFiles): Promise<RecordedM
     }
     const migration = `${space}.${localId(id)}`;
     if (!splitSqlForDialect(dialect, sql).length) {
-      throw new MigrationStepError({
+      throw migrationStepError({
         code: 'db.policy.denied',
         migration,
         problem: 'The file holds no statement.',

@@ -5,7 +5,8 @@
  */
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { dirname, join } from '@std/path';
-import { migrationDigest, MigrationStepError } from '@netscript/database-drizzle/migrations';
+import { DbError } from '@netscript/database/contracts';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { createTestDatabase } from '@netscript/database-drizzle-postgres/testing';
 import type { DbEngine } from '../src/kernel/domain/db-engine.ts';
 import {
@@ -150,14 +151,14 @@ Deno.test('a statement that cannot run is refused by db check and db generate', 
     assertEquals(await project.findings(), [
       `migration_mode: Migration "app.0002_orders_status": ${message}`,
     ]);
-    const error = await assertRejects(() => project.generate('refused'), MigrationStepError);
+    const error = await assertRejects(() => project.generate('refused'), DbError);
     assertEquals(error.message, `Migration app.0002_orders_status: ${message}`);
     assertEquals(await project.read('migrations.generated.ts'), before);
 
     await project.write('0002_orders_status', '-- soon');
     await assertRejects(
       () => project.generate('refused'),
-      MigrationStepError,
+      DbError,
       'Migration app.0002_orders_status: The file holds no statement.',
     );
   });
@@ -170,7 +171,7 @@ Deno.test('the other databases refuse the header', async () => {
       const [finding] = await project.findings();
       assertStringIncludes(finding, 'migration_mode: Migration "app.0002_header":');
       assertStringIncludes(finding, `works only on PostgreSQL. The dialect is ${engine}.`);
-      await assertRejects(() => project.generate('refused'), MigrationStepError, engine);
+      await assertRejects(() => project.generate('refused'), DbError, engine);
     });
   }
 });
