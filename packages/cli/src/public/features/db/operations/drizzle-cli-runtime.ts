@@ -14,15 +14,18 @@ import {
   type RunDrizzleDbOperationResult,
 } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
 import {
-  type AdoptPreflightReport,
   adoptPrismaDatabase,
+  type AdoptPrismaDatabasePorts,
   type AdoptPrismaDatabaseResult,
 } from '../../../../kernel/application/database/adopt-prisma-database.ts';
 import {
   executeAdoptSpaces,
-  performAdoptWorkspaceCutover,
   preflightAdoptDatabase,
 } from '../../../../kernel/adapters/database/drizzle/adopt-reconciler.ts';
+import {
+  applyAdoptWorkspace,
+  draftAdoptWorkspace,
+} from '../../../../kernel/adapters/database/adoption/workspace/adopt-workspace.ts';
 import {
   confineStageDirInsideScratch,
   readDrizzleCliContext,
@@ -338,7 +341,7 @@ export async function executeDrizzleAdoptCli(options: {
   readonly yes?: boolean;
   readonly skipWorkspaceCutover?: boolean;
   readonly json?: boolean;
-  readonly confirm: (preflight: AdoptPreflightReport) => Promise<boolean>;
+  readonly confirm: AdoptPrismaDatabasePorts['confirm'];
 }): Promise<AdoptPrismaDatabaseResult> {
   assertGovernedDbPolicy({
     path: ['db', 'adopt'],
@@ -366,8 +369,9 @@ export async function executeDrizzleAdoptCli(options: {
     {
       preflight: preflightAdoptDatabase,
       confirm: options.confirm,
+      draftWorkspace: draftAdoptWorkspace,
       executeSpaces: executeAdoptSpaces,
-      cutoverWorkspace: performAdoptWorkspaceCutover,
+      applyWorkspace: applyAdoptWorkspace,
     },
   );
 

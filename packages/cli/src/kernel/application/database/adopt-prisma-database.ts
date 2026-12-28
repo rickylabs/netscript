@@ -2,13 +2,20 @@
  * @module kernel/application/database/adopt-prisma-database
  *
  * Application use case for `netscript db adopt`:
- * Phase 0 read-only preflight + CHECK constraint verification ->
+ * Phase 0 plans the plugin spaces and the workspace without a change (exit 2 when one of them
+ * cannot be adopted in full) ->
  * presentation confirmation callback (exit 3 on decline) ->
  * Phase 1 per-space atomic adoption with idempotent resume ->
  * Phase 2 workspace file cutover (strictly after all DB spaces commit).
  */
 
 import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
+import type {
+  AdoptBaseline,
+  AdoptSchemaPlan,
+  AdoptWorkspaceDraft,
+  AdoptWorkspaceRequest,
+} from './adopt-schema-plan.ts';
 
 /** Single CHECK constraint violation detected during Phase 0 read-only preflight. */
 export interface AdoptCheckViolation {
@@ -81,17 +88,29 @@ export interface AdoptPrismaDatabasePorts {
     readonly target: string;
     readonly ownerUrl: string;
   }) => Promise<AdoptPreflightReport>;
-  readonly confirm: (preflight: AdoptPreflightReport) => Promise<boolean>;
+  /** Prepare the workspace change with the text of every file. Nothing is written. */
+  readonly draftWorkspace: (request: AdoptWorkspaceRequest) => Promise<AdoptWorkspaceDraft>;
+  readonly confirm: (
+    preflight: AdoptPreflightReport,
+    schema?: AdoptSchemaPlan,
+  ) => Promise<boolean>;
   readonly executeSpaces: (input: {
     readonly target: string;
     readonly ownerUrl: string;
     readonly preflight: AdoptPreflightReport;
   }) => Promise<AdoptExecutionResult>;
-  readonly cutoverWorkspace: (input: {
-    readonly projectRoot: string;
-    readonly target: string;
-    readonly preflight: AdoptPreflightReport;
-  }) => Promise<{ readonly filesWritten: readonly string[] }>;
+  /** Write the prepared files, and remove the Prisma files last. */
+  readonly applyWorkspace: (
+    request: AdoptWorkspaceRequest,
+    draft: AdoptWorkspaceDraft,
+  ) => Promise<AdoptWorkspaceCutover>;
+}
+
+/** Files and journal entry of Phase 2. */
+export interface AdoptWorkspaceCutover {
+  readonly filesWritten: readonly string[];
+  readonly filesRemoved: readonly string[];
+  readonly baseline?: AdoptBaseline;
 }
 
 /** Structured outcome of `adoptPrismaDatabase`. */
@@ -101,8 +120,10 @@ export interface AdoptPrismaDatabaseResult {
   readonly stage: 'preflight_failed' | 'dry_run' | 'aborted' | 'completed';
   readonly target: string;
   readonly preflight: AdoptPreflightReport;
+  /** Plan of the application schema. Absent with `skipWorkspaceCutover`. */
+  readonly schema?: AdoptSchemaPlan;
   readonly execution?: AdoptExecutionResult;
-  readonly workspaceCutover?: { readonly filesWritten: readonly string[] };
+  readonly workspaceCutover?: AdoptWorkspaceCutover;
 }
 
 /** Execute the 3-phase Prisma -> Drizzle PG 18 adoption pipeline. */
@@ -110,62 +131,41 @@ export async function adoptPrismaDatabase(
   request: AdoptPrismaDatabaseRequest,
   ports: AdoptPrismaDatabasePorts,
 ): Promise<AdoptPrismaDatabaseResult> {
-  const preflight = await ports.preflight({
-    target: request.target,
-    ownerUrl: request.ownerUrl,
-  });
+  const { target, ownerUrl, projectRoot } = request;
+  const workspace: AdoptWorkspaceRequest = { projectRoot, target, ownerUrl };
+  const preflight = await ports.preflight({ target, ownerUrl });
+  const draft = request.skipWorkspaceCutover ? undefined : await ports.draftWorkspace(workspace);
+  const planned = { target, preflight, ...(draft ? { schema: draft.plan } : {}) };
 
-  if (!preflight.ok) {
+  if (!preflight.ok || draft?.plan.ok === false) {
     return {
       ok: false,
       exitCode: DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR,
       stage: 'preflight_failed',
-      target: request.target,
-      preflight,
+      ...planned,
     };
   }
-
   if (request.dryRun) {
-    return {
-      ok: true,
-      exitCode: DB_CLI_EXIT_CODES.OK,
-      stage: 'dry_run',
-      target: request.target,
-      preflight,
-    };
+    return { ok: true, exitCode: DB_CLI_EXIT_CODES.OK, stage: 'dry_run', ...planned };
   }
-
-  const confirmed = request.yes ? true : await ports.confirm(preflight);
-  if (!confirmed) {
+  if (!request.yes && !(await ports.confirm(preflight, draft?.plan))) {
     return {
       ok: false,
       exitCode: DB_CLI_EXIT_CODES.CONFIRMATION_ABORTED,
       stage: 'aborted',
-      target: request.target,
-      preflight,
+      ...planned,
     };
   }
 
-  const execution = await ports.executeSpaces({
-    target: request.target,
-    ownerUrl: request.ownerUrl,
-    preflight,
-  });
-
-  const workspaceCutover = request.skipWorkspaceCutover
-    ? { filesWritten: [] }
-    : await ports.cutoverWorkspace({
-      projectRoot: request.projectRoot,
-      target: request.target,
-      preflight,
-    });
-
+  const execution = await ports.executeSpaces({ target, ownerUrl, preflight });
+  const workspaceCutover = draft
+    ? await ports.applyWorkspace(workspace, draft)
+    : { filesWritten: [], filesRemoved: [] };
   return {
     ok: true,
     exitCode: DB_CLI_EXIT_CODES.OK,
     stage: 'completed',
-    target: request.target,
-    preflight,
+    ...planned,
     execution,
     workspaceCutover,
   };

@@ -19,6 +19,7 @@ import {
 } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
+import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
 import { parseMigrationsModule } from './fast-schema-parser.ts';
 import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
@@ -28,6 +29,7 @@ import {
   loadWorkspaceSpaces,
   parseExpectedCatalogFromDdl,
 } from './catalog-matcher.ts';
+import { readKitSnapshotCatalog } from './kit-snapshot.ts';
 import {
   applyReadOnlyConnectionPosture,
   createMigrationPortForEngine,
@@ -452,6 +454,8 @@ export async function runDrizzleCheck(options: {
   readonly physicalTarget: string;
   readonly offlineReport: Awaited<ReturnType<typeof inspectDrizzleWorkspace>>;
   readonly changedSpaces: readonly string[];
+  /** Tables and columns that differ between the schema and the live database. */
+  readonly differences: readonly CatalogDifference[];
 }> {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const physicalTarget = computePhysicalTargetFingerprint(
@@ -472,6 +476,7 @@ export async function runDrizzleCheck(options: {
       physicalTarget,
       offlineReport,
       changedSpaces: [],
+      differences: [],
     };
   }
   if (!options.connectionUrl) {
@@ -488,6 +493,7 @@ export async function runDrizzleCheck(options: {
       expectedBySpace.set(item.space.namespace, item.expectedCatalog);
     }
   }
+  const differences = new Map<string, readonly CatalogDifference[]>();
   const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
   const effectiveUrl = options.readOnly
     ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
@@ -498,7 +504,11 @@ export async function runDrizzleCheck(options: {
     connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
     readOnly: options.readOnly,
-    matchesCatalog: buildMatchesCatalogCallback(expectedBySpace, engine),
+    matchesCatalog: buildMatchesCatalogCallback(
+      expectedBySpace,
+      engine,
+      (space, found) => differences.set(space, found),
+    ),
     ...(engine === 'turso'
       ? {
         tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
@@ -517,6 +527,7 @@ export async function runDrizzleCheck(options: {
     physicalTarget,
     offlineReport,
     changedSpaces: report.changedSpaces,
+    differences: [...differences.values()].flat(),
   };
 }
 
@@ -894,7 +905,15 @@ export function buildSpaceSnapshotJson(
   engine: DbEngine,
   sqlText: string,
 ): string {
-  const catalog = parseExpectedCatalogFromDdl(sqlText, engine);
+  return renderSpaceSnapshotJson(spaceId, engine, parseExpectedCatalogFromDdl(sqlText, engine));
+}
+
+/** Render `spaces/<space>/snapshot.json` from the expected tables of a space. */
+export function renderSpaceSnapshotJson(
+  spaceId: string,
+  engine: DbEngine,
+  catalog: ExpectedSpaceCatalog,
+): string {
   const tables: Record<
     string,
     { columns: Record<string, { type: string; notNull: boolean }> }
@@ -917,6 +936,23 @@ export function buildSpaceSnapshotJson(
     null,
     2,
   ) + '\n';
+}
+
+/** Build `snapshot.json` from the last Drizzle Kit snapshot of a space, or else from its SQL. */
+function buildSnapshotAfterMigrations(
+  spaceId: string,
+  engine: DbEngine,
+  migrationFiles: Readonly<Record<string, string>>,
+  migrations: readonly { readonly id: string; readonly sql: string }[],
+): string {
+  const lastId = migrations.at(-1)?.id;
+  const kitSnapshot = lastId && migrationFiles[`${lastId}/snapshot.json`];
+  const catalog = engine === 'postgres' && kitSnapshot
+    ? readKitSnapshotCatalog(kitSnapshot)
+    : undefined;
+  return catalog
+    ? renderSpaceSnapshotJson(spaceId, engine, catalog)
+    : buildSpaceSnapshotJson(spaceId, engine, migrations.map((m) => m.sql).join('\n'));
 }
 
 async function collectStagedMigrations(
@@ -981,10 +1017,11 @@ export async function runDrizzleGenerate(options: {
   });
   if (result.status === 'no_changes') {
     const snapPath = join(spaceDir, 'snapshot.json');
-    const snapSrc = buildSpaceSnapshotJson(
+    const snapSrc = buildSnapshotAfterMigrations(
       options.spaceId,
       engine,
-      existingEntries.map((m) => m.sql).join('\n'),
+      stagedMigrations,
+      existingEntries,
     );
     const currentSnap = await readTextIfExists(snapPath);
     if (currentSnap !== snapSrc) {
@@ -1031,10 +1068,11 @@ export async function runDrizzleGenerate(options: {
   filesWritten.push(genPath);
 
   const snapPath = join(spaceDir, 'snapshot.json');
-  const snapSrc = buildSpaceSnapshotJson(
+  const snapSrc = buildSnapshotAfterMigrations(
     options.spaceId,
     engine,
-    updated.map((m) => m.sql).join('\n'),
+    { ...stagedMigrations, ...normalizedFiles },
+    updated,
   );
   await Deno.writeTextFile(snapPath, snapSrc);
   filesWritten.push(snapPath);

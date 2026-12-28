@@ -28,53 +28,6 @@ export interface DependencyGraphFinding {
   readonly message: string;
 }
 
-const PG_CORE_COLUMN_BUILDERS = [
-  'serial',
-  'bigserial',
-  'smallserial',
-  'int',
-  'tinyint',
-  'mediumint',
-  'integer',
-  'bigint',
-  'smallint',
-  'varchar',
-  'nvarchar',
-  'nchar',
-  'text',
-  'char',
-  'boolean',
-  'datetime',
-  'datetime2',
-  'timestamp',
-  'timestamptz',
-  'time',
-  'date',
-  'interval',
-  'numeric',
-  'decimal',
-  'real',
-  'float',
-  'doublePrecision',
-  'uuid',
-  'jsonb',
-  'json',
-  'bytea',
-  'blob',
-  'varbinary',
-  'inet',
-  'cidr',
-  'macaddr',
-  'macaddr8',
-  'point',
-  'line',
-  'geometry',
-  'vector',
-  'halfvec',
-  'sparsevec',
-  'bit',
-] as const;
-
 /** Normalize SQL newlines identically to `@netscript/database-drizzle/migrations`. */
 export function normalizeFastSql(sql: string): string {
   return sql.replaceAll('\r\n', '\n');
@@ -269,56 +222,67 @@ export function parseMigrationsModule(source: string): ParsedMigrationEntry[] {
   return [...parseMigrationsModuleDetailed(source).entries];
 }
 
-/** Extract table -> column names structurally from Drizzle `schema.ts`. */
+/** Quoted JavaScript text with its quotes. */
+const JS_STRING = `(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')`;
+const TABLE_START = new RegExp(
+  `(?:\\b(?:pgTable|mysqlTable|mssqlTable|sqliteTable)|\\w+\\.table)\\s*\\(\\s*(${JS_STRING})\\s*,\\s*\\{`,
+  'g',
+);
+/** `total: numeric("total_amount"` or `total: numeric(`. */
+const COLUMN_PROPERTY = new RegExp(
+  `^(${JS_STRING}|[\\w$]+)\\s*:\\s*[\\w$.]+\\s*\\(\\s*(${JS_STRING})?`,
+);
+
+function readJsString(quoted: string): string {
+  // Only quotes and backslashes are escaped in a database name.
+  return quoted.slice(1, -1).replace(/\\(.)/gs, '$1');
+}
+
+/** Split an object literal into its properties, without comments. */
+function readObjectProperties(source: string, start: number): readonly string[] {
+  const properties: string[] = [];
+  let current = '';
+  let depth = 0;
+  let pos = start;
+  while (pos < source.length) {
+    const ch = source[pos];
+    let end = pos + 1;
+    if (ch === '"' || ch === "'" || ch === '`') {
+      end = scanJsStringEnd(source, pos) + 1;
+    } else if (ch === '/' && (source[pos + 1] === '/' || source[pos + 1] === '*')) {
+      const close = source[pos + 1] === '/' ? '\n' : '*/';
+      const found = source.indexOf(close, pos + 2);
+      pos = found < 0 ? source.length : found + close.length;
+      continue;
+    } else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) && depth-- === 0) break;
+    else if (ch === ',' && depth === 0) {
+      properties.push(current.trim());
+      current = '';
+      pos = end;
+      continue;
+    }
+    current += source.slice(pos, end);
+    pos = end;
+  }
+  properties.push(current.trim());
+  return properties;
+}
+
+/** Extract the table and column names in the database from a Drizzle `schema.ts`. */
 export function parseDrizzleSchemaTables(
   source: string,
 ): Map<string, Set<string>> {
-  const enumBuilders: string[] = [];
-  for (
-    const m of source.matchAll(
-      /(?:export\s+)?const\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:pgEnum|\w+\.enum)\s*\(/g,
-    )
-  ) {
-    enumBuilders.push(m[1]);
-  }
-  const builderList = [...PG_CORE_COLUMN_BUILDERS, ...enumBuilders].join('|');
-  const namedColRe = new RegExp(
-    `\\b(?:${builderList})\\s*\\(\\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]`,
-    'g',
-  );
-  const inferredColRe = new RegExp(
-    `^\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*:\\s*(?:${builderList})\\s*\\(\\s*(?:\\)|\\{)`,
-    'gm',
-  );
-
   const tables = new Map<string, Set<string>>();
-  const tableStartRe =
-    /(?:\b(?:pgTable|mysqlTable|mssqlTable|sqliteTable)|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
-  let match: RegExpExecArray | null;
-  while ((match = tableStartRe.exec(source)) !== null) {
-    const tableName = match[1];
-    const bodyStart = match.index + match[0].length;
-    let depth = 1;
-    let pos = bodyStart;
-    while (pos < source.length && depth > 0) {
-      const ch = source[pos];
-      if (ch === '"' || ch === "'" || ch === '`') {
-        pos = scanJsStringEnd(source, pos) + 1;
-        continue;
-      }
-      if (ch === '{') depth++;
-      else if (ch === '}') depth--;
-      pos++;
+  for (const match of source.matchAll(TABLE_START)) {
+    const columns = new Set<string>();
+    for (const property of readObjectProperties(source, match.index + match[0].length)) {
+      const column = COLUMN_PROPERTY.exec(property);
+      if (!column) continue;
+      const [, key, name] = column;
+      columns.add(name ? readJsString(name) : /^["']/.test(key) ? readJsString(key) : key);
     }
-    const body = source.slice(bodyStart, Math.max(bodyStart, pos - 1));
-    const cols = new Set<string>();
-    for (const colMatch of body.matchAll(namedColRe)) {
-      cols.add(colMatch[1]);
-    }
-    for (const colMatch of body.matchAll(inferredColRe)) {
-      cols.add(colMatch[1]);
-    }
-    tables.set(tableName, cols);
+    tables.set(readJsString(match[1]), columns);
   }
   return tables;
 }
