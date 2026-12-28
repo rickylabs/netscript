@@ -114,16 +114,39 @@ export async function readJournals(
     .map(({ space, id, digest }) => [space, id, digest]);
 }
 
-/** Read a hash of the rows of each table. */
-export async function readRows(
-  database: AdoptTestDatabase,
-): Promise<readonly Record<string, unknown>[]> {
-  return await database.run([`
-    SELECT n.nspname || '.' || c.relname AS name, md5(query_to_xml(
-             format('SELECT * FROM %I.%I ORDER BY 1', n.nspname, c.relname), true, false, ''
-           )::text) AS rows
+/** One table of `public` or of a plugin with its columns, ready for SQL. */
+export interface TableColumns {
+  readonly name: string;
+  readonly columns: string;
+}
+
+/** Read the tables of `public` and of the plugins with their columns. */
+export async function readTables(database: AdoptTestDatabase): Promise<readonly TableColumns[]> {
+  const rows = await database.run([`
+    SELECT format('%I.%I', n.nspname, c.relname) AS name,
+           (SELECT string_agg(format('%I', a.attname), ', ' ORDER BY a.attnum) FROM pg_attribute a
+             WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind = 'r' AND (n.nspname = 'public' OR n.nspname LIKE 'ns\\_%') ORDER BY 1`]);
+  return rows.map(({ name, columns }) => ({ name: String(name), columns: String(columns) }));
+}
+
+/**
+ * Read a hash of the rows of each table.
+ *
+ * @param tables Tables and columns to read. Columns that a migration added later do not count then.
+ */
+export async function readRows(
+  database: AdoptTestDatabase,
+  tables?: readonly TableColumns[],
+): Promise<readonly Record<string, unknown>[]> {
+  const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+  const hashes = (tables ?? await readTables(database)).map(({ name, columns }) => {
+    const query = `SELECT ${columns} FROM ${name} ORDER BY 1`;
+    return `SELECT ${text(name)} AS name,
+                   md5(query_to_xml(${text(query)}, true, false, '')::text) AS rows`;
+  });
+  return await database.run([`${hashes.join(' UNION ALL ')} ORDER BY 1`]);
 }
 
 /** Compare the spaces with a new installation: definitions and recorded migrations. */

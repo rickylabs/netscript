@@ -4,7 +4,7 @@
  *
  * Active when `DRIZZLE_POSTGRES_URL` is set.
  */
-import { assert, assertEquals, assertMatch } from '@std/assert';
+import { assert, assertArrayIncludes, assertEquals, assertMatch } from '@std/assert';
 import { join } from '@std/path';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
@@ -21,6 +21,7 @@ import {
   PLUGIN_ROWS,
   readJournals,
   readRows,
+  readTables,
   SPACES,
 } from '../support/adopt-plugins.ts';
 import {
@@ -67,7 +68,12 @@ Deno.test({
         `CREATE INDEX "mine" ON "ns_triggers"."trigger_events" ("status")`,
         `ALTER TABLE "ns_auth"."auth_users" ADD COLUMN "nick" text DEFAULT 'none'`,
       ]);
-      const [before, rows] = [await readDefinitions(database, SPACES), await readRows(database)];
+      const before = await readDefinitions(database, SPACES);
+      const recorded = await readJournals(database);
+      // The journals get the migrations that came after the first version of the command.
+      const tables = (await readTables(database))
+        .filter(({ name }) => !name.endsWith('.__ns_migrations'));
+      const rows = await readRows(database, tables);
 
       const dry = await adoptTables(database, { dryRun: true });
       assertEquals([dry.exitCode, dry.stage], [0, 'dry_run']);
@@ -96,7 +102,9 @@ Deno.test({
 
       const adopted = await adoptTables(database);
       assertEquals([adopted.exitCode, adopted.execution?.adoptedSpaces], [0, SPACES]);
-      assertEquals(await readRows(database), rows);
+      assertEquals(await readRows(database, tables), rows);
+      const recordedNow = await readJournals(database);
+      for (const entry of recorded) assertArrayIncludes(recordedNow, [entry]);
       assertEquals(
         adopted.preflight.spaces.flatMap(({ keptDefinitions = [] }) =>
           keptDefinitions.map(({ table, definition }) => `${table} ${definition}`)
@@ -177,17 +185,12 @@ Deno.test({
 
       await database.run([`UPDATE "ns_auth"."auth_users" SET "name" = 'Ada'`]);
       const dry = await adoptTables(database, { catalog: LONGER_CATALOG, dryRun: true });
+      assertEquals(dry.preflight.spaces.map(({ status }) => status), SPACES.map(() => 'ready'));
       assertEquals(
-        dry.preflight.spaces.map(({ status, pendingMigrationIds }) => [
-          status,
-          pendingMigrationIds,
-        ]),
-        [
-          ['ready', ['0003_fill']],
-          ['ready', ['0001_init', '0002_note']],
-          ['ready', ['0001_init']],
-          ['ready', ['0001_init', '0002_idempotency_owner_token']],
-        ],
+        dry.preflight.spaces.map(({ pendingMigrationIds }) => pendingMigrationIds),
+        LONGER_CATALOG.map(({ spaceId, migrations }) =>
+          spaceId === 'ns_auth' ? ['0003_fill'] : migrations.map(({ id }) => id)
+        ),
       );
       assertEquals([dry.exitCode, dry.preflight.blockers], [0, []]);
       const adopted = await adoptTables(database, { catalog: LONGER_CATALOG });
