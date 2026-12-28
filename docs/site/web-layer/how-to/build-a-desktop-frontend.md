@@ -60,10 +60,10 @@ composition root. Reusable UI must not decide those policies.
 ### Host the built Fresh app on loopback
 
 Enable `fetchEntry: true` under `unifiedRuntime` in `vite.config.ts` so the `deno-server` build
-writes `.output/server/fetch.mjs` alongside `.output/server/index.mjs`. The desktop host binds
-`127.0.0.1:0`, probes readiness before opening the window, exchanges a single-use bootstrap token
-for an `HttpOnly` loopback cookie covering every subresource (`/assets/*`, islands, APIs, and
-WebSockets), and shuts down both listener and Nitro hooks when the window or process exits:
+writes `.output/server/fetch.mjs` alongside `.output/server/index.mjs`. The host binds
+`127.0.0.1:0`, probes readiness before opening the window, opens a start URL whose token works once
+and redirects directly to `/` with an `HttpOnly` cookie covering subresources (`/assets/*`,
+islands, APIs, and WebSockets), and closes on the window `close` event and process signals:
 
 ```ts no-check: imports build output ./.output/server/fetch.mjs
 import { timingSafeEqual } from 'node:crypto';
@@ -159,11 +159,12 @@ function shutdown(): Promise<void> {
   return (closing ??= (async () => {
     await rpc.close();
     await server.shutdown();
-    await app.close();
+    const deadline = setTimeout(() => Deno.exit(1), 5_000);
+    await app.close().finally(() => clearTimeout(deadline));
   })());
 }
 
-addEventListener('unload', () => void shutdown());
+window.addEventListener('close', () => void shutdown());
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   Deno.addSignalListener(signal, () => void shutdown());
 }

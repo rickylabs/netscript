@@ -40,8 +40,10 @@ sixteen route contracts.
    `fetch.d.mts`). Importing `server/fetch.mjs` opens no socket, evaluates no application code,
    mutates no globals, and registers no signal handlers; the Nitro app loads dynamically on the
    first request with a single cached startup outcome. Public assets bind to each bundle's own
-   chunk `import.meta.url`. Calling `close()` rejects new requests, waits for active handlers,
-   drains tracked `waitUntil` promises, and runs Nitro `close` hooks once.
+   chunk `import.meta.url`. `close()` has no time limit: it rejects new requests, waits until
+   active handlers return a response and tracked `waitUntil` tasks settle (not for open response
+   streams or WebSockets), and runs Nitro `close` hooks once; the host sets its own shutdown
+   deadline.
 
 ## Render boundaries
 

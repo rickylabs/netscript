@@ -12,6 +12,20 @@ const POLYFILL_MODULE_RE =
   /(?:^#nitro\/virtual\/polyfills$|[\\/]runtime[\\/]internal[\\/]polyfills[\\/])/;
 const SRVX_MODULE_RE = /[\\/]srvx[\\/]/;
 const SERVER_MAIN_PREFIX_RE = /^globalThis\.__nitro_main__\s*=\s*import\.meta\.url;\s*/;
+const POLYFILL_GROUPS = [
+  {
+    name: '_chunks/polyfills',
+    test: POLYFILL_MODULE_RE,
+    includeDependenciesRecursively: false,
+    priority: 100,
+  },
+  {
+    name: '_chunks/srvx',
+    test: SRVX_MODULE_RE,
+    includeDependenciesRecursively: false,
+    priority: 90,
+  },
+];
 
 /** Sibling TypeScript declarations emitted as `.output/server/fetch.d.mts`. */
 export const FETCH_ENTRY_TYPES: string = [
@@ -75,8 +89,7 @@ export function fetchEntrySource(preset: 'deno-server' | 'node-server' | 'bun'):
     "      console.error('[nitro] Unhandled waitUntil error:', error);",
     '      startup?.then(',
     "        (started) => started?.app.captureError?.(error, { tags: ['waitUntil'] }),",
-    '        () => {},',
-    '      );',
+    '      ).catch(() => {});',
     '    })',
     '    .finally(() => {',
     '      pending.delete(task);',
@@ -87,7 +100,8 @@ export function fetchEntrySource(preset: 'deno-server' | 'node-server' | 'bun'):
     'function startApp() {',
     '  return (startup ??= (async () => {',
     "    const mod = await import('#nitro/runtime/app');",
-    '    const prev = globalThis.__netscript_fetch_init__ || 0;',
+    '    const raw = globalThis.__netscript_fetch_init__;',
+    "    const prev = typeof raw === 'number' && raw > 0 ? raw : 0;",
     '    globalThis.__netscript_fetch_init__ = prev + 1;',
     '    let app;',
     '    try {',
@@ -185,13 +199,14 @@ export interface FetchEntryBuildNitro {
     readonly dev?: boolean;
     readonly static?: boolean;
     readonly inlineDynamicImports?: boolean;
+    readonly plugins?: readonly unknown[];
+    readonly serveStatic?: boolean | string;
   };
 }
 
 /** Minimal Nitro bundler config wrapper passed to `build:config`. */
 export interface FetchEntryBuildConfig {
   readonly rolldown?: { plugins?: unknown };
-  readonly rollup?: { plugins?: unknown };
 }
 
 interface BundlerChunk {
@@ -203,11 +218,6 @@ interface BundlerChunk {
   code: string;
 }
 
-interface BundlerAsset {
-  readonly type: 'asset';
-  readonly fileName: string;
-}
-
 interface BundlerOutputOptions {
   inlineDynamicImports?: boolean;
   codeSplitting?: boolean | { groups?: Array<Record<string, unknown>> };
@@ -216,35 +226,6 @@ interface BundlerOutputOptions {
   entryFileNames?:
     | string
     | ((chunkInfo: { name: string; facadeModuleId: string | null }) => string);
-  manualChunks?:
-    | Record<string, string[]>
-    | ((id: string, meta: unknown) => string | null | undefined);
-}
-
-interface BundlerPluginContext {
-  emitFile(file: { type: 'chunk'; id: string; fileName: string }): string;
-}
-
-interface BundlerPlugin {
-  name: string;
-  options?: {
-    order: 'post';
-    handler(inputOptions: { input?: unknown }): null;
-  };
-  outputOptions?: {
-    order: 'post';
-    handler(output: BundlerOutputOptions): BundlerOutputOptions;
-  };
-  buildStart?(this: BundlerPluginContext): void;
-  transform?(code: string, id: string): { code: string; map: null } | null;
-  renderChunk?: {
-    order: 'post';
-    handler(code: string, chunk: { fileName: string }): { code: string; map: null } | null;
-  };
-  generateBundle?: {
-    order: 'post';
-    handler(outputOptions: unknown, bundle: Record<string, BundlerChunk | BundlerAsset>): void;
-  };
 }
 
 function relativeToServerRoot(fileName: string): string {
@@ -254,12 +235,17 @@ function relativeToServerRoot(fileName: string): string {
   return rel ? `${rel}/` : './';
 }
 
-function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean): BundlerPlugin {
+const isFetchEntryPath = (name: string): boolean =>
+  posix.normalize(name.replaceAll('\\', '/')) === 'fetch.mjs';
+
+function createFetchEntryPlugin(nitro: FetchEntryBuildNitro) {
+  let sawAsyncPlugins = false;
+  let sawPublicAssetsPlaceholder = false;
   return {
     name: 'netscript:fetch-entry',
     options: {
-      order: 'post',
-      handler(inputOptions) {
+      order: 'post' as const,
+      handler(inputOptions: { input?: unknown }): null {
         const input = inputOptions.input;
         if (
           input && typeof input === 'object' && !Array.isArray(input) &&
@@ -273,8 +259,8 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
       },
     },
     outputOptions: {
-      order: 'post',
-      handler(output) {
+      order: 'post' as const,
+      handler(output: BundlerOutputOptions): BundlerOutputOptions {
         if (nitro.options.inlineDynamicImports || output.inlineDynamicImports) {
           throw new Error('Nitro fetchEntry cannot be enabled when inlineDynamicImports is true.');
         }
@@ -291,7 +277,7 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
             `Nitro fetchEntry cannot be enabled with output format "${output.format}".`,
           );
         }
-        if (output.entryFileNames === 'fetch.mjs') {
+        if (typeof output.entryFileNames === 'string' && isFetchEntryPath(output.entryFileNames)) {
           throw new Error(
             'Nitro fetchEntry cannot emit server/fetch.mjs because output.entryFileNames is "fetch.mjs".',
           );
@@ -301,7 +287,7 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
           output.entryFileNames = (chunkInfo) => {
             if (chunkInfo.facadeModuleId === FETCH_ENTRY_ID) return 'fetch.mjs';
             const resolved = original(chunkInfo);
-            if (resolved === 'fetch.mjs') {
+            if (isFetchEntryPath(resolved)) {
               throw new Error(
                 `Nitro fetchEntry cannot emit server/fetch.mjs because output.entryFileNames emits "fetch.mjs" for entry "${chunkInfo.name}".`,
               );
@@ -309,56 +295,28 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
             return resolved;
           };
         }
-        if (isRolldown) {
-          const polyfillGroups = [
-            {
-              name: '_chunks/polyfills',
-              test: POLYFILL_MODULE_RE,
-              includeDependenciesRecursively: false,
-              priority: 100,
-            },
-            {
-              name: '_chunks/srvx',
-              test: SRVX_MODULE_RE,
-              includeDependenciesRecursively: false,
-              priority: 90,
-            },
-          ];
-          if (output.codeSplitting && typeof output.codeSplitting === 'object') {
-            output.codeSplitting = {
-              ...output.codeSplitting,
-              groups: [...polyfillGroups, ...(output.codeSplitting.groups ?? [])],
-            };
-          } else {
-            output.codeSplitting = { groups: polyfillGroups };
+        output.codeSplitting = output.codeSplitting && typeof output.codeSplitting === 'object'
+          ? {
+            ...output.codeSplitting,
+            groups: [...POLYFILL_GROUPS, ...(output.codeSplitting.groups ?? [])],
           }
-        } else if (
-          typeof output.manualChunks === 'function' || output.manualChunks === undefined
-        ) {
-          const original = output.manualChunks;
-          output.manualChunks = (id, meta) => {
-            if (POLYFILL_MODULE_RE.test(id)) return '_chunks/polyfills';
-            if (SRVX_MODULE_RE.test(id)) return '_chunks/srvx';
-            return original?.(id, meta);
-          };
-        }
+          : { groups: POLYFILL_GROUPS };
         return output;
       },
     },
-    buildStart() {
-      this.emitFile({
-        type: 'chunk',
-        id: FETCH_ENTRY_ID,
-        fileName: 'fetch.mjs',
-      });
+    buildStart(this: { emitFile(file: { type: 'chunk'; id: string; fileName: string }): string }) {
+      sawAsyncPlugins = false;
+      sawPublicAssetsPlaceholder = false;
+      this.emitFile({ type: 'chunk', id: FETCH_ENTRY_ID, fileName: 'fetch.mjs' });
     },
-    transform(code, id) {
+    transform(code: string, id: string): { code: string; map: null } | null {
       if (!ASYNC_PLUGINS_ID_RE.test(id)) return null;
       if (!code.includes('ready.then();')) {
         throw new Error(
           'Nitro internal contract changed: expected "ready.then();" in runtime/internal/async-plugins.mjs.',
         );
       }
+      sawAsyncPlugins = true;
       return {
         code: code.replace(
           'ready.then();',
@@ -368,9 +326,10 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
       };
     },
     renderChunk: {
-      order: 'post',
-      handler(code, chunk) {
+      order: 'post' as const,
+      handler(code: string, chunk: { fileName: string }): { code: string; map: null } | null {
         if (!code.includes(SERVER_DIR_REL_PLACEHOLDER)) return null;
+        sawPublicAssetsPlaceholder = true;
         return {
           code: code.replaceAll(
             SERVER_DIR_REL_PLACEHOLDER,
@@ -381,8 +340,25 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
       },
     },
     generateBundle: {
-      order: 'post',
-      handler(_outputOptions, bundle) {
+      order: 'post' as const,
+      handler(
+        _outputOptions: unknown,
+        bundle: Record<string, BundlerChunk | { readonly type: 'asset' }>,
+      ): void {
+        if ((nitro.options.plugins?.length ?? 0) > 0 && !sawAsyncPlugins) {
+          throw new Error(
+            'Nitro internal contract changed: did not see runtime/internal/async-plugins.mjs while building server/fetch.mjs.',
+          );
+        }
+        const serveStatic = nitro.options.serveStatic;
+        if (
+          (serveStatic === undefined || serveStatic === true || serveStatic === 'node') &&
+          !sawPublicAssetsPlaceholder
+        ) {
+          throw new Error(
+            'Nitro internal contract changed: did not see #nitro/virtual/public-assets-node placeholder while building server/fetch.mjs.',
+          );
+        }
         for (const [fileName, item] of Object.entries(bundle)) {
           if (item.type !== 'chunk') continue;
           if (item.code.includes(SERVER_DIR_REL_PLACEHOLDER)) {
@@ -406,13 +382,18 @@ function createFetchEntryPlugin(nitro: FetchEntryBuildNitro, isRolldown: boolean
           );
         }
         const stripped = fetchChunk.code.replace(SERVER_MAIN_PREFIX_RE, '');
+        if (stripped.includes('__nitro_main__')) {
+          throw new Error(
+            'Nitro internal contract changed: server/fetch.mjs still references __nitro_main__.',
+          );
+        }
         fetchChunk.code = '// @ts-self-types="./fetch.d.mts"\n' + stripped;
       },
     },
   };
 }
 
-/** Attach the opt-in fetch entrypoint bundler plugin to Nitro's Rolldown or Rollup config. */
+/** Attach the opt-in fetch entrypoint Rolldown plugin to Nitro's build config. */
 export function configureFetchEntryBuild(
   nitro: FetchEntryBuildNitro,
   config: FetchEntryBuildConfig,
@@ -424,17 +405,14 @@ export function configureFetchEntryBuild(
   if (nitro.options.inlineDynamicImports) {
     throw new Error('Nitro fetchEntry cannot be enabled when inlineDynamicImports is true.');
   }
-  const isRolldown = Boolean(config.rolldown);
-  const bundler = isRolldown ? config.rolldown : config.rollup;
+  const bundler = config.rolldown;
   if (!bundler) {
-    throw new Error('Nitro fetchEntry requires the Rolldown or Rollup server builder.');
+    throw new Error('Nitro fetchEntry requires Rolldown (config.rolldown is missing).');
   }
-  const plugin = createFetchEntryPlugin(nitro, isRolldown);
-  if (Array.isArray(bundler.plugins)) {
-    bundler.plugins.push(plugin);
-  } else if (bundler.plugins) {
-    bundler.plugins = [bundler.plugins, plugin];
-  } else {
-    bundler.plugins = [plugin];
-  }
+  const plugin = createFetchEntryPlugin(nitro);
+  bundler.plugins = Array.isArray(bundler.plugins)
+    ? [...bundler.plugins, plugin]
+    : bundler.plugins
+    ? [bundler.plugins, plugin]
+    : [plugin];
 }

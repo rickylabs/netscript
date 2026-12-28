@@ -150,15 +150,15 @@ delegating.
 Startup runs once on the first request and caches its outcome: if a Nitro plugin throws or rejects,
 every request fails with the same error and no unhandled rejection escapes. When the host does not
 define `request.waitUntil`, `server/fetch.mjs` tracks promises passed to `ctx.waitUntil()` and
-awaits them in `app.close()`. A host-supplied `request.waitUntil` is preserved. Once `app.close()`
-starts, new requests are rejected while active requests finish, fallback `waitUntil` tasks drain,
-and Nitro `close` hooks (such as unified-service disposal) run once. Programmatic hosts should call
-`await server.shutdown()` followed by `await app.close()`; `deno serve` stops the listener on
-`SIGINT` and `SIGTERM` without calling `app.close()`. On `deno-server`, forwarding the original
-`Request` and `Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves
-`Deno.upgradeWebSocket(ctx.req)` and Nitro WebSocket upgrades when enabled. On `node-server` and
-`bun`, WebSocket upgrades stay with the host server (`http.Server` `upgrade` events or
-`Bun.serve({ websocket })`).
+awaits them in `app.close()`. A host-supplied `request.waitUntil` is preserved. `app.close()` has
+no time limit: it rejects new requests, waits until active handlers return a response and fallback
+`waitUntil` tasks settle (not for open response streams or WebSockets), and runs Nitro `close`
+hooks once. Programmatic hosts set their own shutdown deadline and call `await server.shutdown()`
+followed by `await app.close()`; `deno serve` stops the listener on `SIGINT` and `SIGTERM` without
+calling `app.close()`. On `deno-server`, forwarding the original `Request` and
+`Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves `Deno.upgradeWebSocket(ctx.req)` and
+Nitro WebSocket upgrades when enabled. On `node-server` and `bun`, WebSocket upgrades stay with
+the host server (`http.Server` `upgrade` events or `Bun.serve({ websocket })`).
 
 ## Docs
 
