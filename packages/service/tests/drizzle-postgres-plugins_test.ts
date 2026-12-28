@@ -464,6 +464,16 @@ const APP_ORDERS_INIT_SQL = [
   ');',
 ].join('\n');
 
+/** Every migration that the spaces ship, as `<space>.<migration>`. */
+function migrationIds(
+  spaces: readonly {
+    readonly id: string;
+    readonly migrations: readonly { readonly id: string }[];
+  }[],
+): string[] {
+  return spaces.flatMap((space) => space.migrations.map((step) => `${space.id}.${step.id}`)).sort();
+}
+
 async function buildAppOrdersSpace() {
   return defineDbSpace('app_orders', {
     schema: { orders: appOrdersTable },
@@ -514,9 +524,9 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 4);
+        assertEquals(plan.migrations.map((step) => step.id).sort(), migrationIds(selectedSpaces));
         const applied = await migrator.apply(plan);
-        assertEquals(applied.applied.length, 4);
+        assertEquals(applied.applied.length, plan.migrations.length);
       } finally {
         await migrator[Symbol.asyncDispose]();
       }
@@ -558,7 +568,7 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 6);
+        assertEquals(plan.migrations.map((step) => step.id).sort(), migrationIds(allSpaces));
         await migrator.apply(plan);
       } finally {
         await migrator[Symbol.asyncDispose]();
