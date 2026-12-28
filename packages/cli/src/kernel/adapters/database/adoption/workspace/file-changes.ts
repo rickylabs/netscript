@@ -6,6 +6,8 @@
  */
 
 import { basename, dirname, join, relative, SEPARATOR } from '@std/path';
+import { describePlaceProblem } from '@netscript/database-drizzle/prisma-source';
+import { AdoptPlanChangedError } from '../../../../application/database/adopt-prisma-database.ts';
 import type {
   AdoptFileChange,
   AdoptSchemaProblem,
@@ -139,14 +141,21 @@ export async function writeWorkspaceFiles(
  * Remove files that still have the given text.
  *
  * @returns Paths of the files that were removed, and of the ones that have another text now.
+ * @throws AdoptPlanChangedError when a path is a link now or leads out of the project.
  */
-export async function removeUnchangedFiles(files: readonly WorkspaceFile[]): Promise<{
+export async function removeUnchangedFiles(
+  projectRoot: string,
+  files: readonly WorkspaceFile[],
+): Promise<{
   readonly removed: readonly string[];
   readonly kept: readonly string[];
 }> {
   const removed: string[] = [];
   const kept: string[] = [];
   for (const { path, content } of files) {
+    if (await describePlaceProblem(projectRoot, path) !== undefined) {
+      throw new AdoptPlanChangedError(`The file ${displayPath(projectRoot, path)}`);
+    }
     if (await statIfExists(path) === undefined) continue;
     if (await Deno.readTextFile(path) === content) {
       await Deno.remove(path);

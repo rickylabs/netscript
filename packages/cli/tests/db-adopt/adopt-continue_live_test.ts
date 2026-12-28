@@ -7,6 +7,7 @@
 import { assert, assertEquals, assertMatch } from '@std/assert';
 import { join, relative } from '@std/path';
 import { stub } from '@std/testing/mock';
+import { applyAdoptWorkspace } from '../../src/kernel/adapters/database/adoption/workspace/adopt-workspace.ts';
 import { ADMIN_URL } from '../support/adopt-plugins.ts';
 import {
   checkLive,
@@ -55,6 +56,17 @@ async function stopAtChange(
   const error = await work().then(() => undefined, (cause: unknown) => cause);
   assertEquals(error instanceof Error ? error.message : error, stoppedAt && 'stop');
   return stoppedAt;
+}
+
+/** Run work that stops at the first Prisma file that it removes. */
+async function stopAtRemoval(work: () => Promise<unknown>): Promise<void> {
+  const { remove } = Deno;
+  using _remove = stub(Deno, 'remove', async (path, options) => {
+    if (String(path).endsWith('.prisma')) throw new Error('stop');
+    await remove(path, options);
+  });
+  const error = await work().then(() => undefined, (cause: unknown) => cause);
+  assertEquals(error instanceof Error && error.message, 'stop');
 }
 
 Deno.test({
@@ -114,16 +126,7 @@ Deno.test({
           await database.run(SHOP_SQL + PLUGIN_SQL);
           const request = { projectRoot: root, ownerUrl: database.url };
           const entry = 'schema/shop/deep/entry.prisma';
-          const stop = (path: string | URL) => String(path).endsWith('.prisma');
-          const { remove } = Deno;
-          {
-            using _remove = stub(Deno, 'remove', async (path, options) => {
-              if (stop(path)) throw new Error('stop');
-              await remove(path, options);
-            });
-            const error = await adopt(request).then(() => undefined, (cause: unknown) => cause);
-            assertEquals(error instanceof Error && error.message, 'stop');
-          }
+          await stopAtRemoval(() => adopt(request));
           const changed = `${SHOP[entry]}\nmodel Later {\n  id Int @id\n}\n`;
           await writePrismaFiles(workspace, { [entry]: changed });
 
@@ -146,6 +149,67 @@ Deno.test({
           assertEquals((await adopt(request)).exitCode, 0);
           assertEquals(await prisma(), []);
         }),
+    ),
+});
+
+Deno.test({
+  name: 'db adopt removes nothing through a link, and names the file',
+  ignore: !ADMIN_URL,
+  fn: () =>
+    withPrismaProject(
+      SHOP,
+      ({ root, workspace }) =>
+        withPrismaProject({}, ({ root: outside }) =>
+          withAdoptDatabase(ADMIN_URL, async (database) => {
+            await database.run(SHOP_SQL + PLUGIN_SQL);
+            const request = { projectRoot: root, ownerUrl: database.url };
+            await stopAtRemoval(() =>
+              adopt(request)
+            );
+
+            const cases = [
+              ['schema/shop/deep', 'schema/shop/deep/entry.prisma', /outside the project/],
+              ['schema/shop/deep/entry.prisma', 'schema/shop/deep/entry.prisma', /is a link/],
+            ] as const;
+            for (const [index, [place, entry, reason]] of cases.entries()) {
+              const [path, target] = [join(workspace, place), join(outside, String(index))];
+              const link = async (): Promise<void> => {
+                await Deno.rename(path, target);
+                await Deno.symlink(target, path);
+              };
+              const restore = async (): Promise<void> => {
+                await Deno.remove(path);
+                await Deno.rename(target, path);
+              };
+              const file = `database/postgres/${entry}`;
+              const before = await readTree(root);
+
+              await link();
+              const linked = await adopt(request);
+              assertEquals([linked.exitCode, linked.stage], [2, 'preflight_failed']);
+              assertEquals(linked.schema?.problems.map(({ file }) => file), [file]);
+              assertMatch(linked.schema!.problems[0].message, reason);
+              await restore();
+
+              // The link can also come after the plan.
+              const late = await adopt(request, {
+                applyWorkspace: async (workspaceRequest, draft) => {
+                  await link();
+                  return await applyAdoptWorkspace(workspaceRequest, draft);
+                },
+              });
+              assertEquals([late.exitCode, late.stage], [2, 'plan_changed']);
+              assertMatch(late.message!, new RegExp(`^The file ${file} changed`));
+              await restore();
+              assertEquals((await readTree(root))[file], before[file]);
+            }
+
+            assertEquals((await adopt(request)).exitCode, 0);
+            assertEquals(
+              Object.keys(await readTree(root)).filter((path) => path.includes('prisma')),
+              [],
+            );
+          })),
     ),
 });
 

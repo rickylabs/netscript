@@ -175,6 +175,7 @@ async function draftConverted(
     ? [...converted.map(({ path }) => path), ...(kept.length === 0 ? [cleanup.record.path] : [])]
     : [];
   const problems: AdoptSchemaProblem[] = [
+    ...source.problems,
     ...(problem === undefined
       ? []
       : [{ file: `${WORKSPACE}/spaces/public/migrations.generated.ts`, message: problem }]),
@@ -383,7 +384,7 @@ export async function applyAdoptWorkspace(
   if (record && files.length > 0) await writeWorkspaceFiles([record]);
   const { baseline } = plan;
   if (migration && baseline?.status === 'recorded') await recordBaseline(request, migration);
-  const removal = await removeUnchangedFiles(converted);
+  const removal = await removeUnchangedFiles(resolve(request.projectRoot), converted);
   const filesKept = [...kept, ...removal.kept];
   if (record && filesKept.length === 0) await Deno.remove(record.path);
   return { filesWritten, filesRemoved: removal.removed, filesKept, ...(baseline && { baseline }) };

@@ -351,6 +351,7 @@ command asks before it starts.
 The command exits with code `2`, before it changes the database or a file, when:
 
 - a `.prisma` file is outside the schema folder or is a link, or the config computes the schema path;
+- `prisma-cleanup.json` lists a file that is a link now or is in a folder outside the project;
 - a model, view, type, default or attribute has no conversion, or a model has an `@@schema` other
   than `public`;
 - the database lacks a table, column, index or constraint of a model, or a column has another type;

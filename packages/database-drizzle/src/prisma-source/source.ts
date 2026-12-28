@@ -190,35 +190,56 @@ async function findSchema(
   return { files: [], others };
 }
 
+/**
+ * Say why a file cannot be removed together with its text: it is a link, or a folder of its path
+ * leads out of the project.
+ *
+ * @param projectRoot Root folder of the project.
+ * @param path Path of the file on disk.
+ * @returns The reason, or `undefined` for a file inside the project and for a path that is gone.
+ */
+export async function describePlaceProblem(
+  projectRoot: string,
+  path: string,
+): Promise<string | undefined> {
+  const info = await ifExists(lstat(path));
+  if (!info) return undefined;
+  const [root, folder] = await Promise.all([realpath(projectRoot), realpath(dirname(path))]);
+  if (folder !== root && !folder.startsWith(root + sep)) {
+    return 'This file is in a folder outside the project. Copy the folder into the project.';
+  }
+  return info.isSymbolicLink() ? 'This file is a link. Put the file itself here.' : undefined;
+}
+
+/** Report the files that the command cannot remove together with their text. */
+async function checkPlaces(
+  reader: SourceReader,
+  paths: Iterable<string>,
+): Promise<ReadonlySet<string>> {
+  const refused = new Set<string>();
+  for (const path of new Set(paths)) {
+    const problem = await describePlaceProblem(reader.root, path);
+    if (problem === undefined) continue;
+    refused.add(path);
+    reader.report(path, problem);
+  }
+  return refused;
+}
+
 /** Split the files that are left after a stopped run into unchanged and changed ones. */
 async function readCleanup(
   reader: SourceReader,
   record: PrismaSourceFile,
-  recorded: readonly RecordedFile[],
+  paths: readonly (RecordedFile & { readonly path: string })[],
+  refused: ReadonlySet<string>,
 ): Promise<PrismaCleanup> {
   const files: PrismaSourceFile[] = [];
   const changed: PrismaSourceFile[] = [];
-  for (const { file, sha256 } of recorded) {
-    const left = await reader.readIfExists(join(reader.root, file));
+  for (const { path, sha256 } of paths) {
+    const left = refused.has(path) ? undefined : await reader.readIfExists(path);
     if (left) (contentHash(left.content) === sha256 ? files : changed).push(left);
   }
   return { record, files, changed };
-}
-
-/** Report the files that the command cannot remove together with their text. */
-async function checkPlaces(reader: SourceReader, paths: readonly string[]): Promise<void> {
-  const root = await realpath(reader.root);
-  for (const path of paths) {
-    const folder = await realpath(dirname(path));
-    if (folder !== root && !folder.startsWith(root + sep)) {
-      reader.report(
-        path,
-        'This file is in a folder outside the project. Copy the folder into the project.',
-      );
-    } else if ((await lstat(path)).isSymbolicLink()) {
-      reader.report(path, 'This file is a link. Put the file itself here.');
-    }
-  }
 }
 
 /**
@@ -245,7 +266,16 @@ export async function readPrismaSource(
 ): Promise<PrismaSource> {
   const reader = new SourceReader(resolve(projectRoot));
   const { location, files, others } = await findSchema(reader, join(reader.root, workspace));
-  await checkPlaces(reader, files);
+  const record = await reader.readIfExists(join(reader.root, workspace, PRISMA_CLEANUP_FILE));
+  const recorded = (record && parseCleanupRecord(record.content))
+    ?.map((entry) => ({ ...entry, path: join(reader.root, entry.file) }));
+  if (record && !recorded) {
+    reader.report(record.path, 'This is not a record of `netscript db adopt`. Rename the file.');
+  }
+  const refused = await checkPlaces(reader, [
+    ...files,
+    ...record && recorded ? [record.path, ...recorded.map(({ path }) => path)] : [],
+  ]);
 
   const known = new Set<string>();
   const addAll = async (paths: readonly string[]): Promise<PrismaSourceFile[]> => {
@@ -259,23 +289,19 @@ export async function readPrismaSource(
     return added;
   };
 
-  const record = await reader.readIfExists(join(reader.root, workspace, PRISMA_CLEANUP_FILE));
-  const recorded = record && parseCleanupRecord(record.content);
-  if (record && !recorded) {
-    reader.report(record.path, 'This is not a record of `netscript db adopt`. Rename the file.');
-  }
-  const cleanup = record && recorded && await readCleanup(reader, record, recorded);
+  const cleanup = record && recorded && await readCleanup(reader, record, recorded, refused);
   for (const { path } of [...cleanup?.files ?? [], ...cleanup?.changed ?? []]) {
     known.add(await realpath(path));
   }
   // The schema is converted already, so a file that the record does not have is not a part of it.
   const converts = cleanup === undefined;
+  const unread = converts ? others : [...files, ...others].filter((path) => !refused.has(path));
   return {
     ...(location !== undefined && converts ? { location: reader.display(location) } : {}),
     files: converts ? await addAll(files) : [],
-    unread: await addAll(converts ? others : [...files, ...others]),
+    unread: await addAll(unread),
     settings: reader.settings,
     ...(cleanup && { cleanup }),
-    problems: converts ? reader.problems : [],
+    problems: reader.problems,
   };
 }

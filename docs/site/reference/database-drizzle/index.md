@@ -242,3 +242,4 @@ the result.
 | --- | --- |
 | `readPrismaSource`, `PrismaSource`, `PrismaSourceFile`, `PrismaSourceProblem` | Return the files of the schema with their text, the `.prisma` files that Prisma does not read, and the config files that decide where the schema is. |
 | `describePrismaCleanup`, `PRISMA_CLEANUP_FILE`, `PrismaCleanup` | Write and read the list of converted files with their SHA-256 hashes, so that a stopped run can continue. |
+| `describePlaceProblem` | Says why a file cannot be removed: it is a link, or its folder is outside the project. |

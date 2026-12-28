@@ -255,3 +255,41 @@ Deno.test('the record of a stopped run says which files are left', async () => {
     assertMatch(problems[0].message, /not a record of `netscript db adopt`/);
   }
 });
+
+Deno.test('a recorded file behind a link is a problem, and never a file to remove', async () => {
+  const OUTSIDE = 'This file is in a folder outside the project. Copy the folder into the project.';
+  const LINK = 'This file is a link. Put the file itself here.';
+  const outside = await Deno.makeTempDir({ prefix: 'ns-prisma-outside-' });
+  try {
+    await Deno.writeTextFile(join(outside, 'app.prisma'), MODEL);
+    const cases = [
+      ['schema/shop/app.prisma', 'schema/shop', outside, OUTSIDE],
+      ['schema/app.prisma', 'schema/app.prisma', join(outside, 'app.prisma'), LINK],
+      ['schema/gone.prisma', 'schema/gone.prisma', join(outside, 'gone.prisma'), LINK],
+    ] as const;
+    for (const [name, link, target, message] of cases) {
+      const file = `${WORKSPACE}/${name}`;
+      const { cleanup, unread, problems } = await readProject({
+        [CONFIG]: `export default { schema: 'schema' };`,
+        [`${WORKSPACE}/schema/left.prisma`]: MODEL,
+        [`${WORKSPACE}/prisma-cleanup.json`]: describePrismaCleanup([
+          { file, path: file, content: MODEL },
+        ]),
+      }, (root) => Deno.symlink(target, join(root, WORKSPACE, link)));
+      assertEquals([cleanup?.files, cleanup?.changed], [[], []]);
+      assertEquals(unread.map(({ file }) => file), [`${WORKSPACE}/schema/left.prisma`]);
+      assertEquals(problems, [{ file, message }]);
+    }
+  } finally {
+    await Deno.remove(outside, { recursive: true });
+  }
+});
+
+Deno.test('a stopped run does not hide what the reader cannot read', async () => {
+  const { cleanup, problems } = await readProject({
+    [CONFIG]: 'export default config;',
+    [`${WORKSPACE}/prisma-cleanup.json`]: describePrismaCleanup([]),
+  });
+  assertEquals(cleanup?.files, []);
+  assertEquals(problems.map(({ file }) => file), [CONFIG]);
+});

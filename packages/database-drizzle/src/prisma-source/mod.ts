@@ -13,6 +13,7 @@
  */
 export { describePrismaCleanup, PRISMA_CLEANUP_FILE } from './cleanup.ts';
 export {
+  describePlaceProblem,
   type PrismaCleanup,
   type PrismaSource,
   type PrismaSourceFile,
