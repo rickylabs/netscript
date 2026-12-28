@@ -124,7 +124,8 @@ export function createPostgresSagaCommandRetention<TTx extends PostgresCommandCl
   root: TransactionClientPort<TTx>,
   options: PostgresSagaCommandRetentionOptions,
 ): PostgresSagaCommandRetention {
-  const timeout = options.transactionTimeoutMs;
+  // The outbox and the saga tables are in the same schema, so it is read once.
+  const { transactionTimeoutMs: timeout, schema } = options;
   const defaultDays = days(options.completedRetentionDays ?? COMMAND_RETENTION_DEFAULT_DAYS);
   const policies = new Map(
     Object.entries(options.completedRetentionDaysBySaga ?? {}).map(
@@ -148,8 +149,11 @@ export function createPostgresSagaCommandRetention<TTx extends PostgresCommandCl
     );
   }
   // The relay store refuses a schema that is not one plain identifier.
-  const relay = createPostgresCommandOutboxRelayStore(root, options);
-  const prefix = options.schema === undefined ? '' : `"${options.schema}".`;
+  const relay = createPostgresCommandOutboxRelayStore(root, {
+    transactionTimeoutMs: timeout,
+    schema,
+  });
+  const prefix = schema === undefined ? '' : `"${schema}".`;
   const appliedKeyTable = `${prefix}saga_runtime_command_applied_key`;
   const stateTable = `${prefix}saga_runtime_state`;
 

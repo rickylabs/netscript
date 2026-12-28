@@ -140,6 +140,41 @@ Deno.test('the schema option qualifies and quotes every command table in every s
   for (const sql of unqualified) assertEquals(/"\.netscript_command_/.test(sql), false, sql);
 });
 
+Deno.test('every helper reads the schema option once', () => {
+  const client: PostgresCommandClient = {
+    $queryRawUnsafe: () => Promise.reject(new Error('unexpected SQL')),
+    $executeRawUnsafe: () => Promise.reject(new Error('unexpected SQL')),
+  };
+  const transactions = {
+    $transaction: <T>(work: (tx: PostgresCommandClient) => Promise<T>) => work({ ...client }),
+  };
+  let reads = 0;
+  const options = {
+    transactionTimeoutMs: 5000,
+    get schema() {
+      reads++;
+      return 'ns_example';
+    },
+  };
+  const root = { ...client, ...transactions };
+  const recovery = Object.defineProperties(
+    { transactionTimeoutMs: 5000, recovery: true as const, root },
+    { schema: { get: () => options.schema } },
+  );
+  for (
+    const create of [
+      () => bindPostgresCommandOutbox(client, options),
+      () => createPostgresCommandStore(transactions, options),
+      () => createPostgresCommandOutboxRelayStore(transactions, options),
+      () => createPostgresCommandOutboxRelayStore(transactions, recovery),
+    ]
+  ) {
+    reads = 0;
+    create();
+    assertEquals(reads, 1, create.toString());
+  }
+});
+
 Deno.test('a schema that is not one plain identifier is refused before any query', () => {
   let queries = 0;
   const client: PostgresCommandClient = {

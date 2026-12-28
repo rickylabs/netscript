@@ -131,3 +131,34 @@ Deno.test('createPostgresSagaCommandRetention prunes only expired terminal marke
   assertEquals(executedSql.length, 1);
   assert(executedSql[0]!.includes('jsonb_to_recordset(($1::text)::jsonb)'));
 });
+
+Deno.test('the checked schema is the one that enters every statement', async () => {
+  const statements: string[] = [];
+  const port: TransactionClientPort<PostgresCommandClient> = {
+    $transaction: (work) =>
+      work({
+        $queryRawUnsafe<T>(sql: string): Promise<T> {
+          statements.push(sql);
+          return Promise.resolve([] as T);
+        },
+        $executeRawUnsafe(sql: string): Promise<number> {
+          statements.push(sql);
+          return Promise.resolve(0);
+        },
+      }),
+  };
+  let reads = 0;
+  const retention = createPostgresSagaCommandRetention(port, {
+    transactionTimeoutMs: 5000,
+    get schema() {
+      return ++reads === 1 ? 'first' : 'other".saga_runtime_state; --';
+    },
+  });
+  await retention.prune({ now: new Date('2026-12-23T00:00:00Z'), limit: 10 });
+  assertEquals(reads, 1);
+  assertEquals(statements.length, 2);
+  for (const sql of statements) {
+    assert(sql.includes('"first".'), sql);
+    assert(!sql.includes('other'), sql);
+  }
+});
