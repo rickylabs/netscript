@@ -275,7 +275,7 @@ export function checkScaffoldAppCommands(content: string, path: string): void {
   const appNames = new Set<string>();
   for (
     const [, project, options] of content.matchAll(
-      /\bnetscript init ([a-z][a-z0-9-]*)(?=[\s<`"\\]|$)([^\n<`"\\]*)/g,
+      /\bnetscript init ([a-z][a-z0-9-]*)(?=[\s<`"\\]|$)((?:--app-name[ \t=]+"[a-z][a-z0-9-]*"|[^\n<`"\\])*)/g,
     )
   ) {
     const explicitName = /--app-name[ \t=]+["']?([a-z][a-z0-9-]*)/.exec(options)?.[1];

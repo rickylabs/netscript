@@ -58,6 +58,13 @@ Deno.test('scaffold command check accepts another named app and an external depl
   );
 });
 
+Deno.test('scaffold command check reads a quoted --app-name', () => {
+  checkScaffoldAppCommands(
+    'netscript init my-app --app-name="custom-web"\nnetscript ui:add card --app custom-web',
+    'page.md',
+  );
+});
+
 Deno.test('Aspire scaffold docs track the live CLI version pins', async () => {
   const [explanation, deployLocal] = await Promise.all([
     Deno.readTextFile(new URL('../../../docs/site/explanation/aspire.md', import.meta.url)),

@@ -97,7 +97,7 @@ run brings up:
 | `users` (example service) | High-range port | The scaffolded oRPC service when you init with `--service`. OpenAPI at `/api/v1/users/*` and RPC at `/api/rpc/*`. |
 | Plugin APIs | High-range port | Each installed runtime plugin's HTTP API (workers, sagas, triggers, auth). |
 | Background processors | No port | Each plugin's isolated runners (workers, sagas, triggers): separate processes, not threads inside the API. |
-| `dashboard` (Fresh app) | Assigned (>= 53248) | The scaffolded Fresh frontend, when present, allocated from the APP range at scaffold time. |
+| `<project>-web` (Fresh app) | Assigned (>= 53248) | The scaffolded Fresh frontend, when present, allocated from the APP range at scaffold time. |
 
 Services, plugin APIs and frontend apps get stable high-range ports (49152–65535) at scaffold time,
 seeded by your project name so workspaces don't collide. The dashboard's resource list is the
