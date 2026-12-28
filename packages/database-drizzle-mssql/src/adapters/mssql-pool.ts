@@ -73,7 +73,6 @@ export function createMssqlPool(config: {
   readonly requestTimeoutMs?: number;
 }): MssqlPoolPort {
   const requestTimeout = Math.max(1000, Math.floor(config.requestTimeoutMs ?? 30_000));
-  let lastLoginErrorNumber: number | undefined;
   const pool = new mssql.ConnectionPool({
     server: config.settings.server,
     port: config.settings.port,
@@ -89,36 +88,6 @@ export function createMssqlPool(config: {
       max: config.max ?? 10,
       min: config.min ?? 0,
     },
-    // tedious strips token.number when wrapping Login7 server errors in ConnectionError('ELOGIN').
-    // Preserve the server error number (e.g. 18456 sign-in failure vs 40613/983 transient) here.
-    beforeConnect(conn: unknown) {
-      if (typeof conn !== 'object' || conn === null) return;
-      const on = Reflect.get(conn, 'on');
-      if (typeof on !== 'function') return;
-      (on as (event: string, listener: (arg: unknown) => void) => void).call(
-        conn,
-        'errorMessage',
-        (token: unknown) => {
-          if (typeof token !== 'object' || token === null) return;
-          const num = Reflect.get(token, 'number');
-          if (typeof num !== 'number') return;
-          lastLoginErrorNumber = num;
-          queueMicrotask(() => {
-            const loginErr = Reflect.get(conn, 'loginError');
-            if (
-              typeof loginErr === 'object' && loginErr !== null &&
-              Reflect.get(loginErr, 'number') === undefined
-            ) {
-              try {
-                Reflect.set(loginErr, 'number', num);
-              } catch {
-                // Ignore non-extensible error instances; pool.connect catch carries lastLoginErrorNumber.
-              }
-            }
-          });
-        },
-      );
-    },
   });
 
   let closed = false;
@@ -130,28 +99,10 @@ export function createMssqlPool(config: {
     }
     if (pool.connected) return;
     const pending = connectPromise ??
-      (lastLoginErrorNumber = undefined,
-        connectPromise = pool.connect().then(
-          (connected: mssql.ConnectionPool) => {
-            lastLoginErrorNumber = undefined;
-            return connected;
-          },
-          (error: unknown) => {
-            connectPromise = undefined;
-            const loginNum = lastLoginErrorNumber;
-            lastLoginErrorNumber = undefined;
-            const enriched = loginNum !== undefined &&
-                typeof error === 'object' && error !== null &&
-                Reflect.get(error, 'code') === 'ELOGIN' &&
-                Reflect.get(error, 'number') === undefined
-              ? Object.assign(new Error('MSSQL login error', { cause: error }), {
-                code: 'ELOGIN',
-                number: loginNum,
-              })
-              : error;
-            throw mapMssqlError(enriched, { target: config.target });
-          },
-        ));
+      (connectPromise = pool.connect().catch((error: unknown) => {
+        connectPromise = undefined;
+        throw mapMssqlError(error, { target: config.target });
+      }));
     await raceWithSignal(pending, signal, config.target);
   }
 

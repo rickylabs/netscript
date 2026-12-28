@@ -11,9 +11,10 @@ export const QUERY_FAILED_ERRNOS: ReadonlySet<number> = new Set([1052, 1365, 314
 export const UNIQUE_CODES: ReadonlySet<string> = new Set([
   'ER_DUP_ENTRY',
   'ER_DUP_KEY',
+  'ER_DUP_UNIQUE',
   'ER_DUP_ENTRY_WITH_KEY_NAME',
 ]);
-export const UNIQUE_ERRNOS: ReadonlySet<number> = new Set([1022, 1062, 1586]);
+export const UNIQUE_ERRNOS: ReadonlySet<number> = new Set([1022, 1062, 1169, 1586]);
 
 export const FOREIGN_KEY_CODES: ReadonlySet<string> = new Set([
   'ER_NO_REFERENCED_ROW',
@@ -44,6 +45,7 @@ export const INVALID_INPUT_CODES: ReadonlySet<string> = new Set([
   'ER_INVALID_JSON_TEXT',
   'ER_INVALID_JSON_TEXT_IN_PARAM',
   'ER_INVALID_JSON_CHARSET',
+  'ER_INVALID_JSON_VALUE_FOR_CAST',
 ]);
 export const INVALID_INPUT_ERRNOS: ReadonlySet<number> = new Set([
   1264,
@@ -57,14 +59,17 @@ export const INVALID_INPUT_ERRNOS: ReadonlySet<number> = new Set([
   3140,
   3141,
   3144,
+  3156,
 ]);
 export const INVALID_INPUT_SQLSTATES: ReadonlySet<string> = new Set([
   '22001',
   '22003',
   '22007',
   '22008',
+  '22009',
   '22021',
   '22026',
+  '22030',
   '22032',
   '22P02',
   '22P03',
@@ -118,6 +123,7 @@ export const CONNECTION_CODES: ReadonlySet<string> = new Set([
   'ER_NET_WRITE_INTERRUPTED',
   'ER_TOO_MANY_USER_CONNECTIONS',
   'ER_USER_LIMIT_REACHED',
+  'ER_OPTION_PREVENTS_STATEMENT',
   'ER_NEED_REPREPARE',
   'ER_READ_ONLY_MODE',
   'ER_SERVER_OFFLINE_MODE',
@@ -172,6 +178,7 @@ export const CONNECTION_ERRNOS: ReadonlySet<number> = new Set([
   1161,
   1203,
   1226,
+  1290,
   1615,
   1836,
   2002,

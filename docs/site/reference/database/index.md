@@ -67,8 +67,8 @@ server expression faults and raised SQL exceptions map to `db.query.failed`.
 | `db.tx.serialization_failure` | 503 | `SERVICE_UNAVAILABLE` | `true` | A concurrent transaction conflicted under serializable or snapshot isolation. |
 | `db.tx.deadlock_detected` | 503 | `SERVICE_UNAVAILABLE` | `true` | The database aborted a transaction to break a deadlock. |
 | `db.tx.context_mismatch` | 500 | `INTERNAL_SERVER_ERROR` | `false` | A transaction handle was used outside its callback, on the wrong space or across Promise and Effect pools. |
-| `db.tx.unknown_commit_outcome` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The connection dropped or timed out during `COMMIT`, or a non-transactional DDL step stopped mid-way. |
-| `db.connection.unavailable` | 503 | `SERVICE_UNAVAILABLE` | `true` | The database, pool, socket or storage path was unreachable, read-only after failover, overloaded or missing a cached prepared plan. |
+| `db.tx.unknown_commit_outcome` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The connection dropped, timed out, or hit data corruption during `COMMIT`, or a non-transactional DDL step stopped mid-way. |
+| `db.connection.unavailable` | 503 | `SERVICE_UNAVAILABLE` | `true` | The database, pool, socket or storage path was unreachable, overloaded, read-only, or missing a prepared statement. |
 | `db.connection.timeout` | 504 | `GATEWAY_TIMEOUT` | `true` | Pool acquisition, lock acquisition, statement execution, transaction deadline or idle-in-transaction wait exceeded its limit. |
 | `db.rls.denied` | 403 | `FORBIDDEN` | `false` | Row-level security rejected the query or the required tenant context was missing. |
 | `db.rls.snapshot_filtered` | 403 | `FORBIDDEN` | `false` | Row-level security remained active on a CDC snapshot reader that requires `BYPASSRLS`. |
@@ -76,6 +76,14 @@ server expression faults and raised SQL exceptions map to `db.query.failed`.
 | `db.policy.denied` | 403 | `FORBIDDEN` | `false` | Authentication, database privileges, read-only storage or a query interceptor refused the operation. |
 | `db.migration.stale_plan` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The database state changed after the migration plan was computed. |
 | `db.migration.digest_mismatch` | 500 | `INTERNAL_SERVER_ERROR` | `false` | The migration bundle checksum did not match the journal or approved plan. |
+
+PostgreSQL `25006` (`read_only_sql_transaction`), `26000` (`invalid_sql_statement_name`), and
+`0A000` with `RevalidateCachedQuery`, MySQL `1290` (`ER_OPTION_PREVENTS_STATEMENT`), `1836`
+(`ER_READ_ONLY_MODE`), and `1615` (`ER_NEED_REPREPARE`), and SQL Server `ELOGIN` errors without a
+server error number share `db.connection.unavailable` so failover and cached-plan recovery retry
+within configured limits. Because the drivers do not separate failover from an application
+read-only transaction, an unknown statement name, or a server option restriction, those cases also
+map to `db.connection.unavailable`.
 
 ## Ports
 

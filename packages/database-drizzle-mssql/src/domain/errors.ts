@@ -96,8 +96,8 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
-  let sawUnwrappedLogin = false;
-  let sawUnwrappedLoginDenied = false;
+  let sawServerNumber = false;
+  let sawLoginWithoutNumber = false;
   let hasAnyCode = false;
 
   // Pass 1: classify strictly by structured SQL Server error numbers, tedious codes, and error names.
@@ -115,6 +115,9 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
     const message = String(readProp(entry, 'message') ?? '');
     if (code !== '' || num !== undefined) {
       hasAnyCode = true;
+    }
+    if (num !== undefined) {
+      sawServerNumber = true;
     }
 
     // 1. Constraint violations.
@@ -167,26 +170,14 @@ export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbE
       continue;
     }
 
-    // 7. Bare tedious ELOGIN fallback when no server error number survived wrapping.
-    if (code === 'ELOGIN') {
-      if (readProp(entry, 'isTransient') === true) {
-        sawConnectionLost = true;
-      } else if (num === undefined) {
-        if (
-          /login failed|authentication failed|password.*expired|account.*disabled|account.*locked/i
-            .test(message)
-        ) {
-          sawUnwrappedLoginDenied = true;
-        } else {
-          sawUnwrappedLogin = true;
-        }
-      }
+    // 7. Bare tedious ELOGIN without a server number stays db.connection.unavailable.
+    if (code === 'ELOGIN' && num === undefined) {
+      sawLoginWithoutNumber = true;
     }
   }
 
-  if (!sawDenied && !sawTimeout && !sawConnectionLost) {
-    if (sawUnwrappedLoginDenied) sawDenied = true;
-    else if (sawUnwrappedLogin) sawConnectionLost = true;
+  if (!sawServerNumber && sawLoginWithoutNumber) {
+    sawConnectionLost = true;
   }
 
   // Pass 2: text may decide only when the error chain carries no code or server error number.

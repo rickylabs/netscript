@@ -169,7 +169,7 @@ async function inspectWithConnection(
     const matchesSchema = matchesCatalog ? matchesCatalog(safeNs, catalogRows) : true;
     return Object.freeze({ catalogDigest, matchesSchema, journal });
   } catch (error) {
-    throw mapTursoError(error, { target });
+    throw mapTursoError(error, { target, mode: conn.mode });
   }
 }
 
@@ -234,7 +234,7 @@ export function createTursoMigrationStore(
         });
       })().catch((error) => {
         connPromise = undefined;
-        throw mapTursoError(error, { target });
+        throw mapTursoError(error, { target, mode });
       });
     }
     return connPromise;
@@ -319,7 +319,11 @@ export function createTursoMigrationStore(
                     if (commitPhase) {
                       exclusive.inTransaction = false;
                       if (error instanceof DbError) throw error;
-                      const mapped = mapTursoError(error, { target, commitPhase: true });
+                      const mapped = mapTursoError(error, {
+                        target,
+                        commitPhase: true,
+                        mode: exclusive.mode,
+                      });
                       throw mapped.code === 'db.tx.unknown_commit_outcome'
                         ? mapped
                         : new DbError('db.tx.unknown_commit_outcome', { target });
@@ -334,7 +338,7 @@ export function createTursoMigrationStore(
                     if (stepSignal?.aborted) {
                       throw new DOMException('Migration cancelled.', 'AbortError');
                     }
-                    throw mapTursoError(error, { target });
+                    throw mapTursoError(error, { target, mode: exclusive.mode });
                   }
                 },
               };
@@ -345,7 +349,7 @@ export function createTursoMigrationStore(
         );
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') throw error;
-        throw mapTursoError(error, { target });
+        throw mapTursoError(error, { target, mode });
       }
     },
     async [Symbol.asyncDispose](): Promise<void> {

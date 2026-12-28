@@ -85,6 +85,30 @@ Deno.test('mapTursoError classifies constraints, data errors, SQLite/remote outa
     ],
     [new Error('FOREIGN KEY constraint failed'), 'db.constraint.foreign_key', 400, false],
     [new Error('CHECK constraint failed'), 'db.constraint.check', 400, false],
+    [
+      Object.assign(new Error('CHECK constraint failed: "UNIQUE constraint failed"'), {
+        errcode: 19,
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('CHECK constraint failed: "FOREIGN KEY constraint failed"'), {
+        errcode: 19,
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
+    [
+      Object.assign(new Error('CHECK constraint failed: "UNIQUE constraint failed"'), {
+        code: 'SQLITE_CONSTRAINT',
+      }),
+      'db.constraint.check',
+      400,
+      false,
+    ],
     // Bad input data -> 400 non-retryable
     [
       Object.assign(new Error('SQLITE_MISMATCH: datatype mismatch'), { errcode: 20 }),
@@ -488,15 +512,57 @@ Deno.test('Turso adapter binds db.system.name=sqlite on spans and metrics when i
   await telemetry.shutdown();
 });
 
-Deno.test('openTursoConnection (External) preserves HTTP status from @tursodatabase/serverless JSON error responses', async () => {
+Deno.test('openTursoConnection (External) routes through /v3/cursor without patching globalThis.fetch', async () => {
+  const origFetch = globalThis.fetch;
+  let fetchIdentityPreserved = true;
+  let cursorCalls = 0;
+  let cursorResponseMode: 'plain' | 'json_no_status' | 'empty_200' = 'plain';
   let nextStatus = 503;
+
   const server = Deno.serve(
     { port: 0, hostname: '127.0.0.1', onListen() {} },
-    () =>
-      new Response(JSON.stringify({ message: 'try later' }), {
-        status: nextStatus,
-        headers: { 'content-type': 'application/json' },
-      }),
+    (req) => {
+      if (globalThis.fetch !== origFetch) fetchIdentityPreserved = false;
+      const pathname = new URL(req.url).pathname;
+      if (pathname === '/v3/pipeline') {
+        return Response.json({
+          baton: null,
+          base_url: null,
+          results: [
+            {
+              type: 'ok',
+              response: {
+                type: 'describe',
+                result: {
+                  params: [],
+                  cols: [{ name: 'ok', decltype: 'INTEGER' }],
+                  is_explain: false,
+                  is_readonly: true,
+                },
+              },
+            },
+            { type: 'ok', response: { type: 'get_autocommit', is_autocommit: true } },
+          ],
+        });
+      }
+      if (pathname === '/v3/cursor') {
+        cursorCalls++;
+        if (cursorResponseMode === 'empty_200') {
+          return new Response('', { status: 200 });
+        }
+        if (cursorResponseMode === 'json_no_status') {
+          return new Response(JSON.stringify({ message: 'try later' }), {
+            status: nextStatus,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('plain error body', {
+          status: nextStatus,
+          headers: { 'content-type': 'text/plain' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    },
   );
   try {
     const conn = await openTursoConnection({
@@ -506,6 +572,8 @@ Deno.test('openTursoConnection (External) preserves HTTP status from @tursodatab
       authToken: 'test-token',
     });
     try {
+      // Non-JSON /v3/cursor errors carry `HTTP error! status: N` from @tursodatabase/serverless.
+      cursorResponseMode = 'plain';
       const cases = [
         [429, 'db.connection.unavailable', 503, true],
         [502, 'db.connection.unavailable', 503, true],
@@ -517,11 +585,36 @@ Deno.test('openTursoConnection (External) preserves HTTP status from @tursodatab
       ] as const;
       for (const [status, expectedCode, expectedHttp, expectedRetryable] of cases) {
         nextStatus = status;
-        const err = await assertRejects(() => conn.all('SELECT 1', [], 'object'), DbError);
-        assertEquals(err.code, expectedCode, `HTTP ${status}`);
-        assertEquals(err.status, expectedHttp, `HTTP ${status}`);
-        assertEquals(err.retryable, expectedRetryable, `HTTP ${status}`);
+        const err = await assertRejects(() => conn.all('SELECT 1 AS ok', [], 'object'), DbError);
+        assertEquals(err.code, expectedCode, `plain /v3/cursor HTTP ${status}`);
+        assertEquals(err.status, expectedHttp, `plain /v3/cursor HTTP ${status}`);
+        assertEquals(err.retryable, expectedRetryable, `plain /v3/cursor HTTP ${status}`);
       }
+
+      // JSON /v3/cursor errors where @tursodatabase/serverless discards the HTTP status stay db.query.failed.
+      cursorResponseMode = 'json_no_status';
+      nextStatus = 503;
+      const strippedErr = await assertRejects(
+        () => conn.all('SELECT 1 AS ok', [], 'object'),
+        DbError,
+      );
+      assertEquals(strippedErr.code, 'db.query.failed');
+      assertEquals(strippedErr.status, 500);
+      assertEquals(strippedErr.retryable, false);
+
+      // Empty 200 cursor response (`No cursor response received`) is a transport error -> 503 unavailable.
+      cursorResponseMode = 'empty_200';
+      const emptyErr = await assertRejects(
+        () => conn.all('SELECT 1 AS ok', [], 'object'),
+        DbError,
+      );
+      assertEquals(emptyErr.code, 'db.connection.unavailable');
+      assertEquals(emptyErr.status, 503);
+      assertEquals(emptyErr.retryable, true);
+
+      assertEquals(cursorCalls, cases.length + 2);
+      assertEquals(fetchIdentityPreserved, true);
+      assertEquals(globalThis.fetch, origFetch);
     } finally {
       await conn.close();
     }
@@ -530,7 +623,7 @@ Deno.test('openTursoConnection (External) preserves HTTP status from @tursodatab
   }
 });
 
-Deno.test('openTursoConnection (Local) keeps RAISE(ABORT) trigger messages as 500 db.query.failed', async () => {
+Deno.test('openTursoConnection (Local) matches only anchored engine messages and keeps trigger/table text as 500 db.query.failed', async () => {
   const conn = await openTursoConnection({
     target: 'main',
     mode: 'Local',
@@ -538,27 +631,71 @@ Deno.test('openTursoConnection (Local) keeps RAISE(ABORT) trigger messages as 50
   });
   try {
     await conn.exec(`
-      CREATE TABLE trig_items (id INTEGER PRIMARY KEY, tag TEXT NOT NULL);
-      CREATE TRIGGER tr_401 BEFORE INSERT ON trig_items
-      WHEN NEW.tag = 'auth'
+      CREATE TABLE trig_items (
+        id INTEGER PRIMARY KEY,
+        uniq TEXT UNIQUE,
+        note TEXT NOT NULL
+      );
+      CREATE TRIGGER tr_abort BEFORE INSERT ON trig_items
+      WHEN NEW.id >= 100
       BEGIN
-        SELECT RAISE(ABORT, '401 records');
-      END;
-      CREATE TRIGGER tr_timeout BEFORE INSERT ON trig_items
-      WHEN NEW.tag = 'timeout'
-      BEGIN
-        SELECT RAISE(ABORT, 'Cancellation timed out');
+        SELECT RAISE(ABORT, NEW.note);
       END;
     `);
-    for (const tag of ['auth', 'timeout'] as const) {
+
+    // Real anchored engine constraint still maps cleanly.
+    await conn.run('INSERT INTO trig_items (id, uniq, note) VALUES (?, ?, ?)', [1, 'a', 'ok']);
+    const realUnique = await assertRejects(
+      () => conn.run('INSERT INTO trig_items (id, uniq, note) VALUES (?, ?, ?)', [2, 'a', 'ok']),
+      DbError,
+    );
+    assertEquals(realUnique.code, 'db.constraint.unique');
+    assertEquals(realUnique.status, 409);
+
+    // Non-engine trigger messages and echoed user data stay 500 db.query.failed.
+    const triggerNotes = [
+      '401 records',
+      'Cancellation timed out',
+      'bad note: database is locked',
+      'bad note: UNIQUE constraint failed: fake',
+      'SQLITE_READONLY',
+      'database is closed',
+      'integer overflow',
+    ] as const;
+    for (let i = 0; i < triggerNotes.length; i++) {
+      const note = triggerNotes[i]!;
       const err = await assertRejects(
         () =>
-          conn.run('INSERT INTO trig_items (id, tag) VALUES (?, ?)', [tag === 'auth' ? 1 : 2, tag]),
+          conn.run('INSERT INTO trig_items (id, uniq, note) VALUES (?, ?, ?)', [
+            100 + i,
+            `u_${i}`,
+            note,
+          ]),
         DbError,
       );
-      assertEquals(err.code, 'db.query.failed', `trigger tag=${tag}`);
-      assertEquals(err.status, 500, `trigger tag=${tag}`);
-      assertEquals(err.retryable, false, `trigger tag=${tag}`);
+      assertEquals(err.code, 'db.query.failed', `trigger note=${note}`);
+      assertEquals(err.status, 500, `trigger note=${note}`);
+      assertEquals(err.retryable, false, `trigger note=${note}`);
+    }
+
+    // Missing tables named after remote/lock phrases stay 500 db.query.failed in Local mode.
+    for (
+      const tableName of [
+        'unauthorized',
+        'forbidden',
+        'invalid_token',
+        'timed out',
+        'database is locked',
+        'connection lost',
+      ] as const
+    ) {
+      const err = await assertRejects(
+        () => conn.all(`SELECT * FROM "${tableName}"`, [], 'object'),
+        DbError,
+      );
+      assertEquals(err.code, 'db.query.failed', `missing table=${tableName}`);
+      assertEquals(err.status, 500, `missing table=${tableName}`);
+      assertEquals(err.retryable, false, `missing table=${tableName}`);
     }
   } finally {
     await conn.close();

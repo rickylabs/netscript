@@ -77,3 +77,30 @@ export const DENO_CONNECTION_ERROR_NAMES: ReadonlySet<string> = new Set([
   'HostUnreachable',
   'BadResource',
 ]);
+
+export const LOCAL_ENGINE_PREFIX: RegExp =
+  /^(?:step failed|prepare failed|failed to consume stmt):/;
+export const LOCAL_STEP_PREFIX: RegExp = /^(?:step failed|failed to consume stmt):\s*/;
+export const ANCHORED_UNIQUE_TEXT: RegExp = /^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i;
+export const ANCHORED_FK_TEXT: RegExp = /^FOREIGN KEY constraint failed(?::|$)/i;
+export const ANCHORED_CHECK_TEXT: RegExp = /^(?:CHECK|NOT NULL) constraint failed(?::|$)/i;
+export const ANCHORED_INPUT_TEXT: RegExp =
+  /^(?:datatype mismatch|cannot store \S+ value in \S+ column\b|string or blob too big\b)/i;
+export const ANCHORED_LOCKED_TEXT: RegExp =
+  /^(?:database is locked|database table is locked|database schema is locked)(?:$|[.:;\s])/i;
+
+export const REMOTE_UNIQUE_TEXT: RegExp =
+  /\b(?:SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY)\b/;
+export const REMOTE_FK_TEXT: RegExp = /\bSQLITE_CONSTRAINT_FOREIGNKEY\b/;
+export const REMOTE_INPUT_TEXT: RegExp =
+  /\b(?:SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_CONSTRAINT_DATATYPE)\b|^Only finite numbers \(not Infinity or NaN\) can be passed as arguments|^BigInt value is outside SQLite's signed 64-bit integer range/;
+export const REMOTE_CHECK_TEXT: RegExp =
+  /\b(?:SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL)\b/;
+export const REMOTE_DENIED_TEXT: RegExp =
+  /^HTTP error!\s*status:\s*(?:401|403)\b|\b(?:SQLITE_READONLY|SQLITE_AUTH|SQLITE_PERM|HRANA_UNAUTHORIZED|AUTH_INVALID)\b|^attempt to write a readonly database\b|\b(?:unauthorized|forbidden)\b|invalid.*token/i;
+export const REMOTE_CORRUPT_TEXT: RegExp =
+  /\b(?:SQLITE_CORRUPT|SQLITE_NOTADB)\b|^database disk image is malformed\b|^file is not a database\b/i;
+export const REMOTE_TIMEOUT_TEXT: RegExp =
+  /^HTTP error!\s*status:\s*(?:408|504)\b|\b(?:SQLITE_BUSY|SQLITE_LOCKED|SQLITE_INTERRUPT|HRANA_TIMEOUT|STREAM_EXPIRED)\b|timed?\s*out|abort(?:ed)?/i;
+export const REMOTE_UNAVAILABLE_TEXT: RegExp =
+  /^HTTP error!\s*status:\s*(?:429|502|503)\b|\b(?:SQLITE_CANTOPEN|SQLITE_IOERR|SQLITE_FULL|SQLITE_NOMEM|SQLITE_PROTOCOL)\b|^(?:No response body|No cursor response received)$|unable to open database|disk I\/O error|I\/O failure|database or disk is full|error sending request|fetch failed|failed to fetch|network\s+(?:error|reset|unreachable|failure)|connection\s+(?:is\s+)?(?:lost|closed|terminated|ended|refused|reset)|remote primary.*unreachable|tls\s+handshake|ssl\s+handshake/i;

@@ -208,7 +208,11 @@ export async function runTursoTransaction<T>(
               // Preserve originating failure.
             }
           }
-          throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+          throw mapTursoError(error, {
+            target: rt.target,
+            space: spaceIds[0],
+            mode: parentActive.exclusive.mode,
+          });
         }
       },
       options.signal,
@@ -235,7 +239,11 @@ export async function runTursoTransaction<T>(
           try {
             await exclusive.exec(beginSql, tx.signal);
           } catch (error) {
-            throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+            throw mapTursoError(error, {
+              target: rt.target,
+              space: spaceIds[0],
+              mode: exclusive.mode,
+            });
           }
           exclusive.inTransaction = true;
           let outcome: T;
@@ -250,7 +258,11 @@ export async function runTursoTransaction<T>(
                 exclusive.inTransaction = false;
               }
             }
-            throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+            throw mapTursoError(error, {
+              target: rt.target,
+              space: spaceIds[0],
+              mode: exclusive.mode,
+            });
           }
 
           if (tx.signal.aborted || options.signal?.aborted) {
@@ -275,6 +287,7 @@ export async function runTursoTransaction<T>(
               target: rt.target,
               space: spaceIds[0],
               commitPhase: true,
+              mode: exclusive.mode,
             });
           }
           return outcome;
@@ -298,7 +311,11 @@ export async function runTursoTransaction<T>(
       if (rolledBack && rt.hooks) {
         await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
       }
-      throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+      throw mapTursoError(error, {
+        target: rt.target,
+        space: spaceIds[0],
+        mode: exclusive.mode,
+      });
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }

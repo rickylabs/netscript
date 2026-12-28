@@ -338,21 +338,28 @@ lists every change with its migration.
 ## Database error classification
 
 Database adapters previously mapped unclassified driver errors, missing relations, SQL syntax
-errors, raised SQL exceptions, and data conversion failures to `db.connection.unavailable`
-(HTTP 503, `retryable: true`). That catch-all fallback is replaced by two new codes on
-[`DbErrorCode`](/reference/database/#error-codes):
+errors, raised SQL exceptions, data conversion failures, refused sign-ins, and missing database
+privileges to `db.connection.unavailable` (HTTP 503, `retryable: true`). That catch-all fallback is
+replaced by two new codes on [`DbErrorCode`](/reference/database/#error-codes) and by routing
+authentication and privilege denials to `db.policy.denied`:
 
 - **`db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, `retryable: false`):** returned when the
   database rejects a supplied value for its type, range, length, encoding, or JSON syntax
-  (PostgreSQL `22001`, `22003`, `22007`, `22008`, `22021`, `22026`, `22032`, `22P02`, `22P03`,
-  `22P05`, and matching dialect codes in MySQL, SQL Server, SQLite, and Turso). Server-side
-  expression and binding faults such as division by zero (`22012`, MySQL `1365`, SQL Server `8134`),
-  ambiguous column errors (MySQL `1052`), out-of-range parameter indexes (`SQLITE_RANGE`), and
-  operand type clashes (SQL Server `8116`, `8117`) map to `db.query.failed`.
+  (PostgreSQL `22001`, `22003`, `22007`, `22008`, `22009`, `22021`, `22026`, `22030`, `22032`,
+  `22P02`, `22P03`, `22P05`, and matching dialect codes in MySQL, SQL Server, SQLite, and Turso).
+  Server-side expression and binding faults such as division by zero (`22012`, MySQL `1365`, SQL
+  Server `8134`), ambiguous column errors (MySQL `1052`), out-of-range parameter indexes
+  (`SQLITE_RANGE`), and operand type clashes (SQL Server `8116`, `8117`) map to `db.query.failed`.
 - **`db.query.failed` (HTTP 500 `INTERNAL_SERVER_ERROR`, `retryable: false`):** returned for
-  schema and syntax faults, raised SQL exceptions, missing local files (`58P01`), data corruption,
-  and unclassified driver failures. On `db.query.failed`, `retryable: false` indicates there is no
-  known reason why repeating the same call would succeed later.
+  schema and syntax faults, raised SQL exceptions, missing local files (`58P01`), data corruption
+  outside `COMMIT`, and unclassified driver failures. Data corruption during `COMMIT` in SQLite and
+  Turso maps to `db.tx.unknown_commit_outcome` (HTTP 500, `retryable: false`). On
+  `db.query.failed`, `retryable: false` indicates there is no known reason why repeating the same
+  call would succeed later.
+- **`db.policy.denied` (HTTP 403 `FORBIDDEN`, `retryable: false`):** returned for refused sign-ins,
+  missing database privileges, and read-only storage errors (PostgreSQL `42501` and class `28`,
+  MySQL `1044` and `1045`, SQL Server `18456` and `229`, SQLite and Turso `SQLITE_READONLY` and
+  `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`).
 
 Update any code that consumes `DbError`:
 
@@ -361,9 +368,9 @@ Update any code that consumes `DbError`:
 - **Custom retry rules:** only HTTP 503 and 504 codes (`db.connection.unavailable`,
   `db.connection.timeout`, `db.tx.serialization_failure`, `db.tx.deadlock_detected`) set
   `retryable: true`. Built-in bounded retry consumers (sagas, triggers, and workers) continue to
-  enforce their configured attempt limits rather than terminating early on `db.query.failed`;
-  review custom retry policies that branch on `error.retryable`, `error.status === 503`, or
-  `error.code === 'db.connection.unavailable'`.
+  enforce their configured attempt limits rather than terminating early on `db.query.failed` or
+  `db.query.invalid_input`; review custom retry policies that branch on `error.retryable`,
+  `error.status === 503`, or `error.code === 'db.connection.unavailable'`.
 
 ## Database control plane and `@babel/parser` 8
 

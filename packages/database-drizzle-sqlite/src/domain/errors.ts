@@ -134,10 +134,10 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
     }
     if (errcode === 19 || code === 'SQLITE_CONSTRAINT') {
       const msg = String(readProp(entry, 'message') ?? '');
-      if (/UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg)) {
+      if (/^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.unique', names);
       }
-      if (/FOREIGN KEY constraint failed/i.test(msg)) {
+      if (/^FOREIGN KEY constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.foreign_key', names);
       }
       return new DbError('db.constraint.check', names);
@@ -196,12 +196,15 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
       const combined = `${code} ${errstr} ${message}`;
 
       if (
-        /UNIQUE constraint failed|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i
-          .test(combined)
+        /^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i.test(message) ||
+        /\b(?:SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY)\b/.test(combined)
       ) {
         return new DbError('db.constraint.unique', names);
       }
-      if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(combined)) {
+      if (
+        /^FOREIGN KEY constraint failed(?::|$)/i.test(message) ||
+        /\bSQLITE_CONSTRAINT_FOREIGNKEY\b/.test(combined)
+      ) {
         return new DbError('db.constraint.foreign_key', names);
       }
       if (
@@ -211,8 +214,8 @@ export function knownSqliteError(error: unknown, context: ErrorContext = {}): Db
         return new DbError('db.query.invalid_input', names);
       }
       if (
-        /CHECK constraint failed|NOT NULL constraint failed|SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL/i
-          .test(combined)
+        /^(?:CHECK|NOT NULL) constraint failed(?::|$)/i.test(message) ||
+        /\b(?:SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL)\b/.test(combined)
       ) {
         return new DbError('db.constraint.check', names);
       }

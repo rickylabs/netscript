@@ -257,7 +257,10 @@ export function buildTursoDatabaseDefinition<
               durationMs: performance.now() - start,
             });
           } catch (error) {
-            const mapped = mapTursoError(error, { target: primaryTarget });
+            const mapped = mapTursoError(error, {
+              target: primaryTarget,
+              mode: rt.connection.mode,
+            });
             return Object.freeze({
               target: primaryTarget,
               healthy: false as const,
@@ -363,7 +366,11 @@ export function buildTursoDatabaseDefinition<
               try {
                 return await work(guarded);
               } catch (error) {
-                throw mapTursoError(error, { target: targetName, space: descriptor.id });
+                throw mapTursoError(error, {
+                  target: targetName,
+                  space: descriptor.id,
+                  mode: rt.connection.mode,
+                });
               } finally {
                 live = false;
                 controller.abort();

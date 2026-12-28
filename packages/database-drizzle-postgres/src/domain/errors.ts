@@ -43,14 +43,6 @@ function isDrizzleQueryWrapper(entry: unknown): boolean {
   return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
-function findRoutine(chain: readonly unknown[]): string | undefined {
-  for (const entry of chain) {
-    const routine = readProp(entry, 'routine');
-    if (typeof routine === 'string' && routine.length > 0) return routine;
-  }
-  return undefined;
-}
-
 function isStructuredTimeout(entry: unknown): boolean {
   const name = readProp(entry, 'name');
   if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') return true;
@@ -96,18 +88,13 @@ function matchesConnectionLostText(entry: unknown): boolean {
       .test(message);
 }
 
-function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
-  for (const entry of chain) {
-    const routine = readProp(entry, 'routine');
-    if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
-      return true;
-    }
-    const message = readProp(entry, 'message');
-    if (typeof message === 'string' && /row-level security policy/i.test(message)) {
-      return true;
-    }
+function hasRlsPolicyEvidence(entry: unknown): boolean {
+  const routine = readProp(entry, 'routine');
+  if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
+    return true;
   }
-  return false;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && /row-level security policy/i.test(message);
 }
 
 /**
@@ -159,6 +146,8 @@ export function knownPostgresError(
   const names = registeredNames(context);
 
   let sqlstate: string | undefined;
+  let sqlstateRoutine: string | undefined;
+  let sqlstateEntry: unknown;
   let hasAnyCode = false;
   let sawStructuredConnectionLost = false;
   let sawStructuredTimeout = false;
@@ -174,18 +163,21 @@ export function knownPostgresError(
         classifySqlstate(code) !== undefined
       ) {
         sqlstate = code;
+        sqlstateEntry = entry;
+        const routine = readProp(entry, 'routine');
+        sqlstateRoutine = typeof routine === 'string' && routine.length > 0 ? routine : undefined;
       }
     }
     if (isStructuredConnectionLost(entry)) sawStructuredConnectionLost = true;
     if (isStructuredTimeout(entry)) sawStructuredTimeout = true;
   }
 
-  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine), never by message text.
+  // An error carrying an SQLSTATE is classified strictly by its SQLSTATE (and structured routine from the same entry), never by message text.
   if (sqlstate !== undefined) {
-    if (sqlstate === '42501' && context.rlsContext && hasRlsPolicyEvidence(chain)) {
+    if (sqlstate === '42501' && context.rlsContext && hasRlsPolicyEvidence(sqlstateEntry)) {
       return new DbError('db.rls.denied', names);
     }
-    const mapped = classifySqlstate(sqlstate, { routine: findRoutine(chain) })!;
+    const mapped = classifySqlstate(sqlstate, { routine: sqlstateRoutine })!;
     if (
       context.commitPhase &&
       (mapped === 'db.connection.unavailable' || mapped === 'db.connection.timeout')

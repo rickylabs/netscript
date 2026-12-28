@@ -1,11 +1,26 @@
 import { DbError } from '@netscript/database/contracts';
 import {
+  ANCHORED_CHECK_TEXT,
+  ANCHORED_FK_TEXT,
+  ANCHORED_INPUT_TEXT,
+  ANCHORED_LOCKED_TEXT,
+  ANCHORED_UNIQUE_TEXT,
   CHECK_ERRCODES,
   CORRUPT_PRIMARY_CODES,
   DENIED_CODES,
   DENIED_PRIMARY_CODES,
   DENO_CONNECTION_ERROR_NAMES,
   INVALID_INPUT_PRIMARY_CODES,
+  LOCAL_ENGINE_PREFIX,
+  LOCAL_STEP_PREFIX,
+  REMOTE_CHECK_TEXT,
+  REMOTE_CORRUPT_TEXT,
+  REMOTE_DENIED_TEXT,
+  REMOTE_FK_TEXT,
+  REMOTE_INPUT_TEXT,
+  REMOTE_TIMEOUT_TEXT,
+  REMOTE_UNAVAILABLE_TEXT,
+  REMOTE_UNIQUE_TEXT,
   TIMEOUT_CODES,
   TIMEOUT_PRIMARY_CODES,
   UNAVAILABLE_CODES,
@@ -64,6 +79,7 @@ export function mapTursoError(
     readonly space?: string;
     readonly entity?: string;
     readonly commitPhase?: boolean;
+    readonly mode?: 'Local' | 'Sync' | 'External';
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   return knownTursoError(error, context) ??
@@ -149,10 +165,10 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     }
     if (errcode === 19 || code === 'SQLITE_CONSTRAINT') {
       const msg = String(readProp(entry, 'message') ?? '');
-      if (/UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(msg)) {
+      if (/^(?:UNIQUE|PRIMARY KEY) constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.unique', names);
       }
-      if (/FOREIGN KEY constraint failed/i.test(msg)) {
+      if (/^FOREIGN KEY constraint failed(?::|$)/i.test(msg)) {
         return new DbError('db.constraint.foreign_key', names);
       }
       return new DbError('db.constraint.check', names);
@@ -222,65 +238,36 @@ export function knownTursoError(error: unknown, context: ErrorContext = {}): DbE
     for (const entry of chain) {
       if (isDrizzleQueryWrapper(entry)) continue;
       const message = String(readProp(entry, 'message') ?? '');
-      // Turso Local prefixes VM step errors (including RAISE(ABORT, ...) triggers) with `step failed:`.
-      // Never apply generic network/HTTP timeout or auth text heuristics to a local VM step message.
-      const isLocalStepFailure = message.startsWith('step failed:');
+      const localEngineError = context.mode === 'Local' || LOCAL_ENGINE_PREFIX.test(message);
+      const body = localEngineError ? message.replace(LOCAL_STEP_PREFIX, '') : message;
 
-      if (
-        /UNIQUE constraint failed|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i
-          .test(message)
-      ) {
-        return new DbError('db.constraint.unique', names);
-      }
-      if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(message)) {
-        return new DbError('db.constraint.foreign_key', names);
-      }
-      if (
-        /SQLITE_MISMATCH|SQLITE_TOOBIG|SQLITE_CONSTRAINT_DATATYPE|datatype mismatch|cannot store .* value in .* column|string or blob too big|integer overflow|only finite numbers.*can be passed|outside SQLite's signed 64-bit integer range/i
-          .test(message)
-      ) {
-        return new DbError('db.query.invalid_input', names);
-      }
-      if (
-        /CHECK constraint failed|NOT NULL constraint failed|SQLITE_CONSTRAINT_CHECK|SQLITE_CONSTRAINT_NOTNULL/i
-          .test(message)
-      ) {
-        return new DbError('db.constraint.check', names);
-      }
-      if (
-        /SQLITE_READONLY|SQLITE_AUTH|SQLITE_PERM|attempt to write a readonly database/i
-          .test(message) ||
-        (!isLocalStepFailure &&
-          /HTTP error!\s*status:\s*(?:401|403)\b|unauthorized|forbidden|invalid.*token|HRANA_UNAUTHORIZED|AUTH_INVALID/i
-            .test(message))
-      ) {
-        sawDenied = true;
-        continue;
-      }
-      if (
-        /SQLITE_CORRUPT|SQLITE_NOTADB|database disk image is malformed|file is not a database/i
-          .test(message)
-      ) {
-        sawCorrupt = true;
-        continue;
-      }
-      if (
-        /SQLITE_BUSY|SQLITE_LOCKED|SQLITE_INTERRUPT|database is locked|database table is locked|database schema is locked/i
-          .test(message) ||
-        (!isLocalStepFailure &&
-          /HTTP error!\s*status:\s*(?:408|504)\b|HRANA_TIMEOUT|STREAM_EXPIRED|timed?\s*out|abort(?:ed)?/i
-            .test(message))
-      ) {
+      if (ANCHORED_UNIQUE_TEXT.test(body)) return new DbError('db.constraint.unique', names);
+      if (ANCHORED_FK_TEXT.test(body)) return new DbError('db.constraint.foreign_key', names);
+      if (ANCHORED_INPUT_TEXT.test(body)) return new DbError('db.query.invalid_input', names);
+      if (ANCHORED_CHECK_TEXT.test(body)) return new DbError('db.constraint.check', names);
+      if (ANCHORED_LOCKED_TEXT.test(body)) {
         sawTimeout = true;
         continue;
       }
-      if (
-        /SQLITE_CANTOPEN|SQLITE_IOERR|SQLITE_FULL|SQLITE_NOMEM|SQLITE_PROTOCOL|unable to open database|disk I\/O error|I\/O failure|database or disk is full|database(?: connection)? is not open|database is closed/i
-          .test(message) ||
-        (!isLocalStepFailure &&
-          /HTTP error!\s*status:\s*(?:429|502|503)\b|no response body|no cursor response received|error sending request|fetch failed|failed to fetch|network\s+(?:error|reset|unreachable|failure)|connection\s+(?:is\s+)?(?:lost|closed|terminated|ended|refused|reset)|remote primary.*unreachable|tls\s+handshake|ssl\s+handshake/i
-            .test(message))
-      ) {
+      if (localEngineError) continue;
+
+      if (REMOTE_UNIQUE_TEXT.test(message)) return new DbError('db.constraint.unique', names);
+      if (REMOTE_FK_TEXT.test(message)) return new DbError('db.constraint.foreign_key', names);
+      if (REMOTE_INPUT_TEXT.test(message)) return new DbError('db.query.invalid_input', names);
+      if (REMOTE_CHECK_TEXT.test(message)) return new DbError('db.constraint.check', names);
+      if (REMOTE_DENIED_TEXT.test(message)) {
+        sawDenied = true;
+        continue;
+      }
+      if (REMOTE_CORRUPT_TEXT.test(message)) {
+        sawCorrupt = true;
+        continue;
+      }
+      if (REMOTE_TIMEOUT_TEXT.test(message)) {
+        sawTimeout = true;
+        continue;
+      }
+      if (REMOTE_UNAVAILABLE_TEXT.test(message)) {
         sawUnavailable = true;
       }
     }

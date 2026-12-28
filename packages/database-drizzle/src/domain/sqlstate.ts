@@ -30,8 +30,10 @@ const INVALID_INPUT_SQLSTATES: ReadonlySet<string> = new Set([
   '22003',
   '22007',
   '22008',
+  '22009',
   '22021',
   '22026',
+  '22030',
   '22032',
   '22P02',
   '22P03',
@@ -56,23 +58,86 @@ const SYSTEM_QUERY_FAILED_SQLSTATES: ReadonlySet<string> = new Set([
   '58P01',
 ]);
 
-/** Five-character POSIX errno names that match `[0-9A-Z]{5}` but are never SQLSTATE codes. */
-const POSIX_NON_SQLSTATE_CODES: ReadonlySet<string> = new Set([
-  'EPERM',
-  'EBADF',
-  'ENXIO',
-  'E2BIG',
-  'EBUSY',
-  'EXDEV',
-  'EFBIG',
-  'EROFS',
-  'ELOOP',
-  'EPIPE',
+/**
+ * Valid two-character SQLSTATE classes defined by ISO/IEC 9075 (SQL standard) and
+ * PostgreSQL Appendix A. Rejects five-character non-SQLSTATE strings such as `EINTR`,
+ * `ESRCH`, `EPERM`, `EPIPE`, and `ERROR`.
+ */
+const VALID_SQLSTATE_CLASSES: ReadonlySet<string> = new Set([
+  '00',
+  '01',
+  '02',
+  '03',
+  '07',
+  '08',
+  '09',
+  '0A',
+  '0B',
+  '0D',
+  '0E',
+  '0F',
+  '0K',
+  '0L',
+  '0M',
+  '0N',
+  '0P',
+  '0S',
+  '0T',
+  '0U',
+  '0V',
+  '0W',
+  '0X',
+  '0Y',
+  '0Z',
+  '10',
+  '20',
+  '21',
+  '22',
+  '23',
+  '24',
+  '25',
+  '26',
+  '27',
+  '28',
+  '2B',
+  '2C',
+  '2D',
+  '2E',
+  '2F',
+  '2H',
+  '30',
+  '33',
+  '34',
+  '35',
+  '36',
+  '38',
+  '39',
+  '3B',
+  '3C',
+  '3D',
+  '3F',
+  '40',
+  '42',
+  '44',
+  '45',
+  '53',
+  '54',
+  '55',
+  '57',
+  '58',
+  '72',
+  'F0',
+  'HV',
+  'HY',
+  'HZ',
+  'P0',
+  'XX',
 ]);
 
 /**
  * Classify a five-character SQLSTATE code into a bounded `DbErrorCode`.
- * Returns `undefined` when `code` is not a valid SQLSTATE (for example a POSIX errno name).
+ * Returns `undefined` when `code` does not carry a SQL standard or PostgreSQL class
+ * (for example POSIX errno names such as `EINTR`, `ESRCH`, `EPERM`, or `ERROR`).
  *
  * @param code Candidate SQLSTATE string.
  * @param options Optional structured server routine name (such as `RevalidateCachedQuery`).
@@ -87,7 +152,7 @@ export function classifySqlstate(
   code: string,
   options?: { readonly routine?: string },
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']>['code'] | undefined {
-  if (!SQLSTATE_PATTERN.test(code) || POSIX_NON_SQLSTATE_CODES.has(code)) {
+  if (!SQLSTATE_PATTERN.test(code) || !VALID_SQLSTATE_CLASSES.has(code.slice(0, 2))) {
     return undefined;
   }
   const direct = DIRECT_SQLSTATE_MAP.get(code);

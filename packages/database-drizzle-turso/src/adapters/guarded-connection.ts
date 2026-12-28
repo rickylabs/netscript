@@ -148,7 +148,11 @@ export function createGuardedTursoDatabase(
             try {
               return await run();
             } catch (error) {
-              throw mapTursoError(error, { target: guard.target, space: guard.space });
+              throw mapTursoError(error, {
+                target: guard.target,
+                space: guard.space,
+                mode: connection.mode,
+              });
             }
           },
         )
@@ -157,7 +161,11 @@ export function createGuardedTursoDatabase(
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapTursoError(error, { target: guard.target, space: guard.space });
+      throw mapTursoError(error, {
+        target: guard.target,
+        space: guard.space,
+        mode: connection.mode,
+      });
     }
   }
 
@@ -263,7 +271,11 @@ export function createGuardedTursoDatabase(
           try {
             return await bound(...execArgs);
           } catch (error) {
-            throw mapTursoError(error, { target: guard.target, space: guard.space });
+            throw mapTursoError(error, {
+              target: guard.target,
+              space: guard.space,
+              mode: connection.mode,
+            });
           }
         };
       }

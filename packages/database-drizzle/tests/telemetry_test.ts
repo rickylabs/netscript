@@ -332,13 +332,30 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       'P0001',
       '42P01',
       '0A000',
+      '22009',
+      '22030',
       'EPERM',
+      'EINTR',
+      'ESRCH',
+      'ERROR',
       'EPIPE',
     ]
       .map(
         (code) => Object.assign(new Error(marker), { code }),
       ),
     Object.assign(new Error(marker), { code: '0A000', routine: 'RevalidateCachedQuery' }),
+    Object.assign(new Error(marker), {
+      code: '0A000',
+      cause: Object.assign(new Error(marker), { routine: 'RevalidateCachedQuery' }),
+    }),
+    Object.assign(new Error(marker), {
+      code: 'EINTR',
+      cause: Object.assign(new Error(marker), { code: '08006' }),
+    }),
+    Object.assign(new Error(marker), {
+      code: 'ERROR',
+      cause: Object.assign(new Error(marker), { code: 'ECONNRESET' }),
+    }),
   ];
   await c.run(read.name, scope, () => {
     for (const error of errors) c.plugin.onQueryError!(start(c), info, error, measurement);
@@ -386,7 +403,15 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.query.failed',
     'db.query.failed',
     'db.query.failed',
+    'db.query.invalid_input',
+    'db.query.invalid_input',
     'unknown',
+    'unknown',
+    'unknown',
+    'unknown',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.query.failed',
     'db.connection.unavailable',
     'db.connection.unavailable',
   ]);

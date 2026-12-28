@@ -1,67 +1,7 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { DbError } from '@netscript/database/contracts';
 import type { TursoMode, TursoSyncHandle, TursoSyncStatus } from '../domain/capabilities.ts';
 import { mapTursoError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
-
-interface HttpStatusCaptureSlot {
-  status?: number;
-}
-
-const httpStatusStore = new AsyncLocalStorage<HttpStatusCaptureSlot>();
-let activeHttpCaptures = 0;
-let baseFetch: typeof globalThis.fetch | undefined;
-let wrappedFetch: typeof globalThis.fetch | undefined;
-
-async function withCapturedHttpStatus<T>(work: () => Promise<T>): Promise<T> {
-  const currentFetch = globalThis.fetch;
-  if (activeHttpCaptures === 0) {
-    baseFetch = currentFetch;
-    wrappedFetch = async (input, init) => {
-      const targetFetch = baseFetch!;
-      const response = await targetFetch(input, init);
-      const slot = httpStatusStore.getStore();
-      if (slot && !response.ok) {
-        slot.status = response.status;
-      }
-      return response;
-    };
-    globalThis.fetch = wrappedFetch;
-  }
-  activeHttpCaptures++;
-  const slot: HttpStatusCaptureSlot = {};
-  try {
-    return await httpStatusStore.run(slot, work);
-  } catch (error) {
-    if (
-      slot.status !== undefined &&
-      typeof error === 'object' && error !== null &&
-      Reflect.get(error, 'status') === undefined
-    ) {
-      try {
-        Object.defineProperty(error, 'status', {
-          value: slot.status,
-          enumerable: false,
-          configurable: true,
-        });
-      } catch {
-        throw Object.assign(new Error('Turso HTTP error', { cause: error }), {
-          status: slot.status,
-        });
-      }
-    }
-    throw error;
-  } finally {
-    activeHttpCaptures--;
-    if (activeHttpCaptures === 0) {
-      if (globalThis.fetch === wrappedFetch && baseFetch !== undefined) {
-        globalThis.fetch = baseFetch;
-      }
-      baseFetch = undefined;
-      wrappedFetch = undefined;
-    }
-  }
-}
 
 function normalizeParam(value: unknown): unknown {
   if (value === null || value === undefined) return null;
@@ -216,14 +156,14 @@ async function openSyncBackend(config: {
       try {
         return await db.pull();
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
     async push(): Promise<void> {
       try {
         await db.push();
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
     async status(): Promise<TursoSyncStatus> {
@@ -242,7 +182,7 @@ async function openSyncBackend(config: {
           lastRevision: raw.revision ?? null,
         });
       } catch (error) {
-        throw mapTursoError(error, { target: config.target });
+        throw mapTursoError(error, { target: config.target, mode: 'Sync' });
       }
     },
   });
@@ -284,28 +224,22 @@ async function openExternalBackend(config: {
   });
   return {
     mode: 'External',
-    all(sqlText, params, rowMode) {
-      return withCapturedHttpStatus(async () => {
-        const stmt = await conn.prepare(sqlText);
-        if (rowMode === 'array') stmt.raw(true);
-        return await stmt.all(params);
-      });
+    async all(sqlText, params, rowMode) {
+      const stmt = await conn.prepare(sqlText);
+      if (rowMode === 'array') stmt.raw(true);
+      return await stmt.all(params);
     },
-    get(sqlText, params, rowMode) {
-      return withCapturedHttpStatus(async () => {
-        const stmt = await conn.prepare(sqlText);
-        if (rowMode === 'array') stmt.raw(true);
-        return await stmt.get(params);
-      });
+    async get(sqlText, params, rowMode) {
+      const stmt = await conn.prepare(sqlText);
+      if (rowMode === 'array') stmt.raw(true);
+      return await stmt.get(params);
     },
-    run(sqlText, params) {
-      return withCapturedHttpStatus(async () => {
-        const stmt = await conn.prepare(sqlText);
-        return await stmt.run(params);
-      });
+    async run(sqlText, params) {
+      const stmt = await conn.prepare(sqlText);
+      return await stmt.run(params);
     },
-    exec(sqlText) {
-      return withCapturedHttpStatus(() => conn.exec(sqlText));
+    async exec(sqlText) {
+      await conn.exec(sqlText);
     },
     async close() {
       await conn.close();
@@ -346,7 +280,7 @@ export async function openTursoConnection(config: {
       backend = await openLocalBackend(config);
     }
   } catch (error) {
-    throw mapTursoError(error, { target: config.target });
+    throw mapTursoError(error, { target: config.target, mode: config.mode });
   }
 
   let closed = false;
@@ -387,7 +321,7 @@ export async function openTursoConnection(config: {
     try {
       return await raceWithAbort(work(), signal, config.target);
     } catch (error) {
-      throw mapTursoError(error, { target: config.target });
+      throw mapTursoError(error, { target: config.target, mode: backend.mode });
     }
   }
 
