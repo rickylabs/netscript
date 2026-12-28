@@ -157,7 +157,9 @@ export function createServiceQueryUtils<
 ): ServiceQueryUtils<TContract, TContext> {
   const runtime = getServiceClientContributionRuntime(client as object);
   if (runtime?.directOnly) {
-    throw new TypeError('A direct-only client cannot use shared query caches');
+    throw new TypeError(
+      'A direct-only client cannot use shared query caches. Use createDirectQueryFactory() from @netscript/sdk/query',
+    );
   }
   const mode = options?.ssrStreaming ?? 'auto';
   const utils: unknown = Reflect.apply(createRouterUtils, undefined, [client, {
