@@ -1,4 +1,4 @@
-import type { DbErrorPhase } from '@netscript/database/contracts';
+import type { CommitResult } from '@netscript/database/driver';
 import type { DbQueryScope } from '@netscript/database-drizzle/telemetry';
 
 /** Row result returned by a physical PostgreSQL query. */
@@ -15,12 +15,19 @@ export interface PostgresQueryOptions {
   readonly shape?: unknown;
   readonly signal?: AbortSignal;
   readonly timeout?: number;
-  readonly phase?: DbErrorPhase;
+  /** What the statement does for the caller. Defaults to `query`. */
+  readonly phase?: 'begin' | 'query';
   readonly space?: string;
   readonly rlsContext?: boolean;
-  readonly commitPhase?: boolean;
-  readonly skipErrorMapper?: boolean;
+  /**
+   * Reject with the default error and leave `mapError` to the caller, who measures the query and
+   * translates the error afterwards.
+   */
+  readonly measured?: boolean;
 }
+
+/** Signal and names for the end of a transaction. */
+export type PostgresEndOptions = Pick<PostgresQueryOptions, 'signal' | 'space' | 'rlsContext'>;
 
 /** Compiled space-scoped prepared query contract passed between `adapters/` and `application/`. */
 export interface CompiledPreparedQueryPort {
@@ -49,6 +56,16 @@ export interface PostgresClientPort {
     params?: readonly unknown[],
     options?: PostgresQueryOptions,
   ): Promise<PostgresQueryResult<Row>>;
+  /** Send `COMMIT` and describe what the server answered. Never rejects. */
+  commit(options?: PostgresEndOptions): Promise<CommitResult>;
+  /**
+   * Undo the transaction, or the part after a savepoint. Never rejects, so it cannot replace the
+   * error behind it. Resolves to `false` when the server did not confirm it. The caller then
+   * destroys the connection.
+   */
+  rollback(options?: { readonly signal?: AbortSignal; readonly savepoint?: string }): Promise<
+    boolean
+  >;
   /** Execute a parameterized query with Drizzle's per-connection instrumentation, when enabled. */
   runInstrumented<T>(
     operationName: string,

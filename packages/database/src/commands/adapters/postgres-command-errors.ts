@@ -1,4 +1,5 @@
 import { CommandStoreError } from '../../../ports/command-store-error.ts';
+import { driverFailure } from '../../driver/mod.ts';
 
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 
@@ -75,12 +76,15 @@ function unwrapRecognizedChain(error: unknown): readonly unknown[] {
 }
 
 /**
- * Extract the PostgreSQL 5-character SQLSTATE from an authentic PostgreSQL driver error
- * (`postgres` `PostgresError`, directly or wrapped in `DrizzleQueryError` / `DbError`) or
- * mapped `@netscript/database/contracts` `DbError`. Unnamed errors, Node errors (`EPERM`,
- * `EPIPE`), plain objects, and severity-less lookalikes return `undefined`.
+ * Extract the PostgreSQL 5-character SQLSTATE of a command failure. The driver boundary keeps it for
+ * each error it gave to the application, also for one from `mapError`. Otherwise it comes from an
+ * authentic PostgreSQL driver error (`postgres` `PostgresError`, directly or wrapped in
+ * `DrizzleQueryError` / `DbError`) or from the code of a `DbError`. Unnamed errors, Node errors
+ * (`EPERM`, `EPIPE`), plain objects, and severity-less lookalikes return `undefined`.
  */
 export function postgresCommandCode(error: unknown): string | undefined {
+  const reported = driverFailure(error)?.defaultError.sqlState;
+  if (reported !== undefined) return reported;
   const chain = unwrapRecognizedChain(error);
   for (const entry of chain) {
     const wire = postgresWireCode(entry);
@@ -89,6 +93,9 @@ export function postgresCommandCode(error: unknown): string | undefined {
   for (const entry of chain) {
     const dbCode = netscriptDbErrorCode(entry);
     if (dbCode !== undefined) {
+      // A second copy of the module has its own records, but its errors still answer.
+      const sqlState = readProp(entry, 'sqlState');
+      if (typeof sqlState === 'string' && SQLSTATE_PATTERN.test(sqlState)) return sqlState;
       const mapped = DB_ERROR_SQLSTATE_MAP.get(dbCode);
       if (mapped !== undefined) return mapped;
     }
@@ -96,7 +103,26 @@ export function postgresCommandCode(error: unknown): string | undefined {
   return undefined;
 }
 
+function isRetryableCode(code: string | undefined): boolean {
+  return code === '40001' || code === '40P01';
+}
+
+/**
+ * Whether the command store answers for an error that left the business callback. That is so for a
+ * statement of its own client and for a transaction that PostgreSQL wants repeated. An error of a
+ * named target comes from a database that the callback used itself, and stays as it is.
+ */
+export function isPostgresCommandFailure(error: unknown): boolean {
+  const code = postgresCommandCode(error);
+  if (code === undefined || isRetryableCode(code)) return code !== undefined;
+  const known = driverFailure(error);
+  if (known) return known.defaultError.target === undefined;
+  return unwrapRecognizedChain(error).some((entry) => postgresWireCode(entry) !== undefined);
+}
+
 function isPostgresAdmissionFailure(error: unknown): boolean {
+  const known = driverFailure(error);
+  if (known) return DB_ERROR_ADMISSION_CODES.has(known.defaultError.code);
   const chain = unwrapRecognizedChain(error);
   for (const entry of chain) {
     const dbCode = netscriptDbErrorCode(entry);
@@ -119,7 +145,7 @@ export function postgresCommandFailure(
   const admission = phase === 'begin' && code === undefined && isPostgresAdmissionFailure(cause);
   return new CommandStoreError({
     kind: 'store_failure',
-    retryable: admission || code === '40001' || code === '40P01',
+    retryable: admission || isRetryableCode(code),
     phase,
   }, { cause });
 }

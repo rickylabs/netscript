@@ -8,14 +8,18 @@
  */
 import postgres from 'postgres';
 import { normalizePostgresConnectionString } from '../../../connection-strings/postgres.ts';
-import type { DbDriverErrorMapper } from '../../contracts/mod.ts';
+import { type DbDriverErrorMapper, DbError } from '../../contracts/mod.ts';
+import {
+  classifyPostgresError,
+  type CommitResult,
+  createDriverErrors,
+  driverFailure,
+  isPostgresRefusal,
+  settleTransaction,
+} from '../../driver/mod.ts';
 import type { IsolationLevel, TransactionOptions } from '../../../ports/transaction-options.ts';
 import type { TransactionClientPort } from '../../../ports/transaction-client.ts';
 import type { PostgresCommandClient } from '../ports/postgres-command-client.ts';
-import {
-  resolveCommandDeadlineError,
-  resolveCommandDriverError,
-} from './postgres-command-client-errors.ts';
 import type { PostgresCommandRecoveryOptions } from './postgres-relay-recovery.ts';
 
 const SEARCH_PATH_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,62}(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]{0,62})*$/;
@@ -64,8 +68,8 @@ export type PostgresCommandClientOptions =
     /** Optional PostgreSQL `search_path` (comma-separated unquoted identifiers, e.g. `ns_sagas`). */
     searchPath?: string;
     /**
-     * Optional synchronous error mapper invoked at the driver boundary for connection wait
-     * (`acquire`), transaction deadline (`transaction`), `begin`, `query`, and `commit` failures.
+     * Replace a `DbError` of this client with an error of the application. See
+     * {@link DbDriverErrorMapper}.
      */
     mapError?: DbDriverErrorMapper;
   }>;
@@ -90,23 +94,36 @@ export interface PostgresCommandClientHandle {
 
 type SqlParam = postgres.ParameterOrJSON<never>;
 
-/** Minimal structural pool surface used internally and by unit tests. */
+type PostgresCommandRows = Iterable<unknown> & { count?: number; command?: string };
+
+/** A statement in flight. */
+export interface PostgresCommandStatement extends Promise<PostgresCommandRows> {
+  cancel(): Promise<void>;
+  /** The driver sets it when a connection takes the statement. `null` means it was never sent. */
+  readonly state?: unknown;
+}
+
+/** One connection for one transaction. */
+export interface PostgresCommandSession {
+  unsafe(query: string, params?: SqlParam[]): PostgresCommandStatement;
+  /** Give the connection back. The driver closes it when a transaction is still open on it. */
+  release(): void;
+}
+
+/** The part of a `postgres` instance that this client uses. */
 export interface PostgresCommandPoolLike {
-  unsafe(
-    query: string,
-    params?: readonly SqlParam[],
-  ): Promise<Iterable<unknown> & { count?: number }>;
-  begin<TResult>(
-    options: string,
-    cb: (tx: {
-      unsafe(
-        query: string,
-        params?: readonly SqlParam[],
-      ): Promise<Iterable<unknown> & { count?: number }>;
-    }) => Promise<TResult>,
-  ): Promise<TResult>;
+  unsafe(query: string, params?: SqlParam[]): Promise<PostgresCommandRows>;
+  reserve(): Promise<PostgresCommandSession> & { cancel(): Promise<void> };
   end(options?: { timeout?: number }): Promise<void>;
 }
+
+/** The driver closes a connection that does not answer a cancelled statement in this time, too. */
+const ROLLBACK_WAIT_MS = 5_000;
+
+const ACQUIRE = Object.freeze({ phase: 'acquire' });
+const BEGIN = Object.freeze({ phase: 'begin' });
+const QUERY = Object.freeze({ phase: 'query' });
+const TRANSACTION = Object.freeze({ phase: 'transaction' });
 
 function validatePositiveInt(value: number | undefined, name: string, fallback: number): number {
   const resolved = value ?? fallback;
@@ -153,16 +170,37 @@ function validateBoundedMs(value: number | undefined, label: string): number | u
   return value;
 }
 
-function normalizeDriverValues(values: readonly unknown[]): SqlParam[] {
-  return values as SqlParam[];
+function timeoutError(message: string): DOMException {
+  return new DOMException(message, 'TimeoutError');
+}
+
+function cancel(work: { cancel(): Promise<void> } | undefined): void {
+  void work?.cancel().catch(() => {});
+}
+
+/** Nothing when the time is over. A late result or failure is dropped. */
+async function within<T>(work: Promise<T>, waitMs: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  try {
+    return await Promise.race([work, wait]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Package-internal builder separating lazy pool acquisition from transaction/deadline invariants. */
 export function createBoundPostgresCommandClient(
   openPool: () => PostgresCommandPoolLike,
-  options?: { readonly mapError?: DbDriverErrorMapper },
+  options?: { readonly mapError?: DbDriverErrorMapper; readonly rollbackWaitMs?: number },
 ): PostgresCommandClientHandle {
-  const mapError = options?.mapError;
+  const rollbackWaitMs = options?.rollbackWaitMs ?? ROLLBACK_WAIT_MS;
+  const errors = createDriverErrors({
+    classify: (raw) => classifyPostgresError(raw) ?? new DbError('db.query.failed'),
+    mapError: options?.mapError,
+  });
   let pool: PostgresCommandPoolLike | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
@@ -176,6 +214,148 @@ export function createBoundPostgresCommandClient(
     return pool;
   }
 
+  async function acquire(
+    from: PostgresCommandPoolLike,
+    maxWaitMs: number | undefined,
+  ): Promise<PostgresCommandSession> {
+    const lease = from.reserve();
+    let session: PostgresCommandSession | undefined;
+    try {
+      session = await (maxWaitMs === undefined ? lease : within(lease, maxWaitMs));
+    } catch (error) {
+      throw errors.translate(error, ACQUIRE);
+    }
+    if (session) return session;
+    lease.then((late) => late.release(), () => {});
+    cancel(lease);
+    throw errors.translate(timeoutError('Connection pool wait timed out'), ACQUIRE);
+  }
+
+  async function runTransaction<TResult>(
+    session: PostgresCommandSession,
+    isolation: string,
+    timeoutMs: number | undefined,
+    work: (tx: PostgresCommandClient) => Promise<TResult>,
+  ): Promise<TResult> {
+    const deadline = timeoutMs === undefined ? Infinity : performance.now() + timeoutMs;
+    let active = true;
+    let expired: Error | undefined;
+    /** The refused statement that aborted the transaction. */
+    let aborted: Error | undefined;
+    let latest: PostgresCommandStatement | undefined;
+
+    const expire = (): Error => {
+      active = false;
+      return expired ??= errors.translate(
+        timeoutError('Transaction deadline exceeded'),
+        TRANSACTION,
+      );
+    };
+
+    async function control(statement: string): Promise<void> {
+      try {
+        await (latest = session.unsafe(statement));
+      } catch (error) {
+        throw expired ?? errors.translate(error, BEGIN);
+      }
+      if (expired) throw expired;
+    }
+
+    async function send(query: string, values: unknown[]): Promise<PostgresCommandRows> {
+      if (expired) throw expired;
+      if (!active) {
+        throw new TypeError('[netscript.command.postgres] inactive transaction client');
+      }
+      if (performance.now() > deadline) throw expire();
+      try {
+        return await (latest = session.unsafe(query, values as SqlParam[]));
+      } catch (error) {
+        // The deadline cancels the statement, so both are the same failure.
+        if (expired) throw expired;
+        const failure = errors.translate(error, QUERY);
+        // PostgreSQL answers 25P02 to each statement after the one that aborted the transaction.
+        const { sqlState } = driverFailure(failure)?.defaultError ?? {};
+        if (sqlState !== '25P02' && isPostgresRefusal(error)) aborted = failure;
+        throw failure;
+      }
+    }
+
+    const scopedClient: PostgresCommandClient = Object.freeze({
+      async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
+        return Array.from(await send(query, values)) as T;
+      },
+      async $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number> {
+        return Number((await send(query, values)).count ?? 0);
+      },
+    });
+
+    async function perform(done: (value: TResult) => TResult): Promise<void> {
+      await control(`BEGIN ISOLATION LEVEL ${isolation}`);
+      if (timeoutMs !== undefined) {
+        await control(`SET LOCAL statement_timeout = '${timeoutMs}ms'`);
+        await control(`SET LOCAL idle_in_transaction_session_timeout = '${timeoutMs}ms'`);
+      }
+      done(await work(scopedClient));
+    }
+
+    async function commit(): Promise<CommitResult> {
+      active = false;
+      const remainingMs = deadline - performance.now();
+      if (expired || remainingMs <= 0) return { outcome: 'not_sent', error: expire() };
+      const statement = session.unsafe('COMMIT');
+      let answer: PostgresCommandRows | undefined;
+      try {
+        answer = await (timeoutMs === undefined ? statement : within(statement, remainingMs));
+      } catch (error) {
+        const outcome = isPostgresRefusal(error)
+          ? 'refused'
+          : statement.state === null
+          ? 'not_sent'
+          : 'unknown';
+        return errors.commitFailed(outcome, error, {});
+      }
+      if (!answer) {
+        cancel(statement);
+        return errors.commitFailed('unknown', timeoutError('COMMIT was not answered in time'), {});
+      }
+      if (answer.command === 'COMMIT') return { outcome: 'committed' };
+      if (aborted) return { outcome: 'refused', error: aborted };
+      return errors.commitFailed('refused', new Error('PostgreSQL rolled back instead'), {});
+    }
+
+    async function rollback(): Promise<boolean> {
+      active = false;
+      const statement = session.unsafe('ROLLBACK');
+      try {
+        if (await within(statement, rollbackWaitMs)) return true;
+        cancel(statement);
+      } catch {
+        // The driver closes a connection whose transaction did not end.
+      }
+      return false;
+    }
+
+    if (timeoutMs === undefined) return await settleTransaction({ run: perform, commit, rollback });
+
+    const late = Promise.withResolvers<never>();
+    late.promise.catch(() => {});
+    const timer = setTimeout(() => {
+      late.reject(expire());
+      cancel(latest);
+    }, timeoutMs);
+    return await settleTransaction({
+      async run(done: (value: TResult) => TResult) {
+        try {
+          await Promise.race([late.promise, perform(done)]);
+        } finally {
+          clearTimeout(timer);
+        }
+      },
+      commit,
+      rollback,
+    });
+  }
+
   const transactions: TransactionClientPort<PostgresCommandClient> = Object.freeze({
     async $transaction<TResult>(
       work: (tx: PostgresCommandClient) => Promise<TResult>,
@@ -184,169 +364,11 @@ export function createBoundPostgresCommandClient(
       const isolation = isolationSql(txOptions?.isolationLevel);
       const timeoutMs = validateBoundedMs(txOptions?.timeout, 'timeout');
       const maxWaitMs = validateBoundedMs(txOptions?.maxWait, 'maxWait');
-      const activePool = requirePool();
-
-      let entered = false;
-      let admitted = false;
-      let admissionExpired = false;
-      let workResolved = false;
-      let waitTimer: ReturnType<typeof setTimeout> | undefined;
-
-      const beginPromise = activePool.begin(`isolation level ${isolation}`, async (rawTx) => {
-        if (entered) {
-          throw new TypeError('[netscript.command.postgres] transaction callback reentry refused');
-        }
-        entered = true;
-        admitted = true;
-        if (waitTimer !== undefined) {
-          clearTimeout(waitTimer);
-          waitTimer = undefined;
-        }
-        if (admissionExpired) {
-          // Admission already timed out; abort immediately so the driver rolls back cleanly
-          // without invoking the caller's work callback.
-          throw resolveCommandDeadlineError(
-            mapError,
-            'acquire',
-            'Connection pool wait timed out',
-          );
-        }
-
-        let active = true;
-        let timedOut = false;
-        const deadline = timeoutMs !== undefined ? performance.now() + timeoutMs : undefined;
-        let txTimer: ReturnType<typeof setTimeout> | undefined;
-
-        const txDeadlineError = (): Error =>
-          resolveCommandDeadlineError(
-            mapError,
-            'transaction',
-            'Transaction deadline exceeded',
-          );
-
-        const assertActive = (): void => {
-          if (timedOut) {
-            throw txDeadlineError();
-          }
-          if (!active) {
-            throw new TypeError('[netscript.command.postgres] inactive transaction client');
-          }
-          if (deadline !== undefined && performance.now() > deadline) {
-            active = false;
-            timedOut = true;
-            throw txDeadlineError();
-          }
-        };
-
-        if (timeoutMs !== undefined) {
-          try {
-            await rawTx.unsafe(`SET LOCAL statement_timeout = '${timeoutMs}ms'`);
-            await rawTx.unsafe(`SET LOCAL idle_in_transaction_session_timeout = '${timeoutMs}ms'`);
-          } catch (error) {
-            throw resolveCommandDriverError(mapError, error, 'begin');
-          }
-        }
-
-        const scopedClient: PostgresCommandClient = Object.freeze({
-          async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
-            assertActive();
-            try {
-              const rows = await rawTx.unsafe(query, normalizeDriverValues(values));
-              return Array.from(rows) as T;
-            } catch (error) {
-              throw resolveCommandDriverError(mapError, error, 'query');
-            }
-          },
-          async $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number> {
-            assertActive();
-            try {
-              const outcome = await rawTx.unsafe(query, normalizeDriverValues(values));
-              return Number(outcome.count ?? 0);
-            } catch (error) {
-              throw resolveCommandDriverError(mapError, error, 'query');
-            }
-          },
-        });
-
-        try {
-          let outcome: TResult;
-          if (deadline === undefined) {
-            outcome = await work(scopedClient);
-          } else {
-            const remainingMs = Math.max(0, deadline - performance.now());
-            if (remainingMs === 0) {
-              active = false;
-              timedOut = true;
-              throw txDeadlineError();
-            }
-            const workPromise = Promise.resolve().then(() => work(scopedClient));
-            // Prevent unhandled rejection if timeout settles before work rejects.
-            workPromise.catch(() => {});
-            const deadlinePromise = new Promise<never>((_, reject) => {
-              txTimer = setTimeout(() => {
-                active = false;
-                timedOut = true;
-                reject(txDeadlineError());
-              }, remainingMs);
-            });
-            outcome = await Promise.race([workPromise, deadlinePromise]);
-          }
-          workResolved = true;
-          return outcome;
-        } finally {
-          active = false;
-          if (txTimer !== undefined) {
-            clearTimeout(txTimer);
-            txTimer = undefined;
-          }
-        }
-      });
-
-      const handleOuterError = (error: unknown): never => {
-        if (!entered) {
-          throw resolveCommandDriverError(mapError, error, 'begin');
-        }
-        if (workResolved && !admissionExpired) {
-          throw resolveCommandDriverError(mapError, error, 'commit');
-        }
-        throw error;
-      };
-
-      if (maxWaitMs === undefined) {
-        try {
-          return await beginPromise as TResult;
-        } catch (error) {
-          return handleOuterError(error);
-        }
-      }
-
-      // Prevent unhandled rejection if admission expires before beginPromise settles.
-      beginPromise.catch(() => {});
-      const waitPromise = new Promise<never>((_, reject) => {
-        waitTimer = setTimeout(() => {
-          if (!admitted) {
-            admissionExpired = true;
-            reject(
-              resolveCommandDeadlineError(
-                mapError,
-                'acquire',
-                'Connection pool wait timed out',
-              ),
-            );
-          }
-        }, maxWaitMs);
-      });
-
+      const session = await acquire(requirePool(), maxWaitMs);
       try {
-        return await Promise.race([beginPromise, waitPromise]) as TResult;
-      } catch (error) {
-        if (admissionExpired) throw error;
-        return handleOuterError(error);
+        return await runTransaction(session, isolation, timeoutMs, work);
       } finally {
-        if (waitTimer !== undefined) {
-          clearTimeout(waitTimer);
-          waitTimer = undefined;
-        }
+        session.release();
       }
     },
   });
@@ -355,10 +377,9 @@ export function createBoundPostgresCommandClient(
     async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
       const activePool = requirePool();
       try {
-        const rows = await activePool.unsafe(query, normalizeDriverValues(values));
-        return Array.from(rows) as T;
+        return Array.from(await activePool.unsafe(query, values as SqlParam[])) as T;
       } catch (error) {
-        throw resolveCommandDriverError(mapError, error, 'query');
+        throw errors.translate(error, QUERY);
       }
     },
     $transaction<TResult>(
@@ -454,7 +475,7 @@ export function createPostgresCommandClient(
       onnotice: () => {},
       ...(searchPath !== undefined ? { connection: { search_path: searchPath } } : {}),
     };
-    const instance = normalizedUri !== undefined ? postgres(normalizedUri, baseOptions) : postgres({
+    return normalizedUri !== undefined ? postgres(normalizedUri, baseOptions) : postgres({
       ...baseOptions,
       ...(options.socketPath !== undefined ? { path: options.socketPath } : { host: options.host }),
       port: options.port ?? 5432,
@@ -462,32 +483,5 @@ export function createPostgresCommandClient(
       ...(options.username !== undefined ? { username: options.username } : {}),
       ...(options.password !== undefined ? { password: options.password } : {}),
     });
-    return {
-      async unsafe(query: string, params?: readonly SqlParam[]) {
-        return await instance.unsafe(query, params ? [...params] : undefined);
-      },
-      async begin<TResult>(
-        txMode: string,
-        cb: (tx: {
-          unsafe(
-            query: string,
-            params?: readonly SqlParam[],
-          ): Promise<Iterable<unknown> & { count?: number }>;
-        }) => Promise<TResult>,
-      ): Promise<TResult> {
-        let captured!: TResult;
-        await instance.begin(txMode, async (rawTx) => {
-          captured = await cb({
-            async unsafe(query: string, params?: readonly SqlParam[]) {
-              return await rawTx.unsafe(query, params ? [...params] : undefined);
-            },
-          });
-        });
-        return captured;
-      },
-      async end(endOptions?: { timeout?: number }): Promise<void> {
-        await instance.end(endOptions);
-      },
-    };
   }, { mapError: options.mapError });
 }

@@ -1,14 +1,16 @@
 import { context } from '@opentelemetry/api';
-import type { DbDriverErrorMapper } from '@netscript/database/contracts';
+import type { CommitResult } from '@netscript/database/driver';
 import type {
   DbInstrumentation,
   DbQueryScope,
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
-import { markPostgresDriverError, resolvePostgresError } from '../domain/error-boundary.ts';
+import { isPostgresRefusal } from '@netscript/database/driver';
+import { createPostgresErrors, type PostgresErrors } from '../domain/errors.ts';
 import type {
   PostgresClientPort,
+  PostgresEndOptions,
   PostgresPoolPort,
   PostgresQueryOptions,
   PostgresQueryResult,
@@ -22,7 +24,8 @@ export interface NativePostgresPoolConfig {
   readonly idleTimeoutMillis?: number;
   readonly acquireTimeoutMillis?: number;
   readonly telemetry?: DbInstrumentation;
-  readonly mapError?: DbDriverErrorMapper;
+  /** Error boundary of the target. A pool of its own gets one without a hook. */
+  readonly errors?: PostgresErrors;
 }
 
 type TelemetryPlugin = InstrumentedConnection['plugin'];
@@ -69,9 +72,42 @@ function createRouterPlugin(
   };
 }
 
+type DriverQuery = (
+  sql: string,
+  params?: readonly unknown[],
+  options?: Record<string, unknown>,
+) => Promise<{
+  readonly rows: readonly unknown[];
+  readonly rowCount?: number | null;
+  readonly command?: string | null;
+}>;
+
+function driverOptions(options: PostgresQueryOptions): Record<string, unknown> {
+  const { mode = 'object', name, shape, signal, timeout } = options;
+  const driverOpts: Record<string, unknown> = { mode };
+  if (name !== undefined) driverOpts.name = name;
+  if (shape !== undefined) driverOpts.shape = shape;
+  if (signal) driverOpts.signal = signal;
+  if (timeout !== undefined) driverOpts.timeout = timeout;
+  return driverOpts;
+}
+
+function readResult<Row>(result: Awaited<ReturnType<DriverQuery>>): PostgresQueryResult<Row> {
+  return {
+    rows: result.rows as readonly Row[],
+    rowCount: result.rowCount ?? null,
+    command: result.command ?? null,
+  };
+}
+
+function siteOf({ phase = 'query', space, rlsContext, signal }: PostgresQueryOptions) {
+  return { phase, space, rlsContext, signal };
+}
+
 /** Create a `PostgresPoolPort` backed by `drizzle-orm/postgres` pure-TS wire connections. */
 export function createNativePostgresPool(config: NativePostgresPoolConfig): PostgresPoolPort {
-  const { target, url, max, idleTimeoutMillis, acquireTimeoutMillis, telemetry, mapError } = config;
+  const { target, url, max, idleTimeoutMillis, acquireTimeoutMillis, telemetry } = config;
+  const errors = config.errors ?? createPostgresErrors(target);
   const instrumentedByConn = new WeakMap<Connection, InstrumentedConnection>();
   const instrumentedByPid = new Map<number, InstrumentedConnection>();
   // Telemetry that names each query itself measures around the driver and needs no plugin in it.
@@ -124,37 +160,50 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
         options: PostgresQueryOptions = {},
       ): Promise<PostgresQueryResult<Row>> {
         try {
-          const driverOpts: Record<string, unknown> = { mode: options.mode ?? 'object' };
-          if (options.name !== undefined) driverOpts.name = options.name;
-          if (options.shape !== undefined) driverOpts.shape = options.shape;
-          if (options.signal) driverOpts.signal = options.signal;
-          if (options.timeout !== undefined) driverOpts.timeout = options.timeout;
-          const result = await (conn.query as (
-            s: string,
-            p?: readonly unknown[],
-            o?: Record<string, unknown>,
-          ) => Promise<{
-            readonly rows: readonly unknown[];
-            readonly rowCount?: number | null;
-            readonly command?: string | null;
-          }>)(sqlText, params, driverOpts);
-          return {
-            rows: result.rows as readonly Row[],
-            rowCount: result.rowCount ?? null,
-            command: result.command ?? null,
-          };
+          return readResult<Row>(
+            await (conn.query as DriverQuery)(sqlText, params, driverOptions(options)),
+          );
         } catch (error) {
-          markPostgresDriverError(error);
-          const commitPhase = options.commitPhase ?? options.phase === 'commit';
-          throw resolvePostgresError(error, {
-            target,
-            space: options.space,
-            rlsContext: options.rlsContext,
-            commitPhase,
-            phase: options.phase ?? (commitPhase ? 'commit' : 'query'),
-            mapError,
-            skipErrorMapper: options.skipErrorMapper,
-          });
+          throw errors[options.measured ? 'record' : 'translate'](error, siteOf(options));
+        }
+      },
+      async commit(options: PostgresEndOptions = {}): Promise<CommitResult> {
+        const { signal } = options;
+        if (signal?.aborted) return errors.commitFailed('not_sent', signal.reason, options);
+        if (conn.state === 'closed') {
+          return errors.commitFailed('not_sent', new Error('No connection for COMMIT.'), options);
+        }
+        try {
+          const { command } = await (conn.query as DriverQuery)(
+            'COMMIT',
+            [],
+            driverOptions({ signal }),
+          );
+          if (command === 'COMMIT') return { outcome: 'committed' };
+          return errors.commitFailed(
+            'refused',
+            new Error('PostgreSQL rolled back at COMMIT, because a statement had failed.'),
+            options,
+          );
+        } catch (error) {
+          return errors.commitFailed(
+            isPostgresRefusal(error) ? 'refused' : 'unknown',
+            error,
+            options,
+          );
+        }
+      },
+      async rollback({ signal, savepoint } = {}): Promise<boolean> {
+        if (signal?.aborted || conn.state === 'closed') return false;
+        try {
+          await (conn.query as DriverQuery)(
+            savepoint ? `ROLLBACK TO SAVEPOINT ${savepoint}` : 'ROLLBACK',
+            [],
+            driverOptions({ signal }),
+          );
+          return true;
+        } catch {
+          return false;
         }
       },
       async runInstrumented<T>(
@@ -185,31 +234,22 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
       return { connections: pool.size, pendingRequests: pool.waiting };
     },
     async acquire(signal?: AbortSignal): Promise<PostgresClientPort> {
+      const site = { phase: 'acquire', signal } as const;
+      if (signal?.aborted) throw errors.translate(signal.reason, site);
+      reportPoolCounts();
+      let conn: Connection;
+      try {
+        conn = await pool.acquire();
+      } catch (error) {
+        throw errors.translate(error, site);
+      }
       if (signal?.aborted) {
-        throw resolvePostgresError(new DOMException('Aborted', 'AbortError'), {
-          target,
-          phase: 'acquire',
-          mapError,
-        });
+        await conn.end().catch(() => {});
+        pool.release(conn);
+        throw errors.translate(signal.reason, site);
       }
       reportPoolCounts();
-      try {
-        const conn = await pool.acquire();
-        if (signal?.aborted) {
-          await conn.end().catch(() => {});
-          pool.release(conn);
-          throw resolvePostgresError(new DOMException('Aborted', 'AbortError'), {
-            target,
-            phase: 'acquire',
-            mapError,
-          });
-        }
-        reportPoolCounts();
-        return wrapConnection(conn);
-      } catch (error) {
-        markPostgresDriverError(error);
-        throw resolvePostgresError(error, { target, phase: 'acquire', mapError });
-      }
+      return wrapConnection(conn);
     },
     release(client: PostgresClientPort): void {
       const conn = client.rawConnection as Connection;
@@ -243,35 +283,11 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
       options: PostgresQueryOptions = {},
     ): Promise<PostgresQueryResult<Row>> {
       try {
-        const driverOpts: Record<string, unknown> = { mode: options.mode ?? 'object' };
-        if (options.name !== undefined) driverOpts.name = options.name;
-        if (options.shape !== undefined) driverOpts.shape = options.shape;
-        if (options.signal) driverOpts.signal = options.signal;
-        if (options.timeout !== undefined) driverOpts.timeout = options.timeout;
-        const result = await (pool.execute as (
-          s: string,
-          p?: readonly unknown[],
-          o?: Record<string, unknown>,
-        ) => Promise<{
-          readonly rows: readonly unknown[];
-          readonly rowCount?: number | null;
-          readonly command?: string | null;
-        }>)(sqlText, params, driverOpts);
-        return {
-          rows: result.rows as readonly Row[],
-          rowCount: result.rowCount ?? null,
-          command: result.command ?? null,
-        };
+        return readResult<Row>(
+          await (pool.execute as DriverQuery)(sqlText, params, driverOptions(options)),
+        );
       } catch (error) {
-        markPostgresDriverError(error);
-        throw resolvePostgresError(error, {
-          target,
-          space: options.space,
-          rlsContext: options.rlsContext,
-          phase: options.phase ?? 'query',
-          mapError,
-          skipErrorMapper: options.skipErrorMapper,
-        });
+        throw errors.translate(error, siteOf(options));
       }
     },
     async end(): Promise<void> {

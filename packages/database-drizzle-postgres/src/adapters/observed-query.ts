@@ -1,7 +1,6 @@
-import type { DbDriverErrorMapper } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import { markPostgresDriverError, resolvePostgresBoundary } from '../domain/error-boundary.ts';
+import type { PostgresErrors, PostgresErrorSite } from '../domain/errors.ts';
 import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
@@ -18,7 +17,7 @@ export interface DrizzleDispatchGuard {
   readonly allowPipeline?: boolean;
   readonly allowParallel?: boolean;
   readonly pool?: PostgresPoolPort;
-  readonly mapError?: DbDriverErrorMapper;
+  readonly errors: PostgresErrors;
   readonly onInFlightDelta?: (delta: number) => void;
   assertActive(): void;
   runNested<T>(work: () => Promise<T>): Promise<T>;
@@ -32,50 +31,46 @@ export interface ParallelDispatchGuard {
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
-  readonly mapError?: DbDriverErrorMapper;
+  readonly errors: PostgresErrors;
   readonly onInFlightDelta?: (delta: number) => void;
   assertActive(): void;
 }
 
-/** Run a query in its span. Without telemetry, or without a name for the query, only run it. */
+/** Where a query of this guard failed. */
+export function querySite(guard: DrizzleDispatchGuard | ParallelDispatchGuard): PostgresErrorSite {
+  return {
+    phase: 'query',
+    space: guard.space,
+    rlsContext: 'rlsActive' in guard && guard.rlsActive,
+    signal: guard.signal,
+  };
+}
+
+/**
+ * Run a query in its span. Without telemetry, or without a name for the query, only run it.
+ *
+ * It rejects with an error that `errors.translate()` still has to see. The span ends before that,
+ * so it has the class of the default error and leaves out the time of `mapError`.
+ */
 export function observedQuery<T>(
   client: PostgresClientPort | undefined,
-  guard: Pick<
-    DrizzleDispatchGuard,
-    'operationName' | 'rlsActive' | 'txDepth' | 'telemetry' | 'mapError'
-  >,
+  guard: DrizzleDispatchGuard,
   query: DbQueryContext,
   statement: string | undefined,
   exec: () => PromiseLike<T>,
 ): PromiseLike<T> {
-  const { operationName, rlsActive, txDepth, telemetry, mapError } = guard;
+  const { operationName, rlsActive, txDepth, telemetry, errors } = guard;
   const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
   if (telemetry?.operation) {
     // The binding of a connection takes one query at a time, and a caller can send several.
     const name = telemetry.operation(query.space, query.operation, query.collection);
     if (!name) return exec();
-    let customError: { readonly error: unknown } | undefined;
     return telemetry.observe(name, scope, async () => {
       try {
         return await exec();
       } catch (error) {
-        markPostgresDriverError(error);
-        const outcome = resolvePostgresBoundary(error, {
-          target: query.target,
-          space: query.space,
-          rlsContext: rlsActive,
-          phase: 'query',
-          mapError,
-        });
-        if (outcome.thrown !== outcome.defaultError) {
-          customError = { error: outcome.thrown };
-        }
-        // The span always records the bounded DbError code, never raw or application text.
-        throw outcome.defaultError;
+        throw errors.record(error, querySite(guard));
       }
-    }).catch((error) => {
-      if (customError !== undefined) throw customError.error;
-      throw error;
     });
   }
   return operationName && client ? client.runInstrumented(operationName, scope, exec) : exec();

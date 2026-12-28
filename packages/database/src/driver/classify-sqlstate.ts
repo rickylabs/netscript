@@ -1,4 +1,4 @@
-import type { DbErrorCode } from '@netscript/database/contracts';
+import type { DbErrorCode } from '../contracts/error.ts';
 
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 
@@ -136,31 +136,33 @@ const VALID_SQLSTATE_CLASSES: ReadonlySet<string> = new Set([
 
 /**
  * Classify a five-character SQLSTATE code into a bounded `DbErrorCode`.
- * Returns `undefined` when `code` does not carry a SQL standard or PostgreSQL class
- * (for example POSIX errno names such as `EINTR`, `ESRCH`, `EPERM`, or `ERROR`).
+ * Returns `undefined` for a code that is no SQLSTATE, for example the POSIX error names `EINTR`,
+ * `ESRCH`, `EPERM` and `ERROR`.
  *
  * @param code Candidate SQLSTATE string.
- * @param options Optional structured server routine name (such as `RevalidateCachedQuery`).
+ * @param report Other fields of the same error. With a `severity` the code comes from the server,
+ * so a code of the application such as `Z1234` counts too. `routine` names the server function.
  * @returns The mapped `DbErrorCode`, or `undefined` when `code` is not a SQLSTATE.
  * @example
  * ```ts
- * import { classifySqlstate } from '@netscript/database-drizzle';
+ * import { classifySqlstate } from '@netscript/database/driver';
  * const mapped = classifySqlstate('23505');
  * ```
  */
 export function classifySqlstate(
   code: string,
-  options?: { readonly routine?: string },
-): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']>['code'] | undefined {
-  if (!SQLSTATE_PATTERN.test(code) || !VALID_SQLSTATE_CLASSES.has(code.slice(0, 2))) {
-    return undefined;
+  report?: { readonly routine?: unknown; readonly severity?: unknown },
+): DbErrorCode | undefined {
+  if (!SQLSTATE_PATTERN.test(code)) return undefined;
+  if (!VALID_SQLSTATE_CLASSES.has(code.slice(0, 2))) {
+    return typeof report?.severity === 'string' ? 'db.query.failed' : undefined;
   }
   const direct = DIRECT_SQLSTATE_MAP.get(code);
   if (direct) return direct;
   if (code.startsWith('28')) return 'db.policy.denied';
   if (INVALID_INPUT_SQLSTATES.has(code)) return 'db.query.invalid_input';
   if (code.startsWith('23')) return 'db.constraint.check';
-  if (code === '0A000' && options?.routine === 'RevalidateCachedQuery') {
+  if (code === '0A000' && report?.routine === 'RevalidateCachedQuery') {
     return 'db.connection.unavailable';
   }
   if (SYSTEM_QUERY_FAILED_SQLSTATES.has(code)) return 'db.query.failed';

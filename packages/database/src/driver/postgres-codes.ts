@@ -1,4 +1,3 @@
-export const CONSTRAINT_NAME_PATTERN: RegExp = /^[a-zA-Z_][a-zA-Z0-9_$.-]{0,127}$/;
 export const DRIZZLE_CONNECTION_LOST: symbol = Symbol.for('@drizzle-team/postgres/connectionLost');
 
 export const TIMEOUT_DRIVER_CODES: ReadonlySet<string> = new Set([

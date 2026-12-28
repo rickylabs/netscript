@@ -1,4 +1,5 @@
 import { DbError, type DbErrorCode } from '@netscript/database/contracts';
+import { settleTransaction } from '@netscript/database/driver';
 import type {
   ConcurrentIndexStatement,
   MigrationStep,
@@ -106,14 +107,16 @@ function remains(statement: ConcurrentIndexStatement, report: IndexReport): Find
 
 /** A transaction of its own, because the statement cannot share one. */
 async function prepareJournal({ client, step, signal }: ConcurrentIndexRun): Promise<void> {
-  try {
-    await client.query('BEGIN', [], { signal });
-    await openJournal(client, step.namespace, signal);
-    await client.query('COMMIT', [], { signal });
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => client.destroy());
-    throw error;
-  }
+  await settleTransaction<void>({
+    signal,
+    async run(done) {
+      await client.query('BEGIN', [], { signal });
+      done(await openJournal(client, step.namespace, signal));
+    },
+    commit: () => client.commit({ signal }),
+    rollback: () => client.rollback({ signal }),
+    retire: () => client.destroy(),
+  });
 }
 
 /** Resolve names in the space, as `SET LOCAL` does for a migration inside a transaction. */
