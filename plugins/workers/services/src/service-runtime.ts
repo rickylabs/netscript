@@ -8,6 +8,8 @@ import {
   type KvListOptions,
   type KvSetOptions,
   type WatchableKv,
+  type WatchPrefixOptions,
+  type WatchPrefixStream,
 } from '@netscript/kv';
 import {
   KvJobRegistry,
@@ -63,6 +65,19 @@ class LazyWorkersKvStore implements RegistryKvStore, WorkerIdempotencyKvStore {
       ...selector,
       prefix: toKvKey(selector.prefix),
     });
+  }
+
+  watchPrefix<TValue = unknown>(
+    prefix: readonly unknown[],
+    options?: WatchPrefixOptions,
+  ): WatchPrefixStream<TValue> {
+    const watch = this.#kv.then((kv) => kv.watchPrefix<TValue>(toKvKey(prefix), options));
+    const ready = watch.then((stream) => stream.ready);
+    void ready.catch(() => {});
+    const events = (async function* () {
+      yield* await watch;
+    })();
+    return Object.assign(events, { ready });
   }
 }
 

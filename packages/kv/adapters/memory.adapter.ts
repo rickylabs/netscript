@@ -27,6 +27,7 @@ import type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../types/common.ts';
 
@@ -359,23 +360,20 @@ export class MemoryKvAdapter implements WatchableKv {
    * @param options - Prefix watch options
    * @returns Async iterable of individual events
    */
-  async *watchPrefix<T = unknown>(
+  watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
+  ): WatchPrefixStream<T> {
+    return createWatchHandle((ready) => this.watchPrefixEvents<T>(prefix, options, ready));
+  }
+
+  /** Read the prefix changes and call `ready` once the watch misses no later write. */
+  private async *watchPrefixEvents<T>(
+    prefix: KvKey,
+    options: WatchPrefixOptions | undefined,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     this.assertOpen();
-
-    if (!options?.skipInitial) {
-      for await (const entry of this.list<T>({ prefix })) {
-        yield {
-          key: entry.key,
-          timestamp: new Date(),
-          type: 'set',
-          value: entry.value,
-          versionstamp: entry.versionstamp,
-        };
-      }
-    }
 
     const prefixStr = keyToString(prefix);
     const eventQueue: WatchEvent<T>[] = [];
@@ -391,8 +389,24 @@ export class MemoryKvAdapter implements WatchableKv {
       this.prefixWatchers.set(prefixStr, { prefix, handlers: new Set() });
     }
     this.prefixWatchers.get(prefixStr)!.handlers.add(handler);
+    ready();
 
     try {
+      if (!options?.skipInitial) {
+        const entries = await Array.fromAsync(this.list<T>({ prefix }));
+        const baseline = new Map(
+          entries.map(({ key, versionstamp }) => [keyToString(key), versionstamp]),
+        );
+        // A write during the read is in the baseline and in the queue: deliver it once.
+        const raced = eventQueue.splice(0).filter((event) =>
+          baseline.get(keyToString(event.key)) !== event.versionstamp
+        );
+        eventQueue.push(...raced);
+        for (const { key, value, versionstamp } of entries) {
+          yield { key, timestamp: new Date(), type: 'set', value, versionstamp };
+        }
+      }
+
       while (!options?.signal?.aborted && !this.closed) {
         if (eventQueue.length === 0) {
           let timeoutId: ReturnType<typeof setTimeout> | undefined;

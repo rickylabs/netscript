@@ -8,6 +8,7 @@ import type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../types/mod.ts';
 import { getKv, type SharedKvConfig } from './shared.ts';
@@ -48,8 +49,8 @@ class LazyKv implements WatchableKv {
   watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
-  ): AsyncIterable<WatchEvent<T>> {
-    return this.watchPrefixResolved<T>(prefix, options);
+  ): WatchPrefixStream<T> {
+    return createWatchHandle((ready) => this.watchPrefixResolved<T>(prefix, options, ready));
   }
 
   close(): Promise<void> {
@@ -74,34 +75,42 @@ class LazyKv implements WatchableKv {
     options: WatchOptions | undefined,
     ready: () => void,
   ): AsyncIterable<WatchEvent<T>[]> {
-    const handle = (await this.resolve()).watch<T>(keys, options);
-    const iterator = handle[Symbol.asyncIterator]();
-    try {
-      let pending = iterator.next();
-      if (handle.ready) {
-        // Observe both failures even if readiness rejects before the first batch.
-        void pending.catch(() => {});
-        // Readiness is a separate signal, not an iteration failure. A startup
-        // abort ends pending cleanly; a real failure is thrown by pending below.
-        await handle.ready.then(ready, () => {});
-      }
-      while (true) {
-        const result = await pending;
-        if (result.done) break;
-        if (!handle.ready) ready();
-        yield result.value;
-        pending = iterator.next();
-      }
-    } finally {
-      await iterator.return?.();
-    }
+    yield* forwardWatch((await this.resolve()).watch<T>(keys, options), ready);
   }
 
   private async *watchPrefixResolved<T>(
     prefix: KvKey,
-    options?: WatchPrefixOptions,
+    options: WatchPrefixOptions | undefined,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
-    yield* (await this.resolve()).watchPrefix<T>(prefix, options);
+    yield* forwardWatch((await this.resolve()).watchPrefix<T>(prefix, options), ready);
+  }
+}
+
+/** Forward iteration and readiness; without an inner signal the first item is readiness. */
+async function* forwardWatch<T>(
+  handle: AsyncIterable<T> & { readonly ready?: Promise<void> },
+  ready: () => void,
+): AsyncIterable<T> {
+  const iterator = handle[Symbol.asyncIterator]();
+  try {
+    let pending = iterator.next();
+    if (handle.ready) {
+      // Observe both failures even if readiness rejects before the first batch.
+      void pending.catch(() => {});
+      // Readiness is a separate signal, not an iteration failure. A startup
+      // abort ends pending cleanly; a real failure is thrown by pending below.
+      await handle.ready.then(ready, () => {});
+    }
+    while (true) {
+      const result = await pending;
+      if (result.done) break;
+      if (!handle.ready) ready();
+      yield result.value;
+      pending = iterator.next();
+    }
+  } finally {
+    await iterator.return?.();
   }
 }
 

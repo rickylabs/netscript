@@ -343,9 +343,28 @@ endpoints to seed, trigger and inspect runs.
     { name: "GET /api/v1/workers/executions?limit=10", type: "history", desc: "Recent executions and outcomes (KV-backed execution state)." },
     { name: "GET /api/v1/workers/tasks", type: "list", desc: "Task registry view (polyglot defineTask entries)." },
     { name: "POST /api/v1/workers/seed", type: "seed", desc: "Seed the workers store with the registered jobs." },
-    { name: "GET /api/v1/workers/subscribe", type: "SSE", desc: "Server-sent-events stream of execution updates (KV-watch)." }
+    { name: "GET /api/v1/workers/subscribe", type: "SSE", desc: "Server-sent events: the current definitions and executions, then each change." }
   ]
 }) }}
+
+### Follow executions live
+
+`GET /api/v1/workers/subscribe` stays open and sends one event for each change of an execution. The
+query parameters `topic`, `jobId` and `concept` (`job` or `task`, default `job`) narrow the stream.
+
+{{ comp.apiTable({
+  caption: "Events of the subscribe stream, in the order they arrive",
+  rows: [
+    { name: "heartbeat", type: "event", desc: "Confirms the subscription. Repeats after 30 seconds without another event, so that proxies keep the connection open." },
+    { name: "jobs / tasks", type: "event", desc: "The registered definitions that match the filters, without their payload validators." },
+    { name: "executions", type: "event", desc: "The latest 100 executions that match the filters." },
+    { name: "execution.updated", type: "event", desc: "An execution was created or changed. data holds the full record." },
+    { name: "execution.deleted", type: "event", desc: "An execution that this stream has sent was removed. data holds its id." }
+  ]
+}) }}
+
+An execution that changes while the snapshot is read can appear in both. Its last event always holds
+the stored state.
 
 Each `*.ts` handler file in the jobs directory (`workers/jobs` by default) compiles into one
 generated registry, `.netscript/generated/plugin-workers/job-registry.ts`, keyed by filename:

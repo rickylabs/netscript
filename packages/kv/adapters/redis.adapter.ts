@@ -33,6 +33,7 @@ import type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../types/common.ts';
 
@@ -580,9 +581,18 @@ export class RedisKvAdapter implements WatchableKv {
    * @param options - Prefix watch options
    * @returns Async iterable of individual events
    */
-  async *watchPrefix<T = unknown>(
+  watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
+  ): WatchPrefixStream<T> {
+    return createWatchHandle((ready) => this.watchPrefixEvents<T>(prefix, options, ready));
+  }
+
+  /** Read the prefix changes and call `ready` once the watch misses no later write. */
+  private async *watchPrefixEvents<T>(
+    prefix: KvKey,
+    options: WatchPrefixOptions | undefined,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     this.requireWatch();
     if (options?.signal?.aborted) return;
@@ -618,6 +628,7 @@ export class RedisKvAdapter implements WatchableKv {
       throw error;
     }
     try {
+      if (!options?.skipInitial) ready();
       for await (const entry of this.scanPrefix<T>(prefix)) {
         const keyStr = keyToString(entry.key);
         const versionstamp = entry.versionstamp ?? generateVersionstamp();
@@ -638,6 +649,9 @@ export class RedisKvAdapter implements WatchableKv {
       // skipInitial suppresses the baseline only, never a subscribed change.
       if (options?.skipInitial) {
         for (const key of startupKeys) knownVersions.delete(key);
+        // Not earlier: a write that the scan records before its notification
+        // arrives belongs to the baseline and is never delivered as a change.
+        ready();
       }
       initializing = false;
       startupKeys.clear();

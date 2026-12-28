@@ -35,6 +35,7 @@ export type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from './types/mod.ts';
 

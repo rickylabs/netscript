@@ -48,6 +48,7 @@ export type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from './types/mod.ts';
 export { KvClosedError, KvConnectionError, KvError } from './application/errors.ts';

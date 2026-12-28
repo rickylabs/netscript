@@ -1,131 +1,87 @@
 import { withEventMeta } from '@orpc/server';
-import {
-  DEFAULT_TOPIC,
-  type ExecutionRecord,
-  SSEEventTypes,
-} from '@netscript/plugin-workers-core/runtime';
-import { getKv } from '@netscript/kv';
+import { DEFAULT_TOPIC, SSEEventTypes } from '@netscript/plugin-workers-core/runtime';
 import { getWorkersRuntime, router, type WorkersHandlers } from './router-context.ts';
+
+/** Longest silence on an open stream: proxies close a connection that sends nothing. */
+const HEARTBEAT_INTERVAL_MS = 30_000;
+const RETRY_MS = 5000;
 
 export const subscribeHandlers: WorkersHandlers<'subscribe' | 'listTopics'> = {
   subscribe: router.subscribe.handler(async function* (
     { input, lastEventId, signal, context },
   ) {
     const { executionState: execState, jobRegistry, taskRegistry } = getWorkersRuntime(context);
-    const kv = await getKv();
     let eventId = lastEventId ? parseInt(lastEventId, 10) : 0;
     const topicFilter = input?.topic;
     const jobIdFilter = input?.jobId;
     const concept = input?.concept || 'job';
-
-    yield withEventMeta(
-      {
-        type: SSEEventTypes.heartbeat,
-        data: { connected: true, topic: topicFilter || 'all', concept },
-        timestamp: new Date().toISOString(),
-      },
-      { id: String(++eventId), retry: 5000 },
-    );
-
-    if (concept === 'task') {
-      const tasks = await taskRegistry.list();
-      const filteredTasks = topicFilter
-        ? tasks.filter((t) => (t.topic || DEFAULT_TOPIC) === topicFilter)
-        : tasks;
-      yield withEventMeta(
-        {
-          type: SSEEventTypes.tasks,
-          data: { tasks: filteredTasks },
-          timestamp: new Date().toISOString(),
-        },
-        { id: String(++eventId), retry: 5000 },
+    const matchesTopic = (entry: { readonly topic?: string }) =>
+      !topicFilter || (entry.topic || DEFAULT_TOPIC) === topicFilter;
+    const message = (type: string, data: unknown, id?: string) =>
+      withEventMeta(
+        { type, data, timestamp: new Date().toISOString(), ...(id === undefined ? {} : { id }) },
+        { id: String(++eventId), retry: RETRY_MS },
       );
-    } else {
-      const jobs = await jobRegistry.list();
-      const filteredJobs = topicFilter
-        ? jobs.filter((j) => (j.topic || DEFAULT_TOPIC) === topicFilter)
-        : jobs;
-      yield withEventMeta(
-        {
-          type: SSEEventTypes.jobs,
-          data: { jobs: filteredJobs },
-          timestamp: new Date().toISOString(),
-        },
-        { id: String(++eventId), retry: 5000 },
-      );
-    }
 
-    let executions = topicFilter
-      ? await execState.listByTopic(topicFilter, { limit: 100, concept })
-      : await execState.listAll({ limit: 100, concept });
+    yield message(SSEEventTypes.heartbeat, {
+      connected: true,
+      topic: topicFilter || 'all',
+      concept,
+    });
 
-    if (jobIdFilter) {
-      executions = executions.filter((e) => e.jobId === jobIdFilter);
-    }
-
-    yield withEventMeta(
-      {
-        type: SSEEventTypes.executions,
-        data: { executions },
-        timestamp: new Date().toISOString(),
-      },
-      { id: String(++eventId), retry: 5000 },
-    );
-
-    const watchPrefix = ['__kvdex__', 'executions', '__id__'] as const;
-
-    const HEARTBEAT_INTERVAL = 30000;
-    let lastHeartbeat = Date.now();
-
+    // The watch is active before the snapshots are read, so no change falls between them.
+    const changes = await execState.watchExecutions({ signal });
     try {
-      for await (
-        const event of kv.watchPrefix<ExecutionRecord>(watchPrefix, {
-          signal,
-          skipInitial: true,
-          pollInterval: 500,
-        })
-      ) {
-        if (signal?.aborted) break;
+      if (concept === 'task') {
+        const tasks = (await taskRegistry.list()).filter(matchesTopic);
+        yield message(SSEEventTypes.tasks, { tasks: tasks.map(withoutPayloadSchema) });
+      } else {
+        const jobs = (await jobRegistry.list()).filter(matchesTopic);
+        yield message(SSEEventTypes.jobs, { jobs: jobs.map(withoutPayloadSchema) });
+      }
 
-        const execution = event.value;
-        if (!execution) continue;
+      let executions = topicFilter
+        ? await execState.listByTopic(topicFilter, { limit: 100, concept })
+        : await execState.listAll({ limit: 100, concept });
+      if (jobIdFilter) executions = executions.filter((e) => e.jobId === jobIdFilter);
+      yield message(SSEEventTypes.executions, { executions });
 
-        if (concept && execution.concept !== concept) continue;
-        if (topicFilter && (execution.topic ?? DEFAULT_TOPIC) !== topicFilter) continue;
-        if (jobIdFilter && execution.jobId !== jobIdFilter) continue;
-
-        const sseEventType = event.type === 'delete'
-          ? SSEEventTypes.executionDeleted
-          : SSEEventTypes.executionUpdated;
-
-        yield withEventMeta(
-          {
-            type: sseEventType,
-            data: execution,
-            timestamp: new Date().toISOString(),
-            id: execution.id,
-          },
-          { id: String(++eventId), retry: 5000 },
-        );
-
-        const now = Date.now();
-        if (now - lastHeartbeat >= HEARTBEAT_INTERVAL) {
-          yield withEventMeta(
-            {
-              type: SSEEventTypes.heartbeat,
-              data: { timestamp: new Date().toISOString() },
-              timestamp: new Date().toISOString(),
-            },
-            { id: String(++eventId), retry: 5000 },
-          );
-          lastHeartbeat = now;
+      // A deleted record can no longer be matched against the filters, so the stream reports
+      // only the removal of executions that this subscriber has received.
+      const reported = new Set(executions.map((execution) => execution.id));
+      let sentAt = Date.now();
+      let next = changes.next();
+      while (true) {
+        const result = await settledWithin(next, sentAt + HEARTBEAT_INTERVAL_MS - Date.now());
+        if (!result) {
+          yield message(SSEEventTypes.heartbeat, { timestamp: new Date().toISOString() });
+          sentAt = Date.now();
+          continue;
         }
+        if (result.done) return;
+
+        const change = result.value;
+        if (change.type === 'deleted') {
+          if (reported.delete(change.executionId)) {
+            yield message(
+              SSEEventTypes.executionDeleted,
+              { id: change.executionId },
+              change.executionId,
+            );
+            sentAt = Date.now();
+          }
+        } else if (
+          change.execution.concept === concept && matchesTopic(change.execution) &&
+          (!jobIdFilter || change.execution.jobId === jobIdFilter)
+        ) {
+          reported.add(change.executionId);
+          yield message(SSEEventTypes.executionUpdated, change.execution, change.executionId);
+          sentAt = Date.now();
+        }
+        next = changes.next();
       }
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
-        return;
-      }
-      throw error;
+    } finally {
+      await changes.return();
     }
   }),
 
@@ -160,3 +116,20 @@ export const subscribeHandlers: WorkersHandlers<'subscribe' | 'listTopics'> = {
     return { topics };
   }),
 };
+
+/** The validator of a payload is a runtime object of the service, not a part of the definition. */
+function withoutPayloadSchema<T extends object>(definition: T): Omit<T, 'payloadSchema'> {
+  const { payloadSchema: _payloadSchema, ...rest } = definition as T & { payloadSchema?: unknown };
+  return rest;
+}
+
+/** Waits for `read`, or returns `undefined` after `ms`. The read itself stays pending. */
+async function settledWithin<T>(read: Promise<T>, ms: number): Promise<T | undefined> {
+  const idle = Promise.withResolvers<undefined>();
+  const timer = setTimeout(() => idle.resolve(undefined), Math.max(0, ms));
+  try {
+    return await Promise.race([read, idle.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

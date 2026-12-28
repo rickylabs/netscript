@@ -178,6 +178,26 @@ listener registration in memory, or the first native Deno KV frame. Startup fail
 readiness and iteration. A watch aborted before readiness rejects `ready` with `AbortError`.
 Third-party adapters may return a plain async iterable without this promise.
 
+Prefix watches expose `ready` too. To combine a listing with the changes that follow it, start the
+watch with `skipInitial: true` and read the listing after `ready`:
+
+```ts
+import { getKv } from '@netscript/kv';
+
+const kv = await getKv();
+const watch = kv.watchPrefix<{ status: string }>(['orders'], { skipInitial: true });
+const changes = watch[Symbol.asyncIterator]();
+const next = changes.next();
+await watch.ready;
+
+for await (const order of kv.list<{ status: string }>({ prefix: ['orders'] })) {
+  console.log(order.key, order.value.status);
+}
+console.log(await next);
+```
+
+Each write after `ready` arrives as a change. A write that races the listing may appear in both.
+
 When `createLazyKv` wraps an adapter without `ready`, its promise resolves on the first delivered
 batch. A readiness rejection alone never becomes an iteration error: startup abort completes
 cleanly, while an actual adapter failure still rejects iteration.

@@ -1,4 +1,11 @@
-import type { AtomicCheck, AtomicMutation, AtomicResult, KvSetOptions } from '@netscript/kv';
+import type {
+  AtomicCheck,
+  AtomicMutation,
+  AtomicResult,
+  KvSetOptions,
+  WatchPrefixOptions,
+  WatchPrefixStream,
+} from '@netscript/kv';
 
 /** Deno KV-compatible list selector. */
 export type KvListSelector = Readonly<{
@@ -26,6 +33,11 @@ export interface RegistryKvStore {
   delete(key: readonly unknown[]): Promise<unknown>;
   /** List KV entries by selector. */
   list<TValue>(selector: KvListSelector): AsyncIterable<KvEntry<TValue>>;
+  /** Watch the entries under a prefix when supported. */
+  watchPrefix?<TValue>(
+    prefix: readonly unknown[],
+    options?: WatchPrefixOptions,
+  ): WatchPrefixStream<TValue>;
 }
 
 /** Registry adapter options. */

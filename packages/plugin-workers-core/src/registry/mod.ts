@@ -31,4 +31,14 @@ export type {
   RegistryOptions,
 } from './registry-options.ts';
 
-export type { AtomicCheck, AtomicMutation, AtomicResult, KvKey, KvSetOptions } from '@netscript/kv';
+export type {
+  AtomicCheck,
+  AtomicMutation,
+  AtomicResult,
+  KvKey,
+  KvSetOptions,
+  WatchEvent,
+  WatchOptions,
+  WatchPrefixOptions,
+  WatchPrefixStream,
+} from '@netscript/kv';

@@ -67,6 +67,21 @@ export type WatchStream<T = unknown> = AsyncIterable<WatchEvent<T>[]> & {
 };
 
 /**
+ * A prefix watch with optional readiness.
+ *
+ * First-party adapters provide `ready`. Start iteration before awaiting it;
+ * subscriptions are lazy. With `skipInitial: true`, it resolves once every
+ * later write under the prefix is a change for this watch. State read after
+ * that point leaves no gap to the watched changes, although a write that races
+ * the read may appear in both. Without `skipInitial`, the watch delivers the
+ * current entries itself. Startup failure or an early abort rejects readiness.
+ * Third-party adapters may return a plain async iterable.
+ */
+export type WatchPrefixStream<T = unknown> = AsyncIterable<WatchEvent<T>> & {
+  readonly ready?: Promise<void>;
+};
+
+/**
  * Options for `KvStore.set()`.
  */
 export interface KvSetOptions {

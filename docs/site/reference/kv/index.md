@@ -77,6 +77,7 @@ The shared singleton resolves a provider once, detecting it from the environment
 | `WatchEvent`         | interface | `interface WatchEvent<T>`                           | Event emitted when an observed key changes. |
 | `WatchOptions`       | interface | `interface WatchOptions`                            | Options for `WatchableKv.watch()`.          |
 | `WatchPrefixOptions` | interface | `interface WatchPrefixOptions extends WatchOptions` | Options for `WatchableKv.watchPrefix()`.    |
+| `WatchPrefixStream`  | type alias | `type WatchPrefixStream<T>`                        | Prefix watch with an optional `ready` promise. |
 
 ### Current state followed by changes
 
@@ -95,10 +96,16 @@ state, not event payload or stamp order; unchanged state produces no frame.
 First-party handles provide an optional `ready` promise. Start iteration before awaiting it;
 subscriptions are lazy. Redis resolves it on SUBSCRIBE acknowledgement, memory on listener
 registration, and Deno KV on the first native frame. Startup failure or abort before readiness
-rejects the promise. Third-party adapters may return an iterable without `ready`. Prefix watches
-retain their existing `skipInitial` and discovery semantics. `createLazyKv` uses the first delivered
-batch as readiness when its inner adapter has no promise. A readiness rejection alone does not make
-iteration throw; iteration retains the inner adapter's completion or error behavior.
+rejects the promise. Third-party adapters may return an iterable without `ready`. `createLazyKv`
+uses the first delivered batch as readiness when its inner adapter has no promise. A readiness
+rejection alone does not make iteration throw; iteration retains the inner adapter's completion or
+error behavior.
+
+### A listing followed by changes
+
+`watchPrefix` exposes `ready` as well. Pass `skipInitial: true`, start iteration, await `ready`, and
+list the prefix after that. Each write after `ready` arrives as a change, and a write that races the
+listing may appear in both. Without `skipInitial`, the watch delivers the current entries itself.
 
 ## `@netscript/kv/quota`
 

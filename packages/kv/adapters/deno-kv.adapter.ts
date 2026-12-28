@@ -21,6 +21,7 @@ import type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../types/common.ts';
 
@@ -351,15 +352,24 @@ export class DenoKvAdapter implements WatchableKv {
    * @param options - Prefix watch options
    * @returns Async iterable of individual events
    */
-  async *watchPrefix<T = unknown>(
+  watchPrefix<T = unknown>(
     prefix: KvKey,
     options?: WatchPrefixOptions,
+  ): WatchPrefixStream<T> {
+    return createWatchHandle((ready) => this.watchPrefixEvents<T>(prefix, options, ready));
+  }
+
+  /** Read the prefix changes and call `ready` once the watch misses no later write. */
+  private async *watchPrefixEvents<T>(
+    prefix: KvKey,
+    options: WatchPrefixOptions | undefined,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     const kv = await this.ensureOpen();
     const pollInterval = options?.pollInterval ?? 1000;
 
     if (options?.skipInitial) {
-      yield* this.watchPrefixLightweight<T>(kv, prefix, pollInterval, options);
+      yield* this.watchPrefixLightweight<T>(kv, prefix, pollInterval, options, ready);
       return;
     }
 
@@ -376,6 +386,7 @@ export class DenoKvAdapter implements WatchableKv {
         versionstamp: entry.versionstamp,
       });
     }
+    ready();
 
     for (const { key, value, versionstamp } of knownKeys.values()) {
       yield {
@@ -514,24 +525,27 @@ export class DenoKvAdapter implements WatchableKv {
    * @param prefix - Prefix being observed
    * @param pollInterval - Poll cadence in milliseconds
    * @param options - Prefix watch options
+   * @param ready - Called once the baseline is recorded
    * @returns Async iterable of discovered changes
    */
   private async *watchPrefixLightweight<T>(
     kv: Deno.Kv,
     prefix: KvKey,
     pollInterval: number,
-    options?: WatchPrefixOptions,
+    options: WatchPrefixOptions,
+    ready: () => void,
   ): AsyncIterable<WatchEvent<T>> {
     const knownVersions = new Map<string, string | null>();
 
     for await (const entry of kv.list<T>({ prefix })) {
       knownVersions.set(keyToString(entry.key as KvKey), entry.versionstamp);
     }
+    ready();
 
-    while (!options?.signal?.aborted) {
+    while (!options.signal?.aborted) {
       await delay(pollInterval);
 
-      if (options?.signal?.aborted) {
+      if (options.signal?.aborted) {
         break;
       }
 

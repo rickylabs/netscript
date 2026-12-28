@@ -1,4 +1,10 @@
 import { executionRetentionRemaining, validateRetentionDays } from './execution-retention.ts';
+import { EXECUTION_PREFIX, executionKey } from './execution-keys.ts';
+import {
+  type ExecutionChange,
+  watchExecutionRecords,
+  type WatchExecutionsOptions,
+} from './execution-watch.ts';
 import type { KvKey } from '@netscript/kv';
 import { DEFAULT_TOPIC, ExecutionRecordSchema } from '../domain/mod.ts';
 import type {
@@ -6,8 +12,6 @@ import type {
   TriggerType as DomainTriggerType,
 } from '../domain/constants.ts';
 import type { RegistryKvStore } from '../registry/mod.ts';
-
-const EXECUTION_PREFIX = ['workers', 'executions'] as const;
 
 /** Execution concept discriminator. */
 export type ExecutionConcept = 'job' | 'task';
@@ -249,7 +253,7 @@ export class KvExecutionState {
 
   /** Reads an execution by id. */
   async get(executionId: string): Promise<ExecutionRecord | null> {
-    const entry = await this.#kv.get<ExecutionRecord>([...EXECUTION_PREFIX, executionId]);
+    const entry = await this.#kv.get<ExecutionRecord>(executionKey(executionId));
     return entry?.value ?? null;
   }
 
@@ -316,11 +320,38 @@ export class KvExecutionState {
     return (await this.listByStatus(status, { concept })).length;
   }
 
+  /**
+   * Watches the stored executions, whichever process writes them.
+   *
+   * The promise resolves once the watch is active, so records read after that leave no gap to the
+   * changes. A change that races such a read can appear in both. A store that polls reports only
+   * the latest state when a record changes several times between two scans.
+   *
+   * @example
+   * ```ts
+   * import { KvExecutionState } from '@netscript/plugin-workers-core/state';
+   * import { MemoryKvAdapter } from '@netscript/kv';
+   * await using kv = new MemoryKvAdapter();
+   * const state = new KvExecutionState({ kv });
+   * const changes = await state.watchExecutions();
+   * await state.create({ jobId: 'import', triggeredBy: 'manual' });
+   * for await (const change of changes) {
+   *   console.log(change.type, change.executionId);
+   *   break;
+   * }
+   * ```
+   */
+  watchExecutions(
+    options: WatchExecutionsOptions = {},
+  ): Promise<AsyncGenerator<ExecutionChange, void, void>> {
+    return watchExecutionRecords(this.#kv, options);
+  }
+
   /** Deletes an execution by id. */
   async delete(executionId: string): Promise<boolean> {
     const current = await this.get(executionId);
     if (!current) return false;
-    await this.#kv.delete([...EXECUTION_PREFIX, executionId]);
+    await this.#kv.delete(executionKey(executionId));
     this.#onMutation?.({ type: 'deleted', execution: current });
     return true;
   }
@@ -358,7 +389,7 @@ export class KvExecutionState {
     ) {
       scanned++;
       if (!entry.value) continue;
-      const key: KvKey = [...EXECUTION_PREFIX, entry.value.id];
+      const key = executionKey(entry.value.id);
       this.#cleanupStart = [...key, ''];
       const remaining = await executionRetentionRemaining(
         entry.value,
@@ -404,12 +435,12 @@ export class KvExecutionState {
   async #save(record: ExecutionRecord, type: 'created' | 'updated'): Promise<void> {
     const expireIn = await this.#remainingRetention(record);
     if (expireIn !== undefined && expireIn <= 0) {
-      await this.#kv.delete([...EXECUTION_PREFIX, record.id]);
+      await this.#kv.delete(executionKey(record.id));
       this.#onMutation?.({ type: 'deleted', execution: record });
       return;
     } else {
       await this.#kv.set(
-        [...EXECUTION_PREFIX, record.id],
+        executionKey(record.id),
         record,
         expireIn === undefined ? undefined : { expireIn },
       );
