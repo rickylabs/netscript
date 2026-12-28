@@ -1,0 +1,9 @@
+.ns-facts {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  & .ns-facts__row {
+    border-color: var(--ns-tactile-groove-dark);
+  }
+  & .ns-facts__row[data-strong='true'] {
+    color: var(--ns-tactile-text-strong);
+  }
+}

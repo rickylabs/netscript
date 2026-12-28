@@ -88,7 +88,7 @@
   }
 }
 
-.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
+.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4 of .ns-stats-grid__card) > .ns-stats-grid__sparkline) {
   align-items: start;
 
   @container (width >= 64rem) {

@@ -1,0 +1,10 @@
+.ns-markdown {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  --ns-fg: var(--ns-tactile-text-body);
+  & :is(h1,h2,h3,h4) {
+    color: var(--ns-tactile-text-strong);
+  }
+  & blockquote {
+    border-color: var(--ns-tactile-edge-control);
+  }
+}
