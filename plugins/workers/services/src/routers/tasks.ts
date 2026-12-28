@@ -4,7 +4,15 @@ import {
   type TaskMessage,
 } from '@netscript/plugin-workers-core/runtime';
 import { notFound, validationFailed } from '@netscript/contracts';
-import { getTaskQueue, getWorkersRuntime, router, type WorkersHandlers } from './router-context.ts';
+import {
+  findReceipt,
+  getTaskQueue,
+  getWorkersRuntime,
+  rejectReusedKey,
+  router,
+  toRunReceipt,
+  type WorkersHandlers,
+} from './router-context.ts';
 
 export const taskHandlers: WorkersHandlers<
   | 'listTasks'
@@ -56,31 +64,50 @@ export const taskHandlers: WorkersHandlers<
       });
     }
 
-    const { taskRegistry: registry } = getWorkersRuntime(context);
+    const { taskRegistry: registry, idempotency } = getWorkersRuntime(context);
+    const trigger = {
+      concept: 'task',
+      targetId: taskId,
+      idempotencyKey: input.idempotencyKey,
+      payload: input.payload,
+    } as const;
+    const earlier = await findReceipt(idempotency, trigger, errors);
+    if (earlier) return { taskId, triggered: true, ...earlier };
+
     const task = await registry.get(taskId);
 
     if (!task) {
       notFound({ errors, path, resourceId: taskId });
     }
 
-    const taskMessage: TaskMessage = {
-      taskId,
-      topic: task.topic ?? DEFAULT_TOPIC,
-      triggeredBy: 'api',
-      triggeredAt: new Date().toISOString(),
-      payload: input.payload,
-      priority: input.priority ?? 50,
-      correlationId: input.correlationId,
-      delay: input.delay,
-    };
+    const receipt = await idempotency.acceptTrigger(
+      trigger,
+      async ({ executionId, acceptedAt, acceptedUntil }) => {
+        const taskMessage: TaskMessage = {
+          taskId,
+          topic: task.topic ?? DEFAULT_TOPIC,
+          triggeredBy: 'api',
+          triggeredAt: acceptedAt,
+          payload: input.payload,
+          idempotencyKey: input.idempotencyKey,
+          executionId,
+          acceptedUntil,
+          priority: input.priority ?? 50,
+          correlationId: input.correlationId,
+          traceparent: input.traceparent,
+          tracestate: input.tracestate,
+          delay: input.delay,
+        };
+        await getTaskQueue().enqueue(taskMessage, {
+          delay: input.delay,
+          priority: input.priority,
+        });
+      },
+      { delayMs: input.delay },
+    );
+    if (!receipt) rejectReusedKey(errors);
 
-    const queue = getTaskQueue();
-    await queue.enqueue(taskMessage, {
-      delay: input.delay,
-      priority: input.priority,
-    });
-
-    return { taskId, triggered: true };
+    return { taskId, triggered: true, ...toRunReceipt(receipt) };
   }),
 
   listTaskExecutions: router.listTaskExecutions.handler(async ({ input, context }) => {

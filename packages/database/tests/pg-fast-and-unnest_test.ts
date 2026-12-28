@@ -10,6 +10,9 @@ import {
   appendPostgresCommandAudit,
   appendPostgresCommandOutbox,
 } from '../src/commands/adapters/postgres-command-rows.ts';
+import { postgresCommandTables } from '../src/commands/adapters/postgres-command-tables.ts';
+
+const tables = postgresCommandTables(undefined);
 
 function recordingClient(errorOnExecute?: unknown): {
   readonly client: PostgresCommandClient;
@@ -36,7 +39,7 @@ function recordingClient(errorOnExecute?: unknown): {
 
 Deno.test('appendPostgresCommandAudit issues zero queries on empty arrays and one unnest batch for N rows', async () => {
   const empty = recordingClient();
-  await appendPostgresCommandAudit(empty.client, []);
+  await appendPostgresCommandAudit(empty.client, tables, []);
   assertEquals(empty.calls.length, 0);
 
   const batch = recordingClient();
@@ -73,7 +76,7 @@ Deno.test('appendPostgresCommandAudit issues zero queries on empty arrays and on
     },
   ];
 
-  await appendPostgresCommandAudit(batch.client, records);
+  await appendPostgresCommandAudit(batch.client, tables, records);
   assertEquals(batch.calls.length, 1);
   const call = batch.calls[0];
   assertStringIncludes(call.sql, 'INSERT INTO netscript_command_audit');
@@ -89,14 +92,14 @@ Deno.test('appendPostgresCommandAudit issues zero queries on empty arrays and on
 
   const failing = recordingClient(new Error('audit write failed'));
   await assertRejects(
-    () => appendPostgresCommandAudit(failing.client, records),
+    () => appendPostgresCommandAudit(failing.client, tables, records),
     CommandStoreError,
   );
 });
 
 Deno.test('appendPostgresCommandOutbox issues zero queries on empty arrays and one unnest batch for N rows', async () => {
   const empty = recordingClient();
-  await appendPostgresCommandOutbox(empty.client, []);
+  await appendPostgresCommandOutbox(empty.client, tables, []);
   assertEquals(empty.calls.length, 0);
 
   const batch = recordingClient();
@@ -131,7 +134,7 @@ Deno.test('appendPostgresCommandOutbox issues zero queries on empty arrays and o
     },
   ];
 
-  await appendPostgresCommandOutbox(batch.client, records);
+  await appendPostgresCommandOutbox(batch.client, tables, records);
   assertEquals(batch.calls.length, 1);
   const call = batch.calls[0];
   assertStringIncludes(call.sql, 'INSERT INTO netscript_command_outbox');

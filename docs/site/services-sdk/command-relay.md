@@ -83,12 +83,112 @@ a second outbox polling loop in a worker or browser.
 `counter.changed` row from the command example needs a saga that handles `counter.changed` with the
 payload `{ value: string }`.
 
-To start a job or task directly, use `createWorkerCommandOutboxSink` from
-`@netscript/plugin-workers-core/integration/commands`. There `topic` selects the registered branded
-job or task target. NetScript does not ship a client for that sink. A consumer-provided
-`WorkerCommandClientPort` must implement the existing explicit worker acceptance protocol. A bare
-queue acknowledgement or HTTP status is insufficient.
-See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink).
+## Send saga commands to the workers service
+
+A saga with `.durableWorkerCommands()` writes its worker commands to
+`netscript_command_outbox` in the schema of the sagas database space. A connection finds tables
+outside its `search_path` only by schema, so pass that schema to the store. `nsSagasSpace.namespace`
+from `@netscript/plugin-sagas/database/postgres` holds the name.
+
+`createWorkerCommandOutboxSink` maps each `topic` to one registered job or task, and
+`createWorkerCommandClient` connects it to a [typed workers client](/background-processing/workers/#trigger-a-job-from-a-typed-client).
+This process runs the recovery relay, which owns its own loop:
+
+```ts
+import { createServiceClient } from '@netscript/sdk/client';
+import {
+  createPostgresCommandClient,
+  createPostgresCommandOutboxRelayStore,
+} from '@netscript/database/commands/postgres';
+import { nsSagasSpace } from '@netscript/plugin-sagas/database/postgres';
+import { workersContract } from '@netscript/plugin-workers/contracts';
+import { defineJob } from '@netscript/plugin-workers-core';
+import {
+  createWorkerCommandClient,
+  createWorkerCommandOutboxSink,
+} from '@netscript/plugin-workers-core/integration/commands';
+import { runCommandRelay } from '@netscript/service/commands/relay';
+
+const sendInvoice = defineJob('send-invoice').entrypoint('./jobs/send-invoice.ts').build();
+
+const commands = createPostgresCommandClient({
+  connectionString: Deno.env.get('DATABASE_URL') ?? 'postgres://postgres:postgres@127.0.0.1:5432/app',
+});
+const sink = createWorkerCommandOutboxSink({
+  id: 'workers',
+  targets: new Map([['invoice', { kind: 'job' as const, id: sendInvoice.id }]]),
+  workers: createWorkerCommandClient(
+    createServiceClient({
+      contract: workersContract,
+      serviceName: 'workers-api',
+      routerName: 'workers',
+    }),
+  ),
+});
+
+export async function relaySagaCommands(signal: AbortSignal): Promise<void> {
+  try {
+    await runCommandRelay({
+      store: createPostgresCommandOutboxRelayStore(commands.transactions, {
+        transactionTimeoutMs: 5000,
+        schema: nsSagasSpace.namespace,
+        recovery: true,
+        root: commands.root,
+      }),
+      sinks: new Map([[sink.id, sink]]),
+      signal,
+    });
+  } finally {
+    await commands.close();
+  }
+}
+```
+
+The sink sends the outbox `dedupeKey` as the `idempotencyKey` of the trigger. When the relay sends a
+command again, the workers service answers with the same `runId` and `acceptedAt`, and the job runs
+once. The outbox row stores both as `acceptance_identity` and `accepted_at`; read the run with
+[`getExecution`](/reference/workers/#trigger-procedures-rpc-routes). A key has to stay with one
+payload: the workers service refuses the same key with another payload.
+
+`createWorkerCommandClient` reads the answer of the workers service, and the relay acts on it:
+
+| Answer | Failure class | The relay |
+| --- | --- | --- |
+| `triggered: true` with a run id and a valid time | None | Marks the command as published. |
+| HTTP 400 or 422 | `rejected` | Tries again after a delay. The third failure ends the delivery. |
+| HTTP 401 or 403 | `misconfigured` | Ends the delivery. |
+| HTTP 404 or 429, or a job whose payload schema the API has not loaded | `unavailable` | Tries again after a delay. The third failure ends the delivery. |
+| Anything else: a timeout, a lost connection, another HTTP 5xx, an incomplete receipt | `timeout` or `invalid_response` | Keeps the command and sends it again under the same key when the lease ends. |
+
+In the last case the workers service may have taken the command, so the relay reports neither
+success nor failure. `maxFailures` sets the number of failures that end a delivery. No error text of
+the workers service reaches the outbox or the log.
+
+`netscript db migrate` adds the columns, checks and indexes for `recovery: true` to the outbox of
+the sagas plugin. [Outbox migrations](/reference/sagas/#outbox-migrations) lists the locks they take.
+
+### Plan for an outage
+
+The relay repeats a command without an answer three times, once for each lease. Then it parks the
+command and calls `onAlert('parked', id)` with the id of the row. By default that is a warning in the
+log. The row stays in the outbox. `maxRecoveries` sets the number of repetitions: with the default
+lease of 30 seconds, 2880 covers an outage of one day.
+
+Send a parked command again when the workers service answers. The same key gives the same run, so the
+job does not run twice:
+
+```sql
+UPDATE ns_sagas.netscript_command_outbox
+SET parked_at = NULL, recovery_count = 0
+WHERE id = 'message-id';
+```
+
+The workers service remembers a key for seven days. Afterwards the same command starts a new run, so
+look for the result of the job before you send an older command again. Set `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`
+to more than the longest time a command can wait, including outages of the relay and parked commands.
+
+A command keeps its key, also when its run failed. To try the work again on purpose, commit a new
+saga transition that sends the command. It gets a new key and a new run.
 
 ## Follow the three boundaries
 
@@ -96,7 +196,7 @@ See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink)
 | --- | --- | --- |
 | Command returns `applied` or `replayed` | Business mutation, receipt (when keyed), audit and outbox intent | Sink acceptance and external effect |
 | Sagas sink accepts | The message is in the sagas queue | Saga transition and its effects |
-| Checked worker sink accepts | Worker identity and acceptance time, according to its documented durable boundary | Job success and remote receiver effect |
+| Checked worker sink accepts | The receipt with run id and acceptance time, and the message in the worker queue | Job success and remote receiver effect |
 | Relay settlement succeeds | Published marker and normalized acceptance in the same live-token write | Receiver effect; saga or job may still fail |
 
 Publication precedes settlement. A crash after sink acceptance but before outbox settlement can

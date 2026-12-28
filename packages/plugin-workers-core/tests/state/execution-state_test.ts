@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { MemoryKvAdapter } from '@netscript/kv';
 import type { KvEntry, KvListSelector, RegistryKvStore } from '../../src/registry/mod.ts';
 import { type ExecutionMutationHook, KvExecutionState } from '../../src/state/mod.ts';
 
@@ -59,3 +60,31 @@ function createMemoryKvStore(): RegistryKvStore {
 function startsWith(key: readonly unknown[], prefix: readonly unknown[]): boolean {
   return prefix.every((part, index) => Object.is(key[index], part));
 }
+
+Deno.test('KvExecutionState refuses a run once and keeps a result it already has', async () => {
+  await using kv = new MemoryKvAdapter();
+  const state = new KvExecutionState({ kv });
+  const events: string[] = [];
+  state.setMutationHook(({ type, execution }) => events.push(`${type} ${execution.status}`));
+  const run = (id: string) => ({ id, jobId: 'send-invoice', triggeredBy: 'api' }) as const;
+  const ids = Array.from({ length: 3 }, () => crypto.randomUUID());
+
+  // No record yet, one that a crash left behind, and one with a result.
+  await state.create(run(ids[1]));
+  await state.start(ids[1]);
+  await state.create(run(ids[2]));
+  await state.complete(ids[2], { status: 'completed', result: { sent: true } });
+  const completed = await state.get(ids[2]);
+  events.length = 0;
+
+  const refused = await Promise.all(ids.map((id) => state.refuse(run(id), 'The job is gone')));
+
+  assertEquals(refused.map(({ status, error, exitCode }) => [status, error, exitCode]), [
+    ['failed', 'The job is gone', 1],
+    ['failed', 'The job is gone', 1],
+    ['completed', null, 0],
+  ]);
+  assertEquals(await Promise.all(ids.map((id) => state.get(id))), refused);
+  assertEquals(refused[2], completed);
+  assertEquals(events.sort(), ['created failed', 'updated failed']);
+});

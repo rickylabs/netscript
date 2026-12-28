@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { delay } from '@std/async';
 import { verifyEmission } from '@netscript/database-drizzle/control-plane';
 import { createTestMssqlDatabase } from '@netscript/database-drizzle-mssql/testing';
 import { createTestMysqlDatabase } from '@netscript/database-drizzle-mysql/testing';
@@ -145,6 +146,22 @@ async function exerciseWorkersConformance(
   });
   assertEquals(longSettled?.receiptSettled, true);
   await idemp.release(longB.key, longB.token);
+
+  // The outcome of an accepted run outlives the usual lifetime of a marker.
+  const now = Date.now();
+  for (const [key, keepUntil] of [['short', undefined], ['kept', new Date(now + 3_600_000)]]) {
+    const trigger = { concept: 'job', targetId: 'send-digest', idempotencyKey: `${key}` } as const;
+    const claim = await idemp.claim({ ...trigger, messageId: 'm-1' });
+    await idemp.markApplied(claim.key, 1, claim.token, {
+      executionId: `run-${key}`,
+      keepUntil: keepUntil instanceof Date ? keepUntil.toISOString() : undefined,
+    });
+    await idemp.clearPendingCompletion?.(claim.key, `run-${key}`);
+    await delay(20);
+    const later = await idemp.claim({ ...trigger, messageId: 'm-2' });
+    assertEquals(later.claimed, keepUntil === undefined, `${key} marker`);
+    assertEquals(later.alreadyApplied, keepUntil !== undefined, `${key} marker`);
+  }
 }
 
 Deno.test('plugin-workers verifyEmission & manifest verification pass across all dialects', async () => {

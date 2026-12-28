@@ -100,7 +100,7 @@ export function queueInvitation(id: string, email: string) {
 ```
 
 <!-- role: margin-note -->
-The response means that the queue has the message. It contains no run ID. Find the run later by job and payload.
+The response means that the queue has the message. Its `runId` is the ID of the run: `getExecution` returns the run once a worker takes the message.
 
 <!-- role: section -->
 ## Check the retries

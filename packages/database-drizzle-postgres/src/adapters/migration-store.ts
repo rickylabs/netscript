@@ -9,7 +9,7 @@ import type {
   MigrationStore,
 } from '@netscript/database-drizzle/migrations';
 import { resolvePostgresConnection } from '../domain/capabilities.ts';
-import { mapPostgresError } from '../domain/errors.ts';
+import { mapPostgresError, MigrationRaisedError } from '../domain/errors.ts';
 import {
   advisoryLockKeys,
   extensionVersion,
@@ -336,7 +336,7 @@ export function createPostgresMigrationStore(
               await openJournal(client, step.namespace, stepSignal);
               for (const stmt of step.statements) {
                 checkAborted(stepSignal);
-                await client.query(stmt, [], { signal: stepSignal });
+                await client.query(stmt, [], { signal: stepSignal, migration: true });
               }
               await recordStep(client, step, stepSignal);
               commitPhase = true;
@@ -357,6 +357,11 @@ export function createPostgresMigrationStore(
               if (stepSignal?.aborted) {
                 retire = true;
                 throw new DOMException('Migration cancelled.', 'AbortError');
+              }
+              if (error instanceof MigrationRaisedError) {
+                throw new MigrationRaisedError(
+                  `Migration ${step.namespace}.${step.id} stopped. ${error.message}`,
+                );
               }
               throw mapPostgresError(error, { target });
             }

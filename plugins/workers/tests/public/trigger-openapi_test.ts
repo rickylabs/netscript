@@ -3,16 +3,18 @@ import { workersContractV1 } from '@netscript/plugin-workers/contracts';
 import { createOpenAPIHandler, createOpenAPISpec, createRPCHandler } from '@netscript/service';
 import { Hono } from 'hono';
 
+const acceptance = { runId: 'run', acceptedAt: '2026-01-01T00:00:00.000Z' };
+
 function fixture() {
   const targets: Array<string | undefined> = [];
   const router = {
     triggerJob: workersContractV1.triggerJob.handler(({ input }) => {
       targets.push(input.id);
-      return { jobId: input.id ?? '', triggered: true };
+      return { jobId: input.id ?? '', triggered: true, ...acceptance };
     }),
     triggerTask: workersContractV1.triggerTask.handler(({ input }) => {
       targets.push(input.id);
-      return { taskId: input.id ?? '', triggered: true };
+      return { taskId: input.id ?? '', triggered: true, ...acceptance };
     }),
   };
   const docs = new Hono();

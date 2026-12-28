@@ -134,7 +134,7 @@ export type {
   ShutdownState as RuntimeShutdownState,
 } from '../shutdown/mod.ts';
 export { createWorkersRuntime } from './composition-root.ts';
-export { resolveWorkerIdempotencyKey } from './worker-idempotency.ts';
+export { resolveAppliedTtlMs, resolveWorkerIdempotencyKey } from './worker-idempotency.ts';
 export type { WorkerResolvedIdempotencyKey } from './worker-idempotency.ts';
 export type {
   TaskRegistryPort,

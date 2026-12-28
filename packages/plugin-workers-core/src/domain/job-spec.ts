@@ -18,6 +18,9 @@ type JobMessageShape = {
   triggeredBy: typeof TriggerTypeZodSchema;
   triggeredAt: z.ZodType<string>;
   payload: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+  idempotencyKey: z.ZodOptional<z.ZodString>;
+  executionId: z.ZodOptional<z.ZodString>;
+  acceptedUntil: z.ZodOptional<z.ZodString>;
   correlationId: z.ZodOptional<z.ZodString>;
   traceparent: z.ZodOptional<z.ZodString>;
   tracestate: z.ZodOptional<z.ZodString>;
@@ -31,6 +34,11 @@ const JobMessageShapeValue: JobMessageShape = {
   triggeredBy: TriggerTypeZodSchema.describe('Trigger source'),
   triggeredAt: z.string().datetime().describe('Trigger timestamp'),
   payload: z.record(z.string(), z.unknown()).optional().describe('Job payload'),
+  idempotencyKey: z.string().optional().describe('Stable key of this trigger'),
+  executionId: z.string().uuid().optional().describe('Execution ID given out by the producer'),
+  acceptedUntil: z.string().datetime().optional().describe(
+    'Time until which the idempotency key returns this execution',
+  ),
   correlationId: z.string().optional().describe('Correlation ID'),
   traceparent: z.string().optional().describe('W3C traceparent'),
   tracestate: z.string().optional().describe('W3C tracestate'),
@@ -52,6 +60,9 @@ type TaskMessageShape = {
   triggeredBy: typeof TriggerTypeZodSchema;
   triggeredAt: z.ZodType<string>;
   payload: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+  idempotencyKey: z.ZodOptional<z.ZodString>;
+  executionId: z.ZodOptional<z.ZodString>;
+  acceptedUntil: z.ZodOptional<z.ZodString>;
   correlationId: z.ZodOptional<z.ZodString>;
   traceparent: z.ZodOptional<z.ZodString>;
   tracestate: z.ZodOptional<z.ZodString>;
@@ -65,6 +76,11 @@ const TaskMessageShapeValue: TaskMessageShape = {
   triggeredBy: TriggerTypeZodSchema.describe('Trigger source'),
   triggeredAt: z.string().datetime().describe('Trigger timestamp'),
   payload: z.record(z.string(), z.unknown()).optional().describe('Task payload'),
+  idempotencyKey: z.string().optional().describe('Stable key of this trigger'),
+  executionId: z.string().uuid().optional().describe('Execution ID given out by the producer'),
+  acceptedUntil: z.string().datetime().optional().describe(
+    'Time until which the idempotency key returns this execution',
+  ),
   correlationId: z.string().optional().describe('Correlation ID'),
   traceparent: z.string().optional().describe('W3C traceparent'),
   tracestate: z.string().optional().describe('W3C tracestate'),

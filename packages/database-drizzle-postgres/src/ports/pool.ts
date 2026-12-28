@@ -14,6 +14,8 @@ export interface PostgresQueryOptions {
   readonly shape?: unknown;
   readonly signal?: AbortSignal;
   readonly timeout?: number;
+  /** Set for a migration: an exception that it raises itself keeps its text. */
+  readonly migration?: boolean;
 }
 
 /** Compiled space-scoped prepared query contract passed between `adapters/` and `application/`. */

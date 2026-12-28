@@ -6,12 +6,15 @@ import type {
 import type { PostgresCommandClient } from '../ports/postgres-command-client.ts';
 import { CommandStoreError } from '../../../ports/command-store-error.ts';
 import { postgresCommandFailure } from './postgres-command-errors.ts';
+import type { PostgresCommandTables } from './postgres-command-tables.ts';
 
-const completeSql = `UPDATE netscript_command_receipt SET response_json=$2,completed_at=$3
+const completeSql = (receipt: string) =>
+  `UPDATE ${receipt} SET response_json=$2,completed_at=$3
   WHERE id=$1 AND response_json IS NULL AND completed_at IS NULL`;
 
 export async function completePostgresCommandReceipt(
   tx: PostgresCommandClient,
+  tables: PostgresCommandTables,
   input: ReceiptCompletion,
   records?: Readonly<{
     audit: readonly StoredCommandAudit[];
@@ -26,19 +29,19 @@ export async function completePostgresCommandReceipt(
   const combined = audits || messages;
   try {
     if (!records || !combined) {
-      const count = await tx.$executeRawUnsafe(completeSql, ...values);
+      const count = await tx.$executeRawUnsafe(completeSql(tables.receipt), ...values);
       if (count !== 1) throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
       return 0;
     }
     // Gate both inserts on the owned, incomplete receipt. Do not touch an empty
     // destination (including its statement triggers or table locks).
-    const writes = [`completed AS (${completeSql} RETURNING id)`];
+    const writes = [`completed AS (${completeSql(tables.receipt)} RETURNING id)`];
     const guard = 'WHERE EXISTS (SELECT FROM completed) RETURNING 1';
     if (audits) {
-      writes.push(`audit AS (${auditInsert(records.audit, values)} ${guard})`);
+      writes.push(`audit AS (${auditInsert(tables.audit, records.audit, values)} ${guard})`);
     }
     if (messages) {
-      writes.push(`outbox AS (${outboxInsert(records.outbox, values)} ${guard})`);
+      writes.push(`outbox AS (${outboxInsert(tables.outbox, records.outbox, values)} ${guard})`);
     }
     const result = await tx.$queryRawUnsafe<{ audits: number; messages: number }[]>(
       `WITH ${writes.join(', ')}
@@ -60,7 +63,7 @@ export async function completePostgresCommandReceipt(
   }
 }
 
-// Only parameter numbers and fixed SQL types enter the query text. Keep the
+// Only the checked table name, parameter numbers and fixed SQL types enter the query text. Keep the
 // same bound arrays for standalone appends and combined completions.
 function column(values: unknown[], data: readonly unknown[], type = 'text'): string {
   return `$${values.push(data)}::${type}[]`;
@@ -68,15 +71,17 @@ function column(values: unknown[], data: readonly unknown[], type = 'text'): str
 
 export async function appendPostgresCommandAudit(
   tx: PostgresCommandClient,
+  tables: PostgresCommandTables,
   records: readonly StoredCommandAudit[],
 ): Promise<void> {
-  await appendRows(tx, records, auditInsert);
+  await appendRows(tx, tables.audit, records, auditInsert);
 }
 
 async function appendRows<Row>(
   tx: PostgresCommandClient,
+  table: string,
   records: readonly Row[],
-  statement: (records: readonly Row[], values: unknown[]) => string,
+  statement: (table: string, records: readonly Row[], values: unknown[]) => string,
 ): Promise<number> {
   const expected = records.length;
   if (expected === 0) return 0;
@@ -84,7 +89,7 @@ async function appendRows<Row>(
   const values: unknown[] = [];
   let inserted: number;
   try {
-    inserted = await tx.$executeRawUnsafe(statement(records, values), ...values);
+    inserted = await tx.$executeRawUnsafe(statement(table, records, values), ...values);
   } catch (cause) {
     throw postgresCommandFailure(cause, 'flush');
   }
@@ -95,7 +100,11 @@ async function appendRows<Row>(
   return inserted;
 }
 
-function auditInsert(records: readonly StoredCommandAudit[], values: unknown[]): string {
+function auditInsert(
+  table: string,
+  records: readonly StoredCommandAudit[],
+  values: unknown[],
+): string {
   const ids: string[] = [];
   const executionIds: string[] = [];
   const commandNames: string[] = [];
@@ -141,19 +150,24 @@ function auditInsert(records: readonly StoredCommandAudit[], values: unknown[]):
     column(values, dataJsons),
     column(values, occurredAts, 'timestamptz'),
   ];
-  return `INSERT INTO netscript_command_audit
+  return `INSERT INTO ${table}
       (id,execution_id,command_name,command_version,action,subject_type,subject_id,actor_kind,actor_subject,actor_scheme,correlation_id,data_json,occurred_at)
       SELECT * FROM unnest(${columns.join(',')})`;
 }
 
 export function appendPostgresCommandOutbox(
   tx: PostgresCommandClient,
+  tables: PostgresCommandTables,
   records: readonly StoredCommandOutbox[],
 ): Promise<number> {
-  return appendRows(tx, records, outboxInsert);
+  return appendRows(tx, tables.outbox, records, outboxInsert);
 }
 
-function outboxInsert(records: readonly StoredCommandOutbox[], values: unknown[]): string {
+function outboxInsert(
+  table: string,
+  records: readonly StoredCommandOutbox[],
+  values: unknown[],
+): string {
   const ids: string[] = [];
   const executionIds: string[] = [];
   const commandNames: string[] = [];
@@ -196,7 +210,7 @@ function outboxInsert(records: readonly StoredCommandOutbox[], values: unknown[]
     column(values, tracestates),
     column(values, availableAts, 'timestamptz'),
   ];
-  return `INSERT INTO netscript_command_outbox
+  return `INSERT INTO ${table}
       (id,execution_id,command_name,command_version,destination,topic,payload_json,dedupe_key,correlation_id,traceparent,tracestate,available_at)
       SELECT * FROM unnest(${columns.join(',')})`;
 }

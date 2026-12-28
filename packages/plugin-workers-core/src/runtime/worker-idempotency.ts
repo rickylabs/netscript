@@ -1,4 +1,5 @@
 import type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencySource,
@@ -22,6 +23,18 @@ export async function resolveWorkerIdempotencyKey(
     key: `${input.concept}:${input.targetId}:${resolved.key}`.toWellFormed(),
     source: resolved.source,
   });
+}
+
+/** Lifetime of an applied marker: `ttlMs`, or longer when its run has to be kept until later. */
+export function resolveAppliedTtlMs(
+  ttlMs: number,
+  metadata: WorkerIdempotencyAppliedMetadata | undefined,
+  now: Date,
+): number {
+  const remaining = metadata?.keepUntil === undefined
+    ? NaN
+    : Date.parse(metadata.keepUntil) - now.getTime();
+  return remaining > ttlMs ? remaining : ttlMs;
 }
 
 async function resolveRawKey(

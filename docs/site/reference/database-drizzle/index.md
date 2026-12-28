@@ -221,6 +221,11 @@ The digest covers the first line. The guide lists the
 | `splitSqlForDialect` | Split migration SQL according to dialect rules (`GO` batches for SQL Server, `BEGIN ... END` trigger bodies for SQLite, Turso and MySQL, and dollar-quoted bodies for PostgreSQL). |
 
 If you receive `db.migration.stale_plan`, inspect the current state and plan again.
+A PostgreSQL migration can refuse a database with `RAISE EXCEPTION` in a `DO` block. The migration
+port rolls it back, writes no journal entry, and throws an error with the migration id, the text and
+its `HINT`. The error leaves out the text of a trigger or function that the migration starts, because
+it can contain values of a row.
+
 For `db.migration.digest_mismatch`, compare the bundle, journal and approved plan
 before proceeding. For `db.tx.unknown_commit_outcome`, inspect the durable journal
 and replan all affected spaces before retrying.

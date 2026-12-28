@@ -103,6 +103,7 @@ Deno.test({
       assertEquals(readLockedWork(dry), [
         'ns_auth checks all rows for a foreign key: "auth_accounts", "auth_sessions"',
         'ns_sagas builds indexes: "netscript_command_outbox"',
+        'ns_sagas checks all rows for another constraint: "netscript_command_outbox"',
         'ns_workers checks all rows for a foreign key: "task_definitions"',
       ]);
       assertEquals(await readDefinitions(database, SPACES), before);

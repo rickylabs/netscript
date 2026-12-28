@@ -4,6 +4,7 @@ import type {
   WorkerIdempotencyQuarantineResult,
 } from '../runtime/mod.ts';
 import {
+  type AcceptedTrigger,
   type ActiveClaim,
   type AppliedMarker,
   type SettledReceiptRecord,
@@ -20,6 +21,11 @@ export type QuarantineKeys = Readonly<{
   /** Settled-receipt record of the delivery being quarantined, when its message id is known. */
   settledReceipt?: KvKey;
 }>;
+
+/** Quarantine record together with the trigger of the run, when its claim was still known. */
+export type StoredQuarantineRecord =
+  & WorkerIdempotencyQuarantineRecord
+  & Readonly<{ acceptedTrigger?: AcceptedTrigger }>;
 
 type Entry<T> = KvEntry<T> | null;
 type Settlement = Readonly<{
@@ -64,8 +70,12 @@ export async function writeQuarantine(
     const settled = settledResult(settlement, owns, vanished);
     if (settled) return settled;
 
+    const trigger = active && owns(active) ? active.value.acceptedTrigger : undefined;
+    const stored: StoredQuarantineRecord = trigger
+      ? { ...record, acceptedTrigger: trigger }
+      : record;
     const checks: AtomicCheck[] = [{ key: keys.quarantined, versionstamp: null }];
-    const mutations: AtomicMutation[] = [{ type: 'set', key: keys.quarantined, value: record }];
+    const mutations: AtomicMutation[] = [{ type: 'set', key: keys.quarantined, value: stored }];
     if (keys.settledReceipt) checks.push({ key: keys.settledReceipt, versionstamp: null });
     if (vanished && owns(settlement.pending)) {
       // Retire this delivery's own guard: its execution row is gone and can never complete.

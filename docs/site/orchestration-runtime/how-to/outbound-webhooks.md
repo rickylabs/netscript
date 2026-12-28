@@ -105,6 +105,9 @@ const outboundSink: CommandOutboxSink = {
 };
 ```
 
+Build the same job payload for every delivery of one row. The workers service refuses a repeated
+idempotency key with another payload.
+
 Register `outboundSink` in the existing relay's sink map. Run `drainOnce` from existing backend
 scheduling and await `stop` during shutdown. The checked sink settles publication only after durable
 worker acceptance, not after the remote HTTP effect. The relay may publish again after a crash;
