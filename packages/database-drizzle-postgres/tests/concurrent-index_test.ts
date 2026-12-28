@@ -115,3 +115,17 @@ Deno.test('a cancelled statement gives up its session', async () => {
   assert(slow.client.closed);
   assertEquals(slow.sent.at(-1), STATEMENT);
 });
+
+Deno.test('a run cancelled after the statement still says how to go on', async () => {
+  const cancel = new AbortController();
+  const late = connect((sql) => {
+    if (sql.startsWith('INSERT')) {
+      cancel.abort();
+      throw new DbError('db.connection.unavailable');
+    }
+  });
+  const error = await assertRejects(() => late.run(cancel.signal), DbError);
+  assertEquals(error.code, 'db.tx.unknown_commit_outcome');
+  assertEquals(error.nextAction, 'Apply again. The next run checks the index first.');
+  assert(late.client.closed);
+});
