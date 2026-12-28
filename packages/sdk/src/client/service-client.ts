@@ -23,7 +23,10 @@ import {
 import { registerServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
 import { withClientTimeouts } from '../internal/client-timeouts.ts';
 import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
-import { resolveTransportPolicy } from '../internal/transport-policy.ts';
+import {
+  assertTransportIndependentPolicy,
+  resolveTransportPolicy,
+} from '../internal/transport-policy.ts';
 import type {
   ContractLike,
   CreateServiceClientOptions,
@@ -168,12 +171,7 @@ export function createServiceClient<
   const transportPolicy = resolveTransportPolicy(contract, {
     transportPolicy: transportPolicyOverride,
   });
-  if (
-    resolvedTransport.kind !== 'http' &&
-    (transportPolicy.cookieJar || transportPolicy.retryAfter || transportPolicy.requestCompression)
-  ) {
-    throw new TypeError('cookieJar, retryAfter and requestCompression require the HTTP transport');
-  }
+  if (resolvedTransport.kind !== 'http') assertTransportIndependentPolicy(transportPolicy);
   // Only default discovery can select an installation credential. A custom transport, URL
   // resolver or explicit contribution tuple (including an empty one) owns its authentication.
   const selected =
@@ -223,8 +221,9 @@ export function createServiceClient<
   >;
   registerServiceClientContributionRuntime(
     client,
+    contract,
     Object.freeze({
-      directOnly: transportPolicy.cookieJar !== undefined ||
+      directOnly: transportPolicy.directOnly ||
         hasDirectOnlySdkClientContribution(contributionTuple),
       partition: (
         procedurePath: readonly string[],
