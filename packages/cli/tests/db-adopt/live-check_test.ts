@@ -1,11 +1,14 @@
 /** Tables of an adopted `public` schema that the workspace does not manage. */
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertMatch, assertRejects } from '@std/assert';
+import { join } from '@std/path';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import type { CatalogDifference } from '../../src/kernel/application/database/adopt-schema-plan.ts';
 import {
   buildMatchesCatalogCallback,
   loadWorkspaceSpaces,
 } from '../../src/kernel/adapters/database/drizzle/catalog-matcher.ts';
-import { parseUnmanagedTables } from '../../src/kernel/adapters/database/drizzle/fast-schema-parser.ts';
+import { runDrizzleCheck } from '../../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import { inspectDrizzleWorkspace } from '../../src/kernel/adapters/database/drizzle/db-check-fast-path.ts';
 import { writePrismaFiles } from '../support/adopt-workspace.ts';
 
 const ORDERS = new Map([['Order', new Map([['id', { typeNorm: 'integer', notNull: true }]])]]);
@@ -64,16 +67,74 @@ Deno.test('the live check names every difference', () => {
   }]]);
 });
 
-Deno.test('the names come from the option of the space, and not from a comment', () => {
-  assertEquals(
-    parseUnmanagedTables(`// unmanagedTables: ['no']
-export const space = defineDbSpace('public', {
-  /* unmanagedTables: ['no'] */
-  unmanagedTables: ['Audit Log', /* 'no' */ "it's", \`plain\`], // 'no'
-  dependsOn: ['ns_auth'],
-});`),
-    ['Audit Log', "it's", 'plain'],
-  );
-  assertEquals(parseUnmanagedTables(`const text = "unmanagedTables: ['no']";`), []);
-  assertEquals(parseUnmanagedTables(`defineDbSpace('public', { schema: {} })`), []);
+const PUBLIC_SPACE = `import { defineDbSpace } from '@netscript/database-drizzle';
+export const appSpace = defineDbSpace('public', { OPTIONS });
+`;
+
+Deno.test('a check does not take the text of a name or of a default for code', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-source-files-' });
+  try {
+    const sql =
+      `CREATE TABLE "Company.People" ("id" integer PRIMARY KEY, "boss" integer, "note" text);
+ALTER TABLE "Company.People" ADD CONSTRAINT "boss" FOREIGN KEY ("boss")
+  REFERENCES "Company.People"("id");`;
+    const migration = { id: '0001_init', sql, digest: await migrationDigest(sql) };
+    const column = { type: 'integer', notNull: false };
+    await writePrismaFiles(join(root, 'database', 'postgres'), {
+      'drizzle.config.ts': `export default defineConfig({ dialect: 'postgresql' });\n`,
+      'spaces/public/space.ts': PUBLIC_SPACE.replace('OPTIONS', 'dependsOn: []'),
+      'spaces/public/schema.ts': `export const people = pgTable("Company.People", {
+  id: integer("id").primaryKey(),
+  boss: integer("boss"),
+  note: text("note").default("pgTable('phantom', { id: integer('id') })"),
+});
+`,
+      'spaces/public/snapshot.json': JSON.stringify({
+        tables: { 'Company.People': { columns: { id: column, boss: column, note: column } } },
+      }),
+      'spaces/public/migrations.generated.ts': `export const migrations = [${
+        JSON.stringify(migration)
+      }];\n`,
+    });
+    const { exitCode, findings, spaces } = await inspectDrizzleWorkspace({ projectRoot: root });
+    assertEquals([exitCode, findings], [0, []]);
+    assertEquals(spaces.map(({ tables }) => tables), [['Company.People']]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('the checks stop at a space whose settings they cannot read', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-source-files-' });
+  const workspaceDir = join(root, 'database', 'postgres');
+  try {
+    await writePrismaFiles(workspaceDir, {
+      'drizzle.config.ts':
+        `// dialect: 'none'\nexport default defineConfig({ dialect: 'postgresql' });`,
+      'spaces/public/space.ts': PUBLIC_SPACE.replace(
+        'OPTIONS',
+        `unmanagedTables: [true ? 'Legacy' : 'Audit']`,
+      ),
+      'spaces/public/migrations.generated.ts': 'export const migrations = [];\n',
+    });
+    const place = /spaces\/public\/space\.ts: The names in `unmanagedTables` are not written/;
+    const { exitCode, findings } = await inspectDrizzleWorkspace({ projectRoot: root });
+    assertEquals([exitCode, findings.map(({ code }) => code)], [4, ['invalid_space']]);
+    assertMatch(findings[0].message, place);
+    const live = await runDrizzleCheck({
+      projectRoot: root,
+      workspaceDir,
+      target: 'main',
+      engine: 'postgres',
+      live: true,
+      connectionUrl: 'postgresql://127.0.0.1:1/unused',
+    });
+    assertEquals([live.exitCode, live.offlineReport.findings], [4, findings]);
+    // Commands that change the database use the same reader.
+    const error = await assertRejects(() => loadWorkspaceSpaces(workspaceDir), Error);
+    assertMatch(error.message, place);
+    assertEquals((error as { exitCode?: number }).exitCode, 2);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

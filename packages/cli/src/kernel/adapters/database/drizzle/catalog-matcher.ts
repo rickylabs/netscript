@@ -13,12 +13,10 @@ import {
 } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
-import {
-  parseDependsOn,
-  parseMigrationsModule,
-  parseUnmanagedTables,
-} from './fast-schema-parser.ts';
+import { DB_CLI_EXIT_CODES, DbCliExitError } from '../../../domain/errors/db-cli-exit-codes.ts';
+import { parseMigrationsModule, parseSpaceFile } from './fast-schema-parser.ts';
 import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
+import { maskSql, splitBrackets } from './source-text.ts';
 
 /** Expected table -> column -> `{ typeNorm, notNull }` catalog model. */
 export type ExpectedSpaceCatalog = ReadonlyMap<
@@ -252,43 +250,15 @@ export function parseExpectedCatalogFromDdl(
 /** Text between the bracket at `openIndex` and the one that closes it. */
 export function extractBalancedParens(text: string, openIndex: number): string | undefined {
   if (text[openIndex] !== '(') return undefined;
-  let depth = 0;
-  let inSingle = false;
-  for (let i = openIndex; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "'" && text[i - 1] !== '\\') {
-      inSingle = !inSingle;
-      continue;
-    }
-    if (inSingle) continue;
-    if (ch === '(') depth++;
-    else if (ch === ')') {
-      depth--;
-      if (depth === 0) return text.slice(openIndex + 1, i);
-    }
-  }
-  return undefined;
+  const { close } = splitBrackets(maskSql(text), openIndex);
+  return close < text.length ? text.slice(openIndex + 1, close) : undefined;
 }
 
-function splitTopLevelComma(text: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let inSingle = false;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "'" && text[i - 1] !== '\\') inSingle = !inSingle;
-    else if (!inSingle) {
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      else if (ch === ',' && depth === 0) {
-        parts.push(text.slice(start, i));
-        start = i + 1;
-      }
-    }
-  }
-  parts.push(text.slice(start));
-  return parts;
+/** Split a list at its commas, but not inside brackets, strings and quoted names. */
+function splitTopLevelComma(text: string): readonly string[] {
+  return splitBrackets(maskSql(`(${text}\n)`), 0).parts.map(({ start, end }) =>
+    text.slice(start - 1, end - 1)
+  );
 }
 
 type CatalogColumns = ReadonlyMap<string, { readonly typeNorm: string; readonly notNull: boolean }>;
@@ -429,18 +399,22 @@ export async function loadWorkspaceSpaces(
 
   for (const dirName of dirs) {
     const dir = join(spacesRoot, dirName);
-    const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
-      (await readTextIfExists(join(dir, 'space.generated.ts')));
+    const ownSpace = await readTextIfExists(join(dir, 'space.ts'));
+    const spacePath = join(dir, ownSpace === undefined ? 'space.generated.ts' : 'space.ts');
+    const spaceSource = ownSpace ?? await readTextIfExists(spacePath);
+    const settings = spaceSource === undefined ? undefined : parseSpaceFile(spaceSource);
+    if (settings && settings.problems.length > 0) {
+      throw new DbCliExitError(
+        DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR,
+        settings.problems.map((problem) => `${spacePath}: ${problem}`).join('\n'),
+      );
+    }
     const migrationsSource = await readTextIfExists(
       join(dir, 'migrations.generated.ts'),
     );
     const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
 
-    const id = (spaceSource
-      ? /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(
-        spaceSource,
-      )?.[1]
-      : undefined) ?? dirName;
+    const id = settings?.id ?? dirName;
     const adoptPublic = engine === 'postgres' && id === 'public';
     const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
     const expectedCatalog = snapshotRaw
@@ -455,15 +429,13 @@ export async function loadWorkspaceSpaces(
     loaded.push({
       dir,
       expectedCatalog,
-      unmanagedTables: adoptPublic
-        ? [PRISMA_JOURNAL, ...parseUnmanagedTables(spaceSource ?? '')]
-        : [],
+      unmanagedTables: adoptPublic ? [PRISMA_JOURNAL, ...settings?.unmanagedTables ?? []] : [],
       space: {
         id,
         namespace: prefixed ? `${id}__` : id,
         dialect: engine,
         ...(adoptPublic ? { adoptPublic } : {}),
-        dependsOn: parseDependsOn(spaceSource ?? ''),
+        dependsOn: settings?.dependsOn ?? [],
         extensions: [],
         migrations,
       },

@@ -467,11 +467,13 @@ export async function runDrizzleCheck(options: {
     projectRoot: options.projectRoot,
     target: options.target,
   });
-  if (!options.live) {
+  // Without the settings of every space, a comparison with the database would be wrong.
+  const isReadable = offlineReport.findings.every(({ code }) => code !== 'invalid_space');
+  if (!options.live || !isReadable) {
     return {
       ok: offlineReport.ok,
       exitCode: offlineReport.exitCode,
-      mode: 'offline',
+      mode: options.live ? 'live' : 'offline',
       target: options.target,
       physicalTarget,
       offlineReport,
