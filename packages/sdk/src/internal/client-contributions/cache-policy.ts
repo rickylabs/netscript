@@ -12,12 +12,34 @@ export interface ServiceClientContributionRuntime {
 
 const contributionRuntimeByClient = new WeakMap<object, ServiceClientContributionRuntime>();
 
-/** Associate the client's cache policy with its lifetime. */
+/**
+ * Associate the cache policy with the client, each nested part and each procedure of it, such as
+ * `client.rooms` and `client.rooms.list`. oRPC returns the same object for every read, so a query
+ * factory that receives the part finds the policy of the whole client.
+ */
 export function registerServiceClientContributionRuntime(
   client: object,
+  contract: object,
   runtime: ServiceClientContributionRuntime,
 ): void {
   contributionRuntimeByClient.set(client, runtime);
+  if ('~orpc' in contract) return;
+  for (const [name, node] of Object.entries(contract)) {
+    if (typeof node !== 'object' || node === null) continue;
+    const nested: unknown = Reflect.get(client, name);
+    if (typeof nested !== 'function') continue;
+    registerServiceClientContributionRuntime(
+      nested,
+      node,
+      Object.freeze({
+        directOnly: runtime.directOnly,
+        partition: (
+          procedurePath: readonly string[],
+          context: Readonly<Record<string, unknown>>,
+        ) => runtime.partition([name, ...procedurePath], context),
+      }),
+    );
+  }
 }
 
 /** Read contribution cache policy for a client created by this package. */

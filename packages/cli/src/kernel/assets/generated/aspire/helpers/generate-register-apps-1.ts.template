@@ -4,7 +4,7 @@ import type { DistributedApplicationBuilder{{sdkTypeImports}} } from '{{__slot1_
 {{sdkValueImport}}import type { NetScriptConfig } from '{{__slot2__}}';
 import type { InfrastructureContext } from './register-infrastructure.mts';
 {{compatImportBlock}}
-{{endpointHelperBlock}}interface EnvironmentTarget {
+{{endpointHelperBlock}}{{corsHelperBlock}}interface EnvironmentTarget {
   withEnvironment(key: string, value: unknown): unknown;
 }
 
@@ -18,12 +18,13 @@ function isStringRecord(value: unknown): value is Record<string, string> {
     Object.values(value).every((entry) => typeof entry === 'string');
 }
 
-function declaredCorsOrigins(entry: unknown): string | undefined {
-  if (entry === null || typeof entry !== 'object') return undefined;
+function declaredCorsOrigins(entry: unknown): string[] {
+  if (entry === null || typeof entry !== 'object') return [];
   const environment = 'Environment' in entry ? entry.Environment : undefined;
   const legacy = 'Env' in entry ? entry.Env : undefined;
   const values = environment ?? legacy;
-  return isStringRecord(values) ? values.NETSCRIPT_CORS_ORIGINS?.trim() : undefined;
+  const value = isStringRecord(values) ? values.NETSCRIPT_CORS_ORIGINS ?? '' : '';
+  return [...new Set(value.split(',').map((origin) => origin.trim()).filter(Boolean))];
 }
 
 /**
@@ -50,7 +51,7 @@ export async function registerApps(
       if (!isEnvironmentTarget(resource)) {
         throw new TypeError('Service/plugin resource cannot receive the workspace CORS allowlist');
       }
-      const extra = declaredCorsOrigins(entries[name]);
+      const declared = declaredCorsOrigins(entries[name]);
 {{corsMergeExpr}}
       await resource.withEnvironment('NETSCRIPT_CORS_ORIGINS', origins);
     }

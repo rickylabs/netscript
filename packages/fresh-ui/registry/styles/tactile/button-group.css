@@ -2,7 +2,7 @@
   flex-wrap: wrap;
   gap: var(--ns-space-3);
   & > .ns-btn[data-variant] {
-    border-radius: var(--ns-radius-full);
+    border-radius: var(--ns-radius-control);
     margin: 0;
   }
 }

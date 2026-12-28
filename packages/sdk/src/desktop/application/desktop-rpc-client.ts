@@ -6,7 +6,10 @@ import { DESKTOP_RPC_JSON_SERIALIZERS } from '../adapters/orpc-serialization.ts'
 import { clientErrorWithStatus, SdkClientContributionError } from '../../client/errors.ts';
 import { getSdkClientContributionDiagnosticId } from '../../internal/client-contributions/contribution-diagnostic-id.ts';
 import { withClientTimeouts } from '../../internal/client-timeouts.ts';
-import { resolveTransportPolicy } from '../../internal/transport-policy.ts';
+import {
+  assertTransportIndependentPolicy,
+  resolveTransportPolicy,
+} from '../../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../ports/client-link-factory.ts';
 import type {
   CreateDesktopRpcLinkOptions,
@@ -34,11 +37,7 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
   const transportPolicy = resolveTransportPolicy(options.contract, {
     transportPolicy: options.transportPolicy,
   });
-  if (
-    transportPolicy.cookieJar || transportPolicy.retryAfter || transportPolicy.requestCompression
-  ) {
-    throw new TypeError('cookieJar, retryAfter and requestCompression require the HTTP transport');
-  }
+  assertTransportIndependentPolicy(transportPolicy);
   if (Object.prototype.hasOwnProperty.call(options, 'contributions')) {
     const property = Object.getOwnPropertyDescriptor(options, 'contributions');
     const contributions = property !== undefined && 'value' in property

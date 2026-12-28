@@ -20,6 +20,10 @@ function loadFile<Content>(
   return file;
 }
 
+/** The editor and the app read the same small catalogs with the same retry policy. */
+export const loadJson = <T>(path: string): Promise<T> =>
+  loadFile(path, (response) => response.json());
+
 /** The cache has a file only after its last byte. */
 const cached = async (response: Response): Promise<void> => void await response.arrayBuffer();
 

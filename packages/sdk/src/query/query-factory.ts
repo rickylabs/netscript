@@ -5,6 +5,11 @@
  */
 
 import { getServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
+import {
+  createActionOptions,
+  invokeClientProcedureWithOptions,
+  requestContext,
+} from './action-options.ts';
 import { createActionQueryKey } from '../ports/query-key.ts';
 import type { ProcedureInput, ProcedureOutput, QueryFactory } from '../ports/query-factory.ts';
 import type {
@@ -16,53 +21,8 @@ import type {
 import type { FactoryConfig } from '../ports/query-factory.ts';
 import type { SdkClientServerKeySuffix } from '../ports/query-key.ts';
 import type { QueryParams } from '../ports/query-options.ts';
-import type {
-  ActionMutationOptions,
-  ActionQueryOptions,
-  MutationOptionsResult,
-  QueryOptionsWithInitialData,
-} from '../query-client/types.ts';
-
 import { getCacheProvider, hasCacheProvider } from '../cache/cache-provider.ts';
 import { DEFAULT_QUERY_CACHE_TIME, DEFAULT_QUERY_STALE_TIME } from '../cache/defaults.ts';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function requestContext(options: unknown): Readonly<Record<string, unknown>> {
-  if (!isRecord(options) || !isRecord(options.context)) return Object.freeze({});
-  return options.context;
-}
-
-function appendQuerySuffix(
-  key: readonly unknown[],
-  suffix: readonly unknown[],
-): readonly unknown[] {
-  return suffix.length === 0 ? key : [...key, ...suffix];
-}
-
-function invokeClientProcedureWithOptions<
-  TContract extends ContractLike,
-  TAction extends ContractProcedureNames<TContract>,
-  TContext extends object,
->(
-  client: ServiceClient<TContract, TContext>,
-  action: TAction,
-  input: ProcedureInput<TContract, TAction>,
-  options: unknown,
-): Promise<ProcedureOutput<TContract, TAction>> {
-  const candidate = Reflect.get(client as object, action);
-  if (typeof candidate !== 'function') {
-    throw new Error(`Procedure "${String(action)}" was not found on the service client.`);
-  }
-  const result = isRecord(options) && 'context' in options
-    ? Reflect.apply(candidate, client, [input, { context: options.context }])
-    : Reflect.apply(candidate, client, [input]);
-  return result as Promise<
-    ProcedureOutput<TContract, TAction>
-  >;
-}
 
 /**
  * Create a query factory for an oRPC contract.
@@ -85,7 +45,9 @@ export function createQueryFactory<
 ): QueryFactory<TContract, TContext, TKeySuffix> {
   const contributionRuntime = getServiceClientContributionRuntime(client);
   if (contributionRuntime?.directOnly) {
-    throw new TypeError('A direct-only client cannot use shared query caches');
+    throw new TypeError(
+      'A direct-only client cannot use shared query caches. Use createDirectQueryFactory() from @netscript/sdk/query',
+    );
   }
   const {
     staleTime: defaultStaleTime = DEFAULT_QUERY_STALE_TIME,
@@ -194,52 +156,24 @@ export function createQueryFactory<
       );
     };
 
-    // === TanStack Query extensions (RFC 17 §3.3) ===
-
-    actionMethod.queryOptions = (
-      props: ProcedureInput<TContract, typeof action>,
-      options: ActionQueryOptions = {},
-    ): QueryOptionsWithInitialData<ProcedureOutput<TContract, typeof action>> => {
-      const { staleTime: clientStaleTime = defaultStaleTime } = options;
-
-      return {
-        queryKey: appendQuerySuffix(
-          [resource, action, { input: props }],
-          partition(options).querySuffix,
-        ),
-        queryFn: () =>
+    Object.assign(
+      actionMethod,
+      createActionOptions<
+        ProcedureInput<TContract, typeof action>,
+        ProcedureOutput<TContract, typeof action>
+      >({
+        resource,
+        action,
+        staleTime: defaultStaleTime,
+        querySuffix: (options) => partition(options).querySuffix,
+        query: (props, options) =>
           hasCacheProvider()
             ? actionMethod(props, options)
             : invokeClientProcedureWithOptions(client, action, props, options),
-        staleTime: clientStaleTime,
-      };
-    };
-
-    actionMethod.mutationOptions = (
-      options: ActionMutationOptions = {},
-    ): MutationOptionsResult<
-      ProcedureOutput<TContract, typeof action>,
-      ProcedureInput<TContract, typeof action>
-    > => {
-      const { onSuccess, onError, onSettled, onMutate } = options;
-      return {
-        mutationKey: [resource, action] as const,
-        mutationFn: (input: ProcedureInput<TContract, typeof action>) =>
-          invokeClientProcedureWithOptions(client, action, input, options),
-        ...(onSuccess && { onSuccess }),
-        ...(onError && { onError }),
-        ...(onSettled && { onSettled }),
-        ...(onMutate && { onMutate }),
-      };
-    };
-
-    actionMethod.clientKey = (
-      props?: ProcedureInput<TContract, typeof action>,
-    ): readonly unknown[] => {
-      return props !== undefined
-        ? [resource, action, { input: props }] as const
-        : [resource, action] as const;
-    };
+        mutate: (props, options) =>
+          invokeClientProcedureWithOptions(client, action, props, options),
+      }),
+    );
 
     factory[action] = actionMethod;
   }

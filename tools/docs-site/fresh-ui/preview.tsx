@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { Editor } from './create/edit/mode.ts';
 import { twice } from '../../../apps/docs/landing/client/files.ts';
+import { loadJson } from './create/files.ts';
 import { PLAIN } from './create/app/messages.ts';
 import {
   DEFAULT_ICON_LIBRARY,
@@ -55,20 +56,6 @@ export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  let presets: Promise<PresetCatalog> | undefined;
-  /** After a failure the next look asks again. */
-  const loadPresets = (): Promise<PresetCatalog> => {
-    if (!presets) {
-      presets = twice(async () => {
-        const response = await fetch(new URL('../presets.json', import.meta.url));
-        if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
-        return await response.json();
-      });
-      presets.catch(() => presets = undefined);
-    }
-    return presets;
-  };
-  loadPresets();
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
@@ -131,10 +118,12 @@ export async function start(
   const paint = async (): Promise<void> => {
     const current = state;
     const { theme, scheme, icons, component, settings, form } = current;
-    if (form || Object.keys(settings).length || (!embedded && query.size)) {
-      overrides ??= await twice(() => import('./preview-overrides.ts'));
-    }
-    const catalog = await loadPresets();
+    const custom = form || Object.keys(settings).length || (!embedded && query.size);
+    const [catalog, module] = await Promise.all([
+      twice(() => loadJson<PresetCatalog>('presets.json')),
+      custom && !overrides ? twice(() => import('./preview-overrides.ts')) : overrides,
+    ]);
+    overrides = module;
     const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
     // Orders shows 35 daily samples on one surface. Keep the area and the weekly curves
@@ -151,8 +140,10 @@ export async function start(
       ? await twice(() => load(current, charts, usual.charts))
         .catch((error) => void (failure = error))
       : undefined;
+    // The editor and the app are siblings. A form on <html> would also replace the
+    // preset in the editor's first sample, even with an empty form attribute there.
     const override = overrides
-      ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
+      ? await overrides.applyOverrides(hasEditor ? mount : root, fonts, preset.id, query, current)
       : '';
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     let next: HTMLLinkElement | undefined;

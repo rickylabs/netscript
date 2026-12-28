@@ -507,10 +507,16 @@ Deno.test('init creates the complete Drizzle shop under its current and earlier 
     );
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
-    assertStringIncludes(
-      await read('apps/portal/islands/SalesCharts.tsx'),
-      '@netscript/charts/over-time',
-    );
+    const sales = await read('apps/portal/islands/SalesCharts.tsx');
+    assertStringIncludes(sales, '@netscript/charts/over-time');
+    // A chart's form and curve would override the settings from the builder.
+    assertStringIncludes(sales, "suggest={sales ? 'area' : 'bars'}");
+    assert(!/\b(form|curve|settings)=/.test(sales));
+    assertStringIncludes(await read('apps/portal/routes/admin/index.tsx'), "suggest='bar'");
+    // A waffle or ring needs its own height, even in the compact sales report.
+    const shopCss = await read('apps/portal/assets/shop.css');
+    assertStringIncludes(shopCss, "[data-chart='share'][data-form='bar'] [data-part='whole']");
+    assert(!shopCss.includes("[data-chart='share'] [data-part='whole']"));
     assertStringIncludes(await read('apps/portal/client.ts'), 'reports.css');
     assertStringIncludes(
       await read('apps/portal/routes/_app.tsx'),

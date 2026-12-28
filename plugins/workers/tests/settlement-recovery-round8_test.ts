@@ -12,13 +12,19 @@ import {
 import { isQueueReceiptRetainedError, type MessageContext } from '@netscript/queue';
 import { KvExecutionState } from '@netscript/plugin-workers-core/state';
 import { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
-import { getWorkerSettlementHealth } from '../src/runtime/settlement-recovery.ts';
+import {
+  getWorkerSettlementHealth,
+  getWorkerSettlementRecoveryTracker,
+} from '../src/runtime/settlement-recovery.ts';
 import { processWorkerJob, processWorkerTask } from '../worker/job-dispatcher.ts';
 import { recoveryContext } from '../worker/test_utils/redis-worker-context.ts';
 import type { WorkerDispatchContext } from '../worker/worker-options.ts';
 
 const isIdempotency = (key: KvKey, kind?: string) =>
   key[0] === 'workers' && key[1] === 'idempotency' && (kind === undefined || key[2] === kind);
+
+/** How long a refused completion stays open after it is counted, so its pass outlives the count. */
+const REFUSAL_REPLY_MS = 50;
 
 /** Durable KV with switchable settlement faults and a bounded count of failing completions. */
 class Round8FaultKv extends DenoKvAdapter {
@@ -47,7 +53,9 @@ class Round8FaultKv extends DenoKvAdapter {
       if (status === 'completed' && this.failCompletions > 0) {
         this.failCompletions -= 1;
         this.completionFailures += 1;
-        return Promise.reject(new Error('execution completion refused'));
+        return delay(REFUSAL_REPLY_MS).then(() => {
+          throw new Error('execution completion refused');
+        });
       }
     }
     return super.set(key, value, options);
@@ -85,6 +93,12 @@ async function until(check: () => boolean | Promise<boolean>): Promise<void> {
     if (Date.now() > deadline) throw new Error('Condition did not hold before the deadline.');
     await delay(10);
   }
+}
+
+/** Whether no pass is settling a latch that `idempotency` can see. */
+function latchesIdle(idempotency: KvWorkerIdempotencyStore): boolean {
+  const { unpersistedEffects } = getWorkerSettlementRecoveryTracker(idempotency);
+  return [...unpersistedEffects.values()].every((latch) => latch.inFlight === undefined);
 }
 
 function receipt(messageId: string, deliveryCount: number): MessageContext {
@@ -218,7 +232,9 @@ for (const concept of ['job', 'task'] as const) {
         // Reads recover; the background pass rediscovers the applied mark but its completion fails.
         storage.failCompletions = 1;
         storage.readOutage = false;
-        await until(() => storage.completionFailures === 1);
+        // The count rises inside that pass. A delivery that meets the pass keeps its receipt, so
+        // wait until the pass has ended.
+        await until(() => storage.completionFailures === 1 && latchesIdle(original.idempotency));
 
         // A peer completes M before the background pass retries.
         await peer.deliver('M');

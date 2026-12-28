@@ -5,6 +5,7 @@ import { underWords } from '../../../../../apps/docs/landing/client/choice-mark.
 import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
 import { loadStylesheet } from '../../preview-stylesheet.ts';
 import type { ChartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
+import { FORM_NAMES } from '../../../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import type { Tool } from '../app/messages.ts';
 import { useMark } from '../figures.tsx';
 import { Icon, Lock } from '../icons.tsx';
@@ -322,8 +323,14 @@ function Grid({ opened: { part, setting }, tool, actions }: ChooserProps): VNode
         </label>
       );
     }), [now, preset, scheme, settings, tool.charts]);
+  // Keep the other forms in a sample, such as the buttons inside a dialog.
+  const forms: Record<string, string | undefined> = {};
+  for (const name of FORM_NAMES) {
+    if (name !== setting) forms['data-form-' + name] = tool.settings[name];
+  }
   return (
     <div
+      {...forms}
       class='tb-grid'
       ref={grid}
       role='radiogroup'

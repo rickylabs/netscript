@@ -57,7 +57,7 @@ test('a press on a part opens its choices beside it, and a choice changes all of
   await expect(radio(page, '')).toBeChecked();
   await choice(page, 'lip').click();
   await expectCode(page, 'ns2_studio-utility.buttons-lip');
-  await expect(root(page)).toHaveAttribute('data-form-buttons', 'lip');
+  await expect(app(page).locator('#preview')).toHaveAttribute('data-form-buttons', 'lip');
   await expect(radio(page, 'lip')).toBeChecked();
   // The mark goes with its part.
   const [edge, part] = [
@@ -165,12 +165,12 @@ test('a setting of another screen opens there, and the links of the app keep wor
   await expect(row(page, 'chart-share')).toHaveAttribute('data-here');
   await pick(page, 'dates', 'rounds');
   await expect(root(page)).toHaveAttribute('data-preview-ready', 'components');
-  await expect(root(page)).toHaveAttribute('data-form-dates', 'rounds');
+  await expect(app(page).locator('#preview')).toHaveAttribute('data-form-dates', 'rounds');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await openScreen(page, 'Orders');
   await expect(root(page)).toHaveAttribute('data-preview-ready', 'orders');
-  await expect(root(page)).toHaveAttribute('data-form-dates', 'rounds');
+  await expect(app(page).locator('#preview')).toHaveAttribute('data-form-dates', 'rounds');
   await expect.poll(() => root(page).evaluate((html) => html.scrollTop)).toBe(0);
 });
 
@@ -180,7 +180,7 @@ test('forms and charts load with their first choice, and reach the app and the a
   await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
   await expect(sheet).toHaveCount(0);
   await pick(page, 'meters', 'fat');
-  await expect(root(page)).toHaveAttribute('data-form-meters', 'fat');
+  await expect(app(page).locator('#preview')).toHaveAttribute('data-form-meters', 'fat');
   const track = app(page).locator('main .ns-progress__track').first();
   await expect(track).toHaveCSS('height', '18px');
   await pick(page, 'chart-time', 'bars');
@@ -194,7 +194,7 @@ test('forms and charts load with their first choice, and reach the app and the a
   await expect(plot('ranking')).toHaveAttribute('data-form', 'numbers');
   await page.reload();
   await expectCode(page, code);
-  await expect(root(page)).toHaveAttribute('data-form-meters', 'fat');
+  await expect(app(page).locator('#preview')).toHaveAttribute('data-form-meters', 'fat');
   await expect(plot('axes')).toHaveAttribute('data-form', 'bars');
   // The empty value is the one of the theme.
   await pick(page, 'chart-time', '');

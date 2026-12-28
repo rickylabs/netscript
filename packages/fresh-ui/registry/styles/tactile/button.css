@@ -2,7 +2,6 @@
   --ns-tactile-key: inset 1px 1px 2px var(--ns-tactile-inset-highlight), inset -1px -2px 3px var(--ns-tactile-shadow-shade), -6px -6px 12px var(--ns-tactile-shadow-highlight), 6px 6px 12px var(--ns-tactile-shadow-shade);
   --ns-tactile-pressed: inset -6px -6px 12px var(--ns-tactile-inset-highlight), inset 6px 6px 12px var(--ns-tactile-inset-shade);
   font: var(--ns-weight-strong) var(--ns-text-body)/1.375 var(--ns-font-label);
-  border-radius: var(--ns-radius-full);
   transform: none;
   &[data-size='icon'] {
     --ns-btn-square: 44px;
@@ -55,7 +54,7 @@
         background: var(--ns-primary-hover);
       }
       &:is(:active,[aria-pressed='true']):not(:disabled,[aria-disabled='true']) {
-        /* Deepen blue under white labels. A custom brand with dark labels needs a lighter face. */
+        /* Darken for light labels and lighten for dark ones. */
         background: color-mix(in srgb, var(--ns-primary-hover) 82%, hsl(from var(--ns-primary-fg) 0
           0 calc(100 - l)));
         --ns-tactile-pressed: inset 0 2px 4px var(--ns-elevation-ambient), inset 3px 5px 9px var(--ns-elevation-key);

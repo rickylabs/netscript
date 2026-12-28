@@ -111,6 +111,7 @@ over `{ contract, client }`.
     { name: "propagateTraceContext", type: "boolean?", desc: "Auto-propagate W3C traceparent/tracestate headers on each call. Defaults to true." },
     { name: "resolveServiceUrl", type: "ServiceUrlResolver?", desc: "(serviceName, protocol) => string | URL, called per request instead of discovery. Defaults to getServiceUrl. Only the origin of the result is used. See the discovery recipe for non-Aspire runtimes." },
     { name: "contributions", type: "readonly SdkClientContribution[]?", desc: "Explicit literal tuple of typed request contributions. The tuple infers required per-call context and reserves its declared headers." },
+    { name: "transportPolicy", type: "SdkClientTransportPolicy?", desc: "HTTP method, deadlines, retries, compression and cookies of the requests. credentials: 'include' sends browser cookies to a service on another origin; cookieJar keeps the cookies of one server request." },
     { name: "transport", type: "ServiceClientTransport?", desc: "Client transport mode. Defaults to { kind: 'http' }. Pass createInProcessTransport(...) from @netscript/sdk/in-process on server hosts to dispatch directly to a mounted ServiceApp without a TCP socket." }
   ]
 }) }}
@@ -233,14 +234,18 @@ no credential is available, and `required` fails preparation when it is missing.
 default to `none`. Bearer credentials require HTTPS except on localhost, `.localhost`, IPv4
 `127/8`, and IPv6 `::1`; other cleartext origins require an explicit opt-in.
 
-Choose `responseCache: { mode: 'direct-only' }` if authenticated responses must bypass generated
-query helpers. A `partitioned` cache must use a stable, non-secret tenant/account partition. Never
+Choose `responseCache: { mode: 'direct-only' }` if authenticated responses must bypass the server
+cache. `defineServices()` then keeps the client and leaves the service out of `queries` and
+`queryUtils`. Pass the client to
+[`createDirectQueryFactory()`](/reference/sdk/#queries-of-one-signed-in-user) for TanStack Query
+options with one scope per user. A `partitioned` cache must use a stable, non-secret tenant/account partition. Never
 derive a partition from a credential, session id, email address, or another reversible identity.
 Contribution factories do not read ambient environment variables, cookies, or browser storage.
 Plugin manifest references only make factories discoverable; they do not activate them.
 
 `defineServices({ orders: { contract, serviceName: 'orders' } })` from `@netscript/sdk/presets`
-returns `{ clients, queries, queryUtils }`, the same L2 values composed from one map. Use this entry
+returns `{ clients, queries, queryUtils }`, the same L2 values composed from one map. Each service
+accepts the options of `createServiceClient()`; `serviceName` defaults to the map key. Use this entry
 in browser/shared modules to limit the graph to the preset and its package-owned type closure. The
 root also exports `defineServices`; neither entry installs a server cache provider.
 

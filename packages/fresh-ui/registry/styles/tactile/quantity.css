@@ -7,7 +7,7 @@
   border: 0;
   color: var(--ns-tactile-text-strong);
   & > .ns-btn[data-size][data-variant]:not([data-form-buttons] *) {
-    border-radius: var(--ns-radius-full);
+    border-radius: var(--ns-radius-control);
     min-inline-size: 0;
     min-block-size: 0;
     &:enabled {

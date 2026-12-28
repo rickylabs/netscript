@@ -36,20 +36,20 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
   const series = salesTrends({ currency, daily }, locale);
   const trends: Partial<Record<string, Renderable>> = {
     ...(series.revenue.some((value) => value > 0)
-      ? { Revenue: <Trend values={series.revenue} form='area' curve='straight' /> }
+      ? { Revenue: <Trend values={series.revenue} suggest='area' /> }
       : {}),
     ...(series.orders.some((value) => value > 0)
-      ? { Orders: <Trend values={series.orders} form='bars' /> }
+      ? { Orders: <Trend values={series.orders} suggest='bars' /> }
       : {}),
     ...(series.averageOrder.some((value) => value !== null)
       ? {
         'Average paid order': (
-          <Trend values={series.averageOrder} form='bars' label='Average amount per paid order' />
+          <Trend values={series.averageOrder} suggest='bars' label='Average amount per paid order' />
         ),
       }
       : {}),
     ...(series.refundRate.some((value) => value !== null)
-      ? { 'Refund rate': <Trend values={series.refundRate} form='bars' /> }
+      ? { 'Refund rate': <Trend values={series.refundRate} suggest='bars' /> }
       : {}),
   };
   const primary = figures.filter((fig) => tabFor(fig.label) !== undefined);
@@ -94,11 +94,7 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
     ? new Intl.NumberFormat(locale, sales ? format : {}).format(peak.previous)
     : undefined;
   return (
-    <ChartScope
-      locale={locale}
-      timeZone='UTC'
-      settings={{ grid: 'lines', curve: 'straight', readout: 'dark' }}
-    >
+    <ChartScope locale={locale} timeZone='UTC'>
       <div class='report-summary' data-more={moreMetrics ? 'open' : 'closed'}>
         <StatsGrid class='workspace-stats sales-primary-stats'>
           {primary.map(renderFigure)}
@@ -121,8 +117,7 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
             label={measure}
             format={sales ? format : undefined}
             before={{ y: 'previous', label: 'Previous period' }}
-            form={sales ? 'area' : 'bars'}
-            curve='straight'
+            suggest={sales ? 'area' : 'bars'}
             status={values.some((day) => day.current || day.previous) ? 'ready' : 'empty'}
             message={sales ? 'No sales in either period.' : 'No orders in either period.'}
           />

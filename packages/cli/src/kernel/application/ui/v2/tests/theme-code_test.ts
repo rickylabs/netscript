@@ -810,3 +810,30 @@ Deno.test('chart and component forms keep independent files through edits and re
   assertEquals((await read()).code, 'ns2_studio-utility');
   assertEquals([await css(), await runtime(), await styles()], original);
 });
+
+Deno.test('the Tactile builder link carries custom controls and charts without Orders defaults', async () => {
+  const code =
+    'ns2_tactile.primary-315fcf.sidebar-brand.topbar-brand.button-corners-sharp.chart-curve-straight.chart-time-line.badges-dot';
+  const { apply, read, css, config, deps: { fs } } = await app('tactile');
+  const plain = await css();
+  const runtime = () => fs.readFile('/app/lib/theme/settings.ts');
+  const styles = () => fs.readFile('/app/assets/styles.css');
+  await apply('https://example.org/create/?preset=' + code);
+  assertEquals(await read(), { code, notes: [] });
+  assertEquals((await config()).style, 'style-tactile');
+  assertStringIncludes(await css(), '--ns-radius-control: 0px;');
+  assertStringIncludes(await styles(), "[data-form-badges='dot']");
+  const chosen = await runtime();
+  assertStringIncludes(chosen, "curve: 'straight'");
+  assertStringIncludes(chosen, "time: 'line'");
+
+  // A different base keeps the visitor's choices. A complete code replaces them.
+  await apply('studio-cloud');
+  assertEquals((await read()).code, code.replace('tactile', 'studio-cloud'));
+  assertEquals(await runtime(), chosen);
+  await apply('ns2_tactile');
+  assertEquals(await read(), { code: 'ns2_tactile', notes: [] });
+  assertStringIncludes(await runtime(), 'export const charts = {}');
+  assert(!(await styles()).includes('data-form-badges'));
+  assertEquals(await css(), plain);
+});

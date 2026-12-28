@@ -1,6 +1,7 @@
 /** Files that load when somebody needs them. A server sometimes refuses one, so each asks twice. */
 import { twice } from '../../../../apps/docs/landing/client/files.ts';
 import { loadStylesheet } from '../preview-stylesheet.ts';
+import { loadJson } from './files.ts';
 import { FRONT_FONTS, PAGE, type SettingFacts } from './facts.ts';
 
 export interface Lazy<Module> {
@@ -28,11 +29,7 @@ export function lazy<Module>(load: () => Promise<Module>): Lazy<Module> {
 }
 
 /** Measures and colors of every choice. The list and the editor in the app draw them. */
-export const settingFacts: Lazy<SettingFacts> = lazy(async () => {
-  const response = await fetch(new URL('../' + PAGE.settings, import.meta.url));
-  if (!response.ok) throw new Error(`The settings did not load: ${response.status}.`);
-  return await response.json();
-});
+export const settingFacts: Lazy<SettingFacts> = lazy(() => loadJson<SettingFacts>(PAGE.settings));
 
 /** The theme function of the CLI, with the check of the contrast. */
 export const engine: Lazy<typeof import('../brand.ts')> = lazy(() => import('../brand.ts'));
