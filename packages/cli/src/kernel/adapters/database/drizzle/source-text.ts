@@ -238,23 +238,28 @@ export interface ObjectLiteral {
   readonly hidden: readonly TextRange[];
 }
 
+/** `get`, `set`, `async` or `*` before the name of a member, and not as the name itself. */
+const MEMBER_PREFIX = /^(?:(?:get|set|async)(?![\w$])(?=\s*[^\s:(,])|\*)\s*/;
+
 /** Read the object literal at a position. The last property with a name counts. */
 export function readObject(source: string, mask: string, open: number): ObjectLiteral {
   const properties = new Map<string, TextRange>();
   const hidden: TextRange[] = [];
   for (const { start, end } of splitBrackets(mask, open).parts) {
-    const at = skipSpace(mask, start);
+    const first = skipSpace(mask, start);
+    let at = first;
+    for (let prefix; (prefix = MEMBER_PREFIX.exec(mask.slice(at, end))); at += prefix[0].length);
     const quoted = readText(source, mask, at);
     const word = /^[\w$]+/.exec(mask.slice(at, end))?.[0];
     const name = quoted?.text ?? word;
     const colon = skipSpace(mask, quoted?.end ?? at + (word?.length ?? 0));
     if (name === undefined) {
-      hidden.push({ start: at, end });
+      hidden.push({ start: first, end });
       // A spread can set every property again.
-      for (const known of properties.keys()) properties.set(known, { start: at, end });
+      for (const known of properties.keys()) properties.set(known, { start: first, end });
     } else if (mask[colon] === ':') properties.set(name, { start: colon + 1, end });
-    // A short property or a method has the value of its name.
-    else properties.set(name, { start: at, end });
+    // A short property, a method or an accessor has no value that can be read here.
+    else properties.set(name, { start: first, end });
   }
   return { properties, hidden };
 }

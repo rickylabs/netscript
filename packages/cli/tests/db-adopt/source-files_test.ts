@@ -55,6 +55,17 @@ Deno.test('a setting of a space that is not written as text is a problem', () =>
       `others`,
     ].map((text) => [space(`unmanagedTables: ${text}`), [names('unmanagedTables', text)]] as const),
     [space('unmanagedTables'), [names('unmanagedTables', 'unmanagedTables')]],
+    ...['get', 'set', 'async', '*', 'async *', 'async*'].map((prefix) => {
+      const member = `${prefix} unmanagedTables() { return ['Audit']; }`;
+      return [space(member), [names('unmanagedTables', member)]] as const;
+    }),
+    [space(`dependsOn: [], get 'dependsOn'() { return []; }`), [
+      names('dependsOn', `get 'dependsOn'() { return []; }`),
+    ]],
+    [space(`get [NAME]() { return []; }, dependsOn: []`), [
+      names('unmanagedTables', 'get [NAME]() { return []; }'),
+    ]],
+    [space(`get: 1, set() {}, async, unmanagedTables: ['Audit']`), []],
     [space(`dependsOn: [AUTH], unmanagedTables: []`), [names('dependsOn', '[AUTH]')]],
     [space(`unmanagedTables: ['Audit'], ...others, dependsOn: []`), [
       names('unmanagedTables', '...others'),
