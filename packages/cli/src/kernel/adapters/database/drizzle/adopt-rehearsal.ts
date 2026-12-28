@@ -25,6 +25,8 @@ const NAME = String.raw`(?:"(?:[^"]|"")+"|\w+)`;
 const INDEX_HEAD = new RegExp(
   `^(CREATE (?:UNIQUE )?INDEX ${NAME}) ON (?:ONLY )?(?:${NAME}\\.)?${NAME} USING `,
 );
+/** Own columns of a foreign key, without the names of the other table. */
+const FOREIGN_KEY_COLUMNS = new RegExp(`^FOREIGN KEY \\(${NAME}(?:, ${NAME})*\\)`);
 
 /** Read the names in the definition of an index, a constraint or a column, and its other words. */
 function readNames(definition: string): ReadonlySet<string> {
@@ -72,8 +74,7 @@ function selectParts(
     part: string,
     { definition, references }: { readonly definition: string; readonly references?: string },
   ): string | undefined => {
-    // A foreign key only has its own columns before the other table.
-    const names = readNames(definition.replace(/^(FOREIGN KEY .*?\)) REFERENCES .*$/, '$1'));
+    const names = readNames(FOREIGN_KEY_COLUMNS.exec(definition)?.[0] ?? definition);
     const isLater = (hasPart(after, part) && !hasPart(before, part)) ||
       laterColumns.some((column) => names.has(column));
     if (!isLater) {

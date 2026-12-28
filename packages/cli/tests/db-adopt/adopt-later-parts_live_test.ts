@@ -111,7 +111,7 @@ const REFUSED: readonly (readonly [name: string, sql: readonly string[], reason:
   [
     'an index on another table with the name of a later one',
     [`CREATE INDEX "command_outbox_delivery_due" ON "saga_instances" ("id")`],
-    'The plugin needs the name of the index "command_outbox_delivery_due"',
+    'but an index of the table "saga_instances" has this name',
   ],
   [
     'a view with the name of a later index',
@@ -119,7 +119,16 @@ const REFUSED: readonly (readonly [name: string, sql: readonly string[], reason:
       'CREATE SCHEMA "ns_sagas"',
       'CREATE VIEW "ns_sagas"."command_outbox_delivery_due" AS SELECT 1 AS "id"',
     ],
-    'The plugin needs the name of the view "command_outbox_delivery_due"',
+    'The plugin needs the name "command_outbox_delivery_due" for an index',
+  ],
+  [
+    'a sequence of a column with the name of a later index',
+    [
+      'CREATE SCHEMA "ns_sagas"',
+      'CREATE TABLE "ns_sagas"."visits" ("id" serial)',
+      'ALTER SEQUENCE "ns_sagas"."visits_id_seq" RENAME TO "command_outbox_delivery_due"',
+    ],
+    'The plugin needs the name "command_outbox_delivery_due" for an index',
   ],
   [
     'an index whose build did not finish',
@@ -167,13 +176,25 @@ Deno.test({
             await assertRefused(database, reason);
           }, original));
       }
-      await t.step('a check of a person in a space that is adopted already', () =>
+      await t.step('parts of a person in a space that is adopted already', () =>
         withAdoptDatabase(ADMIN_URL, async (database) => {
           assertEquals((await adoptTables(database, { catalog: FIRST_MIGRATION })).exitCode, 0);
           const cap = `ADD COLUMN "base" integer DEFAULT 1,
             ADD COLUMN "cap" integer GENERATED ALWAYS AS ("base" * 2) STORED,
             ADD CONSTRAINT "fc_cap" CHECK ("failure_count" < "cap")`;
-          await database.run([change(`${FAILURES}, ${cap}`, 'ns_sagas')]);
+          await database.run([
+            'CREATE TABLE "public"."policies" ("a" text, "b" integer, PRIMARY KEY ("a", "b"))',
+            change(
+              `${FAILURES}, ADD COLUMN "a) REFERENCES b" text, ADD CONSTRAINT "known"
+                FOREIGN KEY ("a) REFERENCES b", "failure_count") REFERENCES "public"."policies"`,
+              'ns_sagas',
+            ),
+          ]);
+          await assertRefused(database, 'The foreign key "known"');
+          await database.run([
+            change('DROP COLUMN "a) REFERENCES b"', 'ns_sagas'),
+            change(cap, 'ns_sagas'),
+          ]);
           await assertRefused(database, 'expected no other constraint, found "fc_cap"');
           await database.run([change('DROP COLUMN "cap", DROP COLUMN "base"', 'ns_sagas')]);
           assertEquals((await adoptTables(database, { catalog: SAGAS })).exitCode, 0);
