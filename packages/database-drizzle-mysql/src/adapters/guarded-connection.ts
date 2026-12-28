@@ -3,8 +3,19 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import type { Connection } from 'mysql2/promise';
-import { knownMysqlError, mapMysqlError } from '../domain/errors.ts';
+import { mapMysqlError } from '../domain/errors.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
+
+const FOR_DIALECT = Symbol.for('@netscript/database-drizzle/telemetry.forDialect');
+
+function bindMysqlTelemetry(
+  telemetry: DbInstrumentation | undefined,
+): DbInstrumentation | undefined {
+  const bind = telemetry && Reflect.get(telemetry, FOR_DIALECT);
+  return typeof bind === 'function'
+    ? (bind as (dialect: 'mysql') => DbInstrumentation).call(telemetry, 'mysql')
+    : telemetry;
+}
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
 export interface MysqlDispatchGuard {
@@ -94,6 +105,7 @@ export function createGuardedMysqlDatabase(
   guard: MysqlDispatchGuard,
 ): MySql2Database {
   const rawConn = client.rawConnection as Connection;
+  const telemetry = bindMysqlTelemetry(guard.telemetry);
 
   async function dispatch<T>(sqlText: string, exec: () => Promise<T>): Promise<T> {
     guard.assertActive();
@@ -112,11 +124,11 @@ export function createGuardedMysqlDatabase(
         void client.destroy();
       });
     try {
-      const operationName = guard.telemetry?.operation
-        ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
+      const operationName = telemetry?.operation
+        ? telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
         : guard.operationName;
-      const result = guard.telemetry && operationName
-        ? await guard.telemetry.observe(
+      const result = telemetry && operationName
+        ? await telemetry.observe(
           operationName,
           {
             rlsActive: false,
@@ -128,8 +140,8 @@ export function createGuardedMysqlDatabase(
             try {
               return await run();
             } catch (error) {
-              // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
-              throw knownMysqlError(error, { target: guard.target, space: guard.space }) ?? error;
+              // The span of a failed query has the same DbError code that the caller gets.
+              throw mapMysqlError(error, { target: guard.target, space: guard.space });
             }
           },
         )

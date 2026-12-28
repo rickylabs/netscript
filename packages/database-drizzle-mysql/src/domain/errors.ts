@@ -1,4 +1,25 @@
 import { DbError } from '@netscript/database/contracts';
+import {
+  CHECK_CODES,
+  CHECK_ERRNOS,
+  CONNECTION_CODES,
+  CONNECTION_ERRNOS,
+  DENIED_CODES,
+  DENIED_ERRNOS,
+  DENO_CONNECTION_ERROR_NAMES,
+  FOREIGN_KEY_CODES,
+  FOREIGN_KEY_ERRNOS,
+  INVALID_INPUT_CODES,
+  INVALID_INPUT_ERRNOS,
+  INVALID_INPUT_SQLSTATES,
+  QUERY_FAILED_CODES,
+  QUERY_FAILED_ERRNOS,
+  SQLSTATE_PATTERN,
+  TIMEOUT_CODES,
+  TIMEOUT_ERRNOS,
+  UNIQUE_CODES,
+  UNIQUE_ERRNOS,
+} from './error-codes.ts';
 
 function readProp(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -19,6 +40,12 @@ function unwrapChain(error: unknown): readonly unknown[] {
     current = readProp(current, 'cause');
   }
   return chain;
+}
+
+function isDrizzleQueryWrapper(entry: unknown): boolean {
+  if (readProp(entry, 'name') === 'DrizzleQueryError') return true;
+  const message = readProp(entry, 'message');
+  return typeof message === 'string' && message.startsWith('Failed query:');
 }
 
 /**
@@ -44,7 +71,7 @@ export function mapMysqlError(
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
   return knownMysqlError(error, context) ??
-    new DbError('db.connection.unavailable', registeredNames(context));
+    new DbError('db.query.failed', registeredNames(context));
 }
 
 type ErrorContext = NonNullable<Parameters<typeof mapMysqlError>[1]>;
@@ -68,52 +95,109 @@ export function knownMysqlError(error: unknown, context: ErrorContext = {}): DbE
   let sawTimeout = false;
   let sawConnectionLost = false;
   let sawDenied = false;
+  let hasAnyCode = false;
 
+  // Pass 1: classify strictly by structured error codes, errnos, sqlStates and error names.
   for (const entry of chain) {
     const name = readProp(entry, 'name');
-    if (name === 'AbortError' || name === 'TimeoutError') sawTimeout = true;
-    const code = String(readProp(entry, 'code') ?? '');
-    const errno = readProp(entry, 'errno');
-    const message = String(readProp(entry, 'message') ?? '');
+    if (name === 'AbortError' || name === 'TimeoutError' || name === 'TimedOut') {
+      sawTimeout = true;
+    }
+    if (typeof name === 'string' && DENO_CONNECTION_ERROR_NAMES.has(name)) {
+      sawConnectionLost = true;
+    }
+    const rawCode = readProp(entry, 'code');
+    const code = typeof rawCode === 'string' ? rawCode : '';
+    const rawErrno = readProp(entry, 'errno');
+    const errno = typeof rawErrno === 'number' ? rawErrno : undefined;
+    const rawSqlState = readProp(entry, 'sqlState');
+    const sqlState = typeof rawSqlState === 'string' && SQLSTATE_PATTERN.test(rawSqlState)
+      ? rawSqlState
+      : '';
+    if (code !== '' || errno !== undefined || sqlState !== '') {
+      hasAnyCode = true;
+    }
 
-    if (code === 'ER_DUP_ENTRY' || errno === 1062) {
+    // 1. SQL and expression faults take precedence before generic SQLSTATE classes (e.g. 1052 in 23000, 1365 in 22012).
+    if (QUERY_FAILED_CODES.has(code) || (errno !== undefined && QUERY_FAILED_ERRNOS.has(errno))) {
+      return undefined;
+    }
+
+    // 2. Explicit constraint violations.
+    if (UNIQUE_CODES.has(code) || (errno !== undefined && UNIQUE_ERRNOS.has(errno))) {
       return new DbError('db.constraint.unique', names);
     }
-    if (
-      code === 'ER_NO_REFERENCED_ROW_2' || code === 'ER_ROW_IS_REFERENCED_2' ||
-      code === 'ER_NO_REFERENCED_ROW' || code === 'ER_ROW_IS_REFERENCED' ||
-      errno === 1451 || errno === 1452
-    ) {
+    if (FOREIGN_KEY_CODES.has(code) || (errno !== undefined && FOREIGN_KEY_ERRNOS.has(errno))) {
       return new DbError('db.constraint.foreign_key', names);
     }
-    if (
-      code === 'ER_CHECK_CONSTRAINT_VIOLATED' || code === 'ER_BAD_NULL_ERROR' ||
-      errno === 3819 || errno === 1048
-    ) {
+    if (CHECK_CODES.has(code) || (errno !== undefined && CHECK_ERRNOS.has(errno))) {
       return new DbError('db.constraint.check', names);
     }
+
+    // 3. Explicit 400 allowlist for invalid supplied values (never whole class 22).
+    if (
+      INVALID_INPUT_CODES.has(code) ||
+      (errno !== undefined && INVALID_INPUT_ERRNOS.has(errno)) ||
+      INVALID_INPUT_SQLSTATES.has(sqlState)
+    ) {
+      return new DbError('db.query.invalid_input', names);
+    }
+
+    // 4. Remaining SQLSTATE 23xxx integrity fallback (after explicit SQL bugs like 1052).
+    if (sqlState.startsWith('23')) {
+      return new DbError('db.constraint.check', names);
+    }
+
+    // 5. Transaction conflicts.
     if (code === 'ER_LOCK_DEADLOCK' || errno === 1213) {
       return new DbError('db.tx.deadlock_detected', names);
     }
-    if (code === 'ER_LOCK_WAIT_TIMEOUT' || errno === 1205 || code === 'ETIMEDOUT') {
-      sawTimeout = true;
+    if (code === 'ER_CHECKREAD' || errno === 1020 || sqlState === '40001') {
+      return new DbError('db.tx.serialization_failure', names);
     }
+
+    // 6. Access / authentication denials.
     if (
-      code === 'ER_DBACCESS_DENIED_ERROR' || code === 'ER_ACCESS_DENIED_ERROR' ||
-      code === 'ER_TABLEACCESS_DENIED_ERROR' || code === 'ER_SPECIFIC_ACCESS_DENIED_ERROR' ||
-      errno === 1044 || errno === 1045 || errno === 1142 || errno === 1227
+      DENIED_CODES.has(code) ||
+      (errno !== undefined && DENIED_ERRNOS.has(errno)) ||
+      sqlState.startsWith('28')
     ) {
       sawDenied = true;
     }
+
+    // 7. Timeouts.
+    if (TIMEOUT_CODES.has(code) || (errno !== undefined && TIMEOUT_ERRNOS.has(errno))) {
+      sawTimeout = true;
+      continue;
+    }
+
+    // 8. Connection loss, failover read-only (1290/1836), offline mode (3032), inactivity (4031), stale prepare (1615).
     if (
-      code === 'PROTOCOL_CONNECTION_LOST' || code === 'ECONNRESET' || code === 'ECONNREFUSED' ||
-      code === 'EPIPE' || code === 'ENOTFOUND' ||
-      /connection\s+(?:lost|closed)|server has gone away/i.test(message)
+      CONNECTION_CODES.has(code) ||
+      (errno !== undefined && CONNECTION_ERRNOS.has(errno)) ||
+      code.startsWith('PROTOCOL_') ||
+      code.startsWith('ERR_TLS_') ||
+      code.startsWith('ERR_SSL_') ||
+      sqlState.startsWith('08')
     ) {
       sawConnectionLost = true;
     }
-    if (/timed?\s*out|abort(?:ed)?/i.test(message)) {
-      sawTimeout = true;
+  }
+
+  // Pass 2: text may decide only when the error chain carries no code, errno, or sqlState.
+  if (!hasAnyCode && !sawDenied && !sawTimeout && !sawConnectionLost) {
+    for (const entry of chain) {
+      if (isDrizzleQueryWrapper(entry)) continue;
+      const message = String(readProp(entry, 'message') ?? '');
+      if (
+        /connection\s+(?:is\s+)?(?:lost|closed|terminated|ended|refused)|server\s+has\s+gone\s+away|pool\s+is\s+closed|too\s+many\s+connections|can't\s+connect\s+to\s+mysql/i
+          .test(message)
+      ) {
+        sawConnectionLost = true;
+      }
+      if (/timed?\s*out|abort(?:ed)?/i.test(message)) {
+        sawTimeout = true;
+      }
     }
   }
 

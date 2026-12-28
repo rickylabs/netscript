@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, stream readers, A2UI formats, charts and themes on the next channel.
 ---
 
 # Upgrade
@@ -139,6 +139,26 @@ with `dehydrateQueryClient()` from `@netscript/fresh/query`. Fresh now requires 
 `getIslandQueryClient()` now throws on the server. During rendering, call `useQueryClient()`
 inside `QueryIsland`. In a loader, create a client for each request with `createSsrQueryClient()`
 from `@netscript/fresh/query/ssr`.
+
+## Stream readers
+
+[`createNetScriptStreamDB`](/web-layer/defer-streaming-ui/#factory-options), the StreamDB factories of
+the workers, sagas, triggers and auth plugins, and the consumer that `add-consumer` generates no
+longer follow redirects. A redirect ends the read with an error. Set `baseUrl` or
+`DURABLE_STREAMS_URL` to the address that serves the streams. If the redirect leads to a sign-in page,
+let the user sign in before you open the stream.
+
+`createNetScriptStreamDB` now compares the offsets of the answers as text. An offset that sorts before
+the consumed one means that the stream was deleted and created again, and the status changes to
+`failed`. If a server, proxy or test fixture of your own sends offsets, pad numbers to a fixed width:
+`0009` sorts before `0010`, but `9` sorts after `10`.
+
+A handle whose retries are used up now pauses in `failed` and keeps its collections. `preload()` still
+rejects when the first load fails. Call `restart()` to continue from the last consumed batch, and
+`stop()` when you no longer need the handle. After a failed long poll the status stays `retrying` until events
+arrive or a long poll completes.
+[Follow the status and restart after an outage](/web-layer/defer-streaming-ui/#follow-the-status-and-restart-after-an-outage)
+shows a listener that offers the right action for each failure.
 
 ## Charts
 
@@ -364,6 +384,44 @@ Compile one of your saved blocks and compare the messages with the ones you stor
 [design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
 lists every change with its migration.
 
+## Database error classification
+
+Database adapters previously mapped unclassified driver errors, missing relations, SQL syntax
+errors, raised SQL exceptions, data conversion failures, refused sign-ins, and missing database
+privileges to `db.connection.unavailable` (HTTP 503, `retryable: true`). That catch-all fallback is
+replaced by two new codes on [`DbErrorCode`](/reference/database/#error-codes) and by routing
+authentication and privilege denials to `db.policy.denied`:
+
+- **`db.query.invalid_input` (HTTP 400 `BAD_REQUEST`, `retryable: false`):** returned when the
+  database rejects a supplied value for its type, range, length, encoding, or JSON syntax
+  (PostgreSQL `22001`, `22003`, `22007`, `22008`, `22009`, `22021`, `22026`, `22030`, `22032`,
+  `22P02`, `22P03`, `22P05`, and matching dialect codes in MySQL, SQL Server, SQLite, and Turso).
+  Server-side expression and binding faults such as division by zero (`22012`, MySQL `1365`, SQL
+  Server `8134`), ambiguous column errors (MySQL `1052`), out-of-range parameter indexes
+  (`SQLITE_RANGE`), and operand type clashes (SQL Server `8116`, `8117`) map to `db.query.failed`.
+- **`db.query.failed` (HTTP 500 `INTERNAL_SERVER_ERROR`, `retryable: false`):** returned for
+  schema and syntax faults, raised SQL exceptions, missing local files (`58P01`), data corruption
+  outside `COMMIT`, and unclassified driver failures. Data corruption during `COMMIT` in SQLite and
+  Turso maps to `db.tx.unknown_commit_outcome` (HTTP 500, `retryable: false`). On
+  `db.query.failed`, `retryable: false` indicates there is no known reason why repeating the same
+  call would succeed later.
+- **`db.policy.denied` (HTTP 403 `FORBIDDEN`, `retryable: false`):** returned for refused sign-ins,
+  missing database privileges, and read-only storage errors (PostgreSQL `42501` and class `28`,
+  MySQL `1044` and `1045`, SQL Server `18456` and `229`, SQLite and Turso `SQLITE_READONLY` and
+  `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`). A SQL Server `ELOGIN` error without a
+  server error number maps to `db.connection.unavailable`.
+
+Update any code that consumes `DbError`:
+
+- **Exhaustive switches and lookup tables:** add `db.query.invalid_input` and `db.query.failed` to
+  every exhaustive `switch` over `DbErrorCode` and every `Record<DbErrorCode, ...>` map.
+- **Custom retry rules:** only HTTP 503 and 504 codes (`db.connection.unavailable`,
+  `db.connection.timeout`, `db.tx.serialization_failure`, `db.tx.deadlock_detected`) set
+  `retryable: true`. Built-in bounded retry consumers (sagas, triggers, and workers) continue to
+  enforce their configured attempt limits rather than terminating early on `db.query.failed` or
+  `db.query.invalid_input`; review custom retry policies that branch on `error.retryable`,
+  `error.status === 503`, or `error.code === 'db.connection.unavailable'`.
+
 ## Database control plane and `@babel/parser` 8
 
 [`@netscript/database-drizzle`](/reference/database-drizzle/) now uses `@babel/parser` `8.1.9`,
@@ -371,6 +429,41 @@ which ships as ESM-only and requires Node 22.18+ or 24.11+. Direct `@babel/parse
 update for Babel 8 AST and tokenizer changes: dynamic `import()` emits `ImportExpression` by
 default, `TSImportType` renames `argument` to `source`, and tokenized template literals emit
 `templateNonTail` and `templateTail` tokens instead of `template`.
+
+## Database migrations
+
+A migration whose first line is `-- @netscript-no-transaction` can
+[build an index concurrently](/data-persistence/how-to/database-migration/#build-an-index-concurrently-on-postgresql)
+on PostgreSQL. Prepare each workspace and each deployment before you write the first one.
+
+1. Update `database/<engine>/scripts/migrate.ts`. This file belongs to your workspace, so an update
+   of the packages does not change it. Create a workspace with the same database engine in an empty
+   folder:
+
+   ```bash
+   netscript init my-app --db postgres --yes
+   ```
+
+   Copy its `database/<engine>/scripts/migrate.ts` over yours. Keep your values of `TARGET` and
+   `DEFAULT_SPACE_ID`, and your own changes to the file.
+2. Run `netscript db check` and `netscript db generate`. The first command reports no finding about
+   migrations, and the second one returns the status `no_changes`.
+3. Deploy the new version everywhere that migrations run. An older runner that waits for the
+   migration lock holds a snapshot, and PostgreSQL ends one of the two runners with a deadlock when
+   the other one builds an index concurrently.
+
+Without step 1, `netscript db generate` stops at a migration with this first line when it runs
+through Aspire, and so does the task `db:generate` of the database workspace. The message names
+`scripts/migrate.ts`.
+
+Two commands also treat migration files more strictly:
+
+- `netscript db generate` records every `migration.sql` below `migrations`, also without a change of
+  the schema. The folder of a new migration needs the form `YYYYMMDDHHMMSS_name`. Move drafts and
+  copies out of `migrations`. Migrations that `migrations.generated.ts` already lists keep their
+  names. When you edit the file of a recorded migration, the command records the new text and warns
+  you. Restore the file if a database has applied it.
+- `netscript db check` reports each `migration.sql` that `migrations.generated.ts` does not match.
 
 ## Database: Prisma to Drizzle ORM v1
 
