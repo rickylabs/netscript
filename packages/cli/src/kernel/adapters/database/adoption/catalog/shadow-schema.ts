@@ -21,14 +21,11 @@ function reasonOf(error: unknown): string {
   return current instanceof Error ? current.message : String(current);
 }
 
-/** A statement that the live database refuses. */
+/** The live database refuses a statement for a shadow schema. The message has the reason. */
 export class ShadowStatementError extends Error {
-  /**
-   * @param statement Statement that failed.
-   * @param options Original error.
-   */
-  constructor(readonly statement: string, options: ErrorOptions) {
-    super(`PostgreSQL refuses this statement: ${statement} (${reasonOf(options.cause)})`, options);
+  /** Name the reason, and keep the original error. */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'ShadowStatementError';
   }
 }
@@ -107,13 +104,25 @@ async function runStatements(query: CatalogQuery, statements: readonly string[])
       await query(statement);
     } catch (cause) {
       await query('ROLLBACK TO SAVEPOINT ns_adopt');
-      throw new ShadowStatementError(statement, { cause });
+      throw new ShadowStatementError(
+        `PostgreSQL refuses this statement: ${statement} (${reasonOf(cause)})`,
+        { cause },
+      );
     }
   }
   await query('RELEASE SAVEPOINT ns_adopt');
 }
 
 async function createShadow(query: CatalogQuery): Promise<ShadowSchema> {
+  const [user] = await query(`
+    SELECT current_user AS name, current_database() AS database,
+           pg_catalog.has_database_privilege(current_database(), 'CREATE') AS "canCreate"`);
+  if (user?.canCreate !== true) {
+    throw new ShadowStatementError(
+      `The user "${user?.name}" needs the CREATE privilege on the database "${user?.database}", ` +
+        'because the command creates PostgreSQL schemas.',
+    );
+  }
   const name = `ns_shadow_${crypto.randomUUID().replaceAll('-', '')}`;
   await runStatements(query, [`CREATE SCHEMA ${quoteIdentifier(name)}`]);
   return {

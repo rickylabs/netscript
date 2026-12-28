@@ -205,6 +205,39 @@ Deno.test({
 });
 
 Deno.test({
+  name: 'db adopt names the privilege that the user of the database URL needs',
+  ignore: !ADMIN_URL,
+  fn: () =>
+    withAdoptDatabase(ADMIN_URL, async (database) => {
+      await loadFixture(database);
+      const role = `adopt_${crypto.randomUUID().slice(0, 8)}`;
+      await database.run([
+        `CREATE ROLE "${role}" LOGIN PASSWORD '${role}'`,
+        `GRANT ALL ON ALL TABLES IN SCHEMA public TO "${role}"`,
+      ]);
+      try {
+        const before = await readState(database);
+        const url = new URL(database.url);
+        url.username = url.password = role;
+        const { exitCode, preflight } = await adoptTables({ url: url.href });
+        assertEquals(exitCode, 2);
+        const name = url.pathname.slice(1);
+        assertEquals(
+          preflight.blockers,
+          SPACES.map((space) => ({
+            space,
+            message: `The user "${role}" needs the CREATE privilege on the database "${name}", ` +
+              'because the command creates PostgreSQL schemas.',
+          })),
+        );
+        assertEquals(await readState(database), before);
+      } finally {
+        await database.run([`DROP OWNED BY "${role}"`, `DROP ROLE "${role}"`]);
+      }
+    }),
+});
+
+Deno.test({
   name: 'db adopt names the event triggers that run for its statements',
   ignore: !ADMIN_URL,
   fn: () =>

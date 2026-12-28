@@ -17,7 +17,6 @@ import {
   type CatalogDatabase,
   changeSchema,
   inspectCatalog,
-  ShadowStatementError,
 } from '../adoption/catalog/shadow-schema.ts';
 import { type AdoptFindings, type PlannedSpace, planSpace } from './adopt-space-plan.ts';
 import { PLUGIN_ADOPT_CATALOG, type PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
@@ -59,14 +58,7 @@ async function planSpaces(
     const eventTriggers = await readEventTriggers(inspector.query);
     const inPublic = await inspector.read('public');
     const spaces: PlannedSpace[] = [];
-    for (const spec of catalog) {
-      try {
-        spaces.push(await planSpace(inspector, spec, inPublic, findings));
-      } catch (error) {
-        if (!(error instanceof ShadowStatementError)) throw error;
-        findings.blockers.push({ space: spec.spaceId, message: error.message });
-      }
-    }
+    for (const spec of catalog) spaces.push(await planSpace(inspector, spec, inPublic, findings));
     return { eventTriggers, spaces };
   });
   return {

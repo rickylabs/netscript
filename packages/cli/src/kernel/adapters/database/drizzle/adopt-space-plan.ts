@@ -27,7 +27,7 @@ import {
   OWN_SEQUENCE,
   type SchemaCatalog,
 } from '../adoption/catalog/schema-catalog.ts';
-import type { CatalogInspector } from '../adoption/catalog/shadow-schema.ts';
+import { type CatalogInspector, ShadowStatementError } from '../adoption/catalog/shadow-schema.ts';
 import { quoteIdentifier } from '../adoption/drizzle/schema-code.ts';
 import { rehearse, useSchema } from './adopt-rehearsal.ts';
 import {
@@ -133,22 +133,32 @@ async function readApplied(
   return messages.length > 0 ? undefined : applied;
 }
 
-/** Run the migrations of a plugin in an empty schema, and read it after each of them. */
+/**
+ * Run the migrations of a plugin in an empty schema, and read it after each of them.
+ *
+ * @returns Nothing when PostgreSQL refuses a statement.
+ */
 async function readSpaceStates(
   inspector: CatalogInspector,
   spec: PluginAdoptSpaceSpec,
   block: (message: string, table?: string) => void,
 ): Promise<readonly SchemaCatalog[]> {
-  const shadow = await inspector.shadow();
-  const states: SchemaCatalog[] = [];
-  for (const { sql } of spec.migrations) {
-    await shadow.run(splitPostgresSql(useSchema(spec, sql, shadow.name)));
-    states.push(await shadow.read());
+  try {
+    const shadow = await inspector.shadow();
+    const states: SchemaCatalog[] = [];
+    for (const { sql } of spec.migrations) {
+      await shadow.run(splitPostgresSql(useSchema(spec, sql, shadow.name)));
+      states.push(await shadow.read());
+    }
+    for (const { table, part, object } of await shadow.outsideReferences()) {
+      block(`The ${part} needs the ${object}, which the plugin does not create.`, table);
+    }
+    return states;
+  } catch (error) {
+    if (!(error instanceof ShadowStatementError)) throw error;
+    block(error.message);
+    return [];
   }
-  for (const { table, part, object } of await shadow.outsideReferences()) {
-    block(`The ${part} needs the ${object}, which the plugin does not create.`, table);
-  }
-  return states;
 }
 
 function describeColumn(column: CatalogColumn): string {
@@ -346,6 +356,7 @@ export async function planSpace(
   }
 
   const states = await readSpaceStates(inspector, spec, block);
+  if (states.length === 0) return idle(begun);
   const wanted = states[Math.max(applied, 1) - 1]!;
   const final = states.at(-1)!;
   // The migrations say which tables a space has, also the ones that only a later one creates.
