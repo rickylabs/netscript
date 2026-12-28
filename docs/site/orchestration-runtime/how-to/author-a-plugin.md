@@ -28,7 +28,7 @@ You need:
   Confirm with `netscript --help`.
 - **A provider kind**: `worker`, `saga`, `trigger`, `stream` or `plugin`. Utility and
   infrastructure plugins use `stream` or the generic `plugin`.
-- **Aspire running** before any `netscript db` command or request to your plugin's endpoints. API services and background processors run as resources in the Aspire graph beside Postgres and Redis. Start them from the project root with `cd aspire && aspire start`; the dashboard is at the URL Aspire prints.
+- **Aspire running** before any `netscript db` command or request to your plugin's endpoints. API services and background processors run as resources in the Aspire graph beside Postgres and Garnet. Start them from the project root with `cd aspire && aspire start`; the dashboard is at the URL Aspire prints.
 
 Run every command from the workspace root.
 

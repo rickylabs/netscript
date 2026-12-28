@@ -61,7 +61,7 @@ seeded at the snapshot's `offset`. For each chunk, re-derive the rendered transc
 tool card. The connection is the one from chapter 3; you are adding the read side.
 
 ```tsx
-// apps/dashboard/islands/Chat.tsx — the live subscription (replaces the settle-then-render onSubmit)
+// apps/chat-app-web/islands/Chat.tsx — the live subscription (replaces the settle-then-render onSubmit)
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { createNetScriptChatConnection, resolveChatSnapshot } from '@netscript/fresh/ai';
@@ -148,7 +148,7 @@ With `aspire start` running, open the app in two browser tabs pointed at the sam
 4. Type-check the app:
 
    ```bash
-   deno task --cwd apps/dashboard check
+   deno task --cwd apps/chat-app-web check
    ```
 
 - [ ] The island opens `connection.subscribe(signal)` seeded at the snapshot `offset`.
@@ -156,7 +156,7 @@ With `aspire start` running, open the app in two browser tabs pointed at the sam
 - [ ] A second tab on the same session updates live.
 - [ ] `connection.dispose()` runs on unmount (no leaked subscription).
 - [ ] A reload replays the transcript and resumes the live read.
-- [ ] `deno task --cwd apps/dashboard check` is clean.
+- [ ] `deno task --cwd apps/chat-app-web check` is clean.
 
 {{ comp callout { type: "tip", title: "If the reply does not stream" } }}
 If replies still appear only on settle, confirm the subscription loop is running. A thrown <code>authorize</code> on the server route (chapter 2) closes the stream, and an empty subscription usually means the streams runtime is not up (check the <a href="/explanation/aspire/">Aspire dashboard</a>). If a second tab never updates, make sure both tabs target the <em>same</em> <code>sessionId</code>: the session id is the stream identity.

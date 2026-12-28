@@ -70,7 +70,7 @@ comes from the per-service `lib/widgets.ts` module described in
 [Data loading and the query cache](/web-layer/query/):
 
 ```tsx
-// apps/dashboard/islands/WidgetPanel.tsx
+// apps/my-app-web/islands/WidgetPanel.tsx
 import { QueryIsland, useIslandQuery } from "@netscript/fresh/query";
 import { createRouteReference } from "@netscript/fresh/route";
 import { widgetsQueries } from "../lib/widgets.ts";

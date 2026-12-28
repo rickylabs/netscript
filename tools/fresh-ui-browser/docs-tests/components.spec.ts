@@ -72,10 +72,10 @@ test(
         'packages/charts/src/styles/marks.sheet.ts',
         'packages/charts/src/styles/over-time.sheet.ts',
         'packages/charts/src/styles/ranking.sheet.ts',
+        'packages/charts/src/styles/share.sheet.ts',
       ],
       'more-charts.css': [
         'packages/charts/src/styles/matrix.sheet.ts',
-        'packages/charts/src/styles/share.sheet.ts',
         'packages/charts/src/styles/hours.sheet.ts',
         'packages/charts/src/styles/days.sheet.ts',
         'packages/charts/src/styles/funnel.sheet.ts',

@@ -1,0 +1,32 @@
+.ns-date-picker:not([data-form-dates] *) {
+  & .ns-date-picker__trigger {
+    background: linear-gradient(145deg,var(--ns-tactile-concave-start),var(--ns-tactile-concave-end));
+    box-shadow: inset 3px 4px 8px var(--ns-tactile-inset-shade),inset -3px -3px 7px
+      var(--ns-tactile-inset-highlight);
+    border: 1px solid var(--ns-tactile-edge-control);
+    border-radius: var(--ns-radius-input);
+    color: var(--ns-tactile-text-body);
+    min-height: 48px;
+    &:disabled {
+      border: 1px solid var(--ns-tactile-edge-control);
+      background: var(--ns-tactile-surface-disabled);
+      box-shadow: none;
+      opacity: 1;
+      color: var(--ns-tactile-text-muted);
+    }
+    &[data-state='invalid'] {
+      border-color: var(--ns-tactile-text-danger);
+    }
+  }
+  & .ns-date-picker__content {
+    color: var(--ns-tactile-text-body);
+    background: var(--ns-tactile-surface-base);
+    border: 1px solid var(--ns-tactile-edge-border);
+    border-radius: var(--ns-radius-card);
+    box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+      var(--ns-tactile-shadow-shade);
+  }
+  & .ns-date-picker__content .ns-calendar {
+    box-shadow: none;
+  }
+}

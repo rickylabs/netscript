@@ -113,7 +113,7 @@ printf 'dashboard: %s\n' "${DASHBOARD_URL%%\?*}"
 
 ## Startup timeout budget versus `aspire wait`
 
-An Aspire cold start covers container provisioning (Postgres, Redis), native Deno AppHost startup,
+An Aspire cold start covers container provisioning (Postgres, Garnet), native Deno AppHost startup,
 and health-probe convergence. Budget accordingly (cold starts vary with NuGet/Deno cache warmth and
 container pulls). Two controls bound the wait:
 

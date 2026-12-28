@@ -1,0 +1,7 @@
+.ns-location-marker {
+  background: radial-gradient(circle at 33% 25%,var(--ns-tactile-inset-highlight),transparent
+    38%),var(--ns-light,var(--ns-ring));
+  box-shadow: 0 0 8px var(--ns-halo,var(--ns-tactile-glow-accent)),inset 0 -1px 2px
+    var(--ns-tactile-shadow-shade);
+  border-radius: 50%;
+}

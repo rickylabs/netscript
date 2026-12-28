@@ -459,13 +459,13 @@ is measured instead of pairing every Liquid text role with it.
 
 ## Consuming app commands
 
-From a NetScript workspace, select an app with `--app dashboard` (or point
-`--project-root` to the Fresh app itself):
+The examples use `my-app-web`, the app created by `netscript init my-app`. Pass its name to
+`--app` or pass its directory to `--project-root`.
 
 ```sh
-netscript tokens init --app dashboard --preset studio-utility
-netscript tokens build --app dashboard
-netscript tokens clean --app dashboard
+netscript tokens init --app my-app-web --preset studio-utility
+netscript tokens build --app my-app-web
+netscript tokens clean --app my-app-web
 ```
 
 Init copies the eight bundled DTCG source documents into `tokens/source/`, writes

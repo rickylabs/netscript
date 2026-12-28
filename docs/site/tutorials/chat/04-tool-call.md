@@ -39,7 +39,7 @@ whenever the model calls the tool. Keep the handler pure and fast, and return a 
 `citations` array is ordinary structured output that your UI knows how to render:
 
 ```ts
-// apps/dashboard/lib/tools/search-docs.ts
+// apps/chat-app-web/lib/tools/search-docs.ts
 import { toolDefinition } from '@tanstack/ai';
 
 export const searchDocs = toolDefinition({
@@ -72,7 +72,7 @@ to call `searchDocs`. When it does, the runtime runs the tool and feeds the resu
 turn, and the whole exchange lands in the durable session.
 
 ```ts
-// apps/dashboard/routes/api/chat/[sessionId].ts  (add tools to the existing chat() call)
+// apps/chat-app-web/routes/api/chat/[sessionId].ts  (add tools to the existing chat() call)
 import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 import { resolveChatSnapshot, toNetScriptChatResponse } from '@netscript/fresh/ai';
@@ -156,14 +156,14 @@ With `aspire start` running, open the app and ask a question that triggers the t
 4. Type-check the app:
 
    ```bash
-   deno task --cwd apps/dashboard check
+   deno task --cwd apps/chat-app-web check
    ```
 
 - [ ] Asking a product question triggers a `searchDocs` tool-call card.
 - [ ] The card shows the tool arguments and result on expand.
 - [ ] Sources render as inline citation chips.
 - [ ] A reload replays the card and chips.
-- [ ] `deno task --cwd apps/dashboard check` is clean.
+- [ ] `deno task --cwd apps/chat-app-web check` is clean.
 
 {{ comp callout { type: "tip", title: "If the model never calls the tool" } }}
 Models call a tool only when its description makes it clearly relevant. Sharpen the tool <code>description</code> and add a nudge to <code>systemPrompts</code> ("use searchDocs for product questions"). If the card renders but stays <code>running</code>, your tool handler threw: check the route logs. A thrown tool surfaces as an <code>error</code> card, not a crash.
