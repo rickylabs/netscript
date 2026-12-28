@@ -27,6 +27,7 @@ adapters execute them against
 | `@netscript/database-drizzle/telemetry` | `./src/telemetry/mod.ts` | [Measure PostgreSQL queries](#telemetry). |
 | `@netscript/database-drizzle/migrations` | `./src/migrations/mod.ts` | [Review and apply a plan](#migrations). |
 | `@netscript/database-drizzle/control-plane` | `./src/control-plane/mod.ts` | [Generate files and run Kit](#generation-and-kit). |
+| `@netscript/database-drizzle/prisma-source` | `./src/prisma-source/mod.ts` | [Read the files of a Prisma schema](#prisma-files). |
 
 ## Spaces
 
@@ -36,7 +37,9 @@ set `adoptPublic: true` on a single space. That space can use every table and co
 that PostgreSQL accepts in quotes, such as `Customer`, up to 63 bytes. In all other spaces
 a name starts with a lower-case letter and has only lower-case letters, digits and `_`.
 If other software keeps tables in `public`, list them in `unmanagedTables`, so that
-`netscript db check --live` does not report them. A prefix alone grants no access control.
+`netscript db check --live` does not report them. Write these names and the ones in `dependsOn` as
+strings in the call, because the commands read the file and do not run it. A prefix alone grants no
+access control.
 Pass your application's two Drizzle schema modules to this function.
 
 ```ts
@@ -227,3 +230,15 @@ and allow network access to the database host. Use credentials restricted to
 the owned schema. A push changes the database and cannot target `public` or
 system schemas. If Kit reports `missing_hints`, resolve the choices with
 `generate`. This Kit preview rejects hint arrays on push.
+
+## Prisma files
+
+`readPrismaSource` finds the files that
+[`netscript db adopt`](../cli/commands.md#adopt-a-prisma-database) converts and removes. It parses
+`prisma.config.*` and does not run it. A path that is only known when the config runs is a problem in
+the result.
+
+| Symbol | Purpose |
+| --- | --- |
+| `readPrismaSource`, `PrismaSource`, `PrismaSourceFile`, `PrismaSourceProblem` | Return the files of the schema with their text, the `.prisma` files that Prisma does not read, and the config files that decide where the schema is. |
+| `describePrismaCleanup`, `PRISMA_CLEANUP_FILE`, `PrismaCleanup` | Write and read the list of converted files with their SHA-256 hashes, so that a stopped run can continue. |

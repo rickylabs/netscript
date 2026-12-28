@@ -29,8 +29,8 @@ uses the smallest available space ID at each step.
 For PostgreSQL, use a schema named after the space. Set `adoptPublic` to `true`
 only when adopting an existing public schema. This allows one space on the target
 to own `public`, including a space named `public`. Its tables and columns can have any
-quoted name, such as `Customer`. List tables of other software in `unmanagedTables`. Names beginning with `pg_` and
-the name `information_schema` remain reserved.
+quoted name, such as `Customer`. List tables of other software in `unmanagedTables`. Names beginning
+with `pg_` and the name `information_schema` remain reserved.
 
 ```ts
 import { defineDbSpace, orderSpaces } from '@netscript/database-drizzle';
@@ -61,6 +61,7 @@ resolve the same package exports when running under Node.
 | Measure a reserved connection | `@netscript/database-drizzle/telemetry` | `instrument` |
 | Review changes for one target | `@netscript/database-drizzle/migrations` | `createMigrationPort` |
 | Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit` |
+| Find the files of a Prisma schema | `@netscript/database-drizzle/prisma-source` | `readPrismaSource` |
 
 Keep Drizzle and Kit on the server. Import the generated `dto.ts` in the browser.
 It uses only Zod. Use `wireCodec` on the server to convert wire values to native

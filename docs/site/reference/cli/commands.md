@@ -326,6 +326,11 @@ space, the table, the column and both definitions. In a space with `adoptPublic:
 ignores `_prisma_migrations` and the tables in `unmanagedTables`. Every other table that the space
 does not declare is a difference.
 
+The database commands read `space.ts` and do not run it. Write the ID, `dependsOn` and
+`unmanagedTables` as strings in the call of `defineDbSpace`. With another expression, `db check`
+exits with code `4`, and the commands that change the database exit with code `2`. The message names
+the file and the option.
+
 ### Adopt a Prisma database
 
 `netscript db adopt` plans the whole change first. `--dry-run` prints the plan. Without `--yes` the
@@ -339,25 +344,42 @@ command asks before it starts.
 | Keys and indexes | Keeps names, sort orders, operator classes, index types and the `where` of partial indexes. |
 | Relations | Writes each foreign key with its name, `onDelete` and `onUpdate`, also for compound keys, self relations and the table of a many-to-many relation. Exports `relations` with the relation fields. |
 | Definitions in the database | Takes indexes, constraints and defaults that only the database has into `0001_init`. Lists tables, columns, views, functions and triggers that only the database has. |
-| Plugin tables | Moves them into the schema of the plugin and gives them the definitions of a new installation. An index that you added stays, unless it uses a column that the plugin no longer has. The plan names both. |
+| Plugin tables | Moves them into the schema of the plugin and gives them the definitions of a new installation. In a schema that was adopted before, it lists the definitions that differ and replaces them. An index that you added stays, unless it uses a column that the plugin no longer has. The plan names both. |
+| Event triggers | Names each DDL event trigger of the database with its function. They run for the statements of the command, also with `--dry-run`. |
 | Extensions | Lists the extensions of the datasource. An administrator installs them in a new database before `db migrate`. |
 
 The command exits with code `2`, before it changes the database or a file, when:
 
-- a `.prisma` file is outside the schema folder, or the config computes the schema path;
-- a model, view, type, default or attribute has no conversion;
+- a `.prisma` file is outside the schema folder or is a link, or the config computes the schema path;
+- a model, view, type, default or attribute has no conversion, or a model has an `@@schema` other
+  than `public`;
 - the database lacks a table, column, index or constraint of a model, or a column has another type;
-- a row of a plugin table does not fit a check of the plugin space;
+- a default or a check needs a sequence, a function or a type that the Prisma schema does not have;
+- a column of a plugin table is generated, is an identity column or has another type, so that its
+  values would get lost;
+- a row of a plugin table does not fit a check, a key or a `NOT NULL` of the plugin space;
+- a view, a policy, a trigger or a foreign key of your own uses a column of a plugin table that gets
+  another type;
 - a plugin table is in `public` and also in the schema of the plugin;
+- `__ns_migrations` has another digest for a migration, or a migration that the CLI does not know;
+- a migration of a plugin has the line `-- @netscript-no-transaction`;
+- the database URL has `?schema=` with a schema other than `public`;
 - a file cannot be written or removed.
 
-With `--json`, `schema.models`, `schema.problems`, `schema.conflicts`, `schema.fromDatabase`,
-`schema.onlyInDatabase` and `schema.changes` hold the plan. Code `3` means that the prompt was
-declined.
+| Code | Meaning |
+| --- | --- |
+| `0` | The database and the workspace are adopted, or the plan of `--dry-run` has no findings. |
+| `2` | The command stopped before its first change, or the database or a file changed after the plan was made. |
+| `3` | The prompt was declined, or there is no terminal for it and no `--yes`. |
+| `4` | A `.prisma` file changed after its conversion and is still there. [Continue after an interruption](/upgrade/#1-adopt-an-existing-00x-postgresql-prisma-workspace) describes what to do. |
+
+With `--json`, `preflight.spaces`, `preflight.blockers`, `preflight.checkViolations`,
+`preflight.eventTriggers`, `schema.models`, `schema.problems`, `schema.conflicts`,
+`schema.fromDatabase`, `schema.onlyInDatabase` and `schema.changes` hold the plan.
 
 `--skip-workspace-cutover` moves the plugin tables and leaves the workspace alone. In a converted
 workspace, `db adopt --url <url>` adopts one more database: it compares the tables with `0001_init`
-and records that migration as applied.
+and records that migration as applied after your confirmation.
 
 ## `tokens`: Fresh application design tokens
 

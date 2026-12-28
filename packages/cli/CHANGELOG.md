@@ -8,9 +8,20 @@
   first. A part that has no conversion, or a file that cannot be written, stops the command before
   the first change. `--dry-run` lists the models and the files, also with `--json`.
 - `db adopt` gives the tables of the plugins the definitions of a new installation. Before, they kept
-  indexes and constraints of the old version.
+  indexes and constraints of the old version. In a database that was adopted before, it lists the
+  definitions that differ and replaces them after the confirmation.
+- `db adopt` stops before the first change when a column would lose values, a row does not fit a rule
+  of the plugin, a view or a foreign key uses a column that gets another type, a default needs a
+  sequence or a function that the Prisma schema does not have, or the journal has another version of
+  a migration. The plan names the event triggers that run for its statements.
+- `db adopt` lists the converted `.prisma` files with their hashes in `prisma-cleanup.json` until all
+  of them are removed. The next run after an interruption removes the rest. A file that changed since
+  its conversion stays, and the command exits with code `4`.
 - `db check --live` names each difference. In a space with `adoptPublic`, it ignores
   `_prisma_migrations` and the tables in `unmanagedTables`.
+- The database commands read the ID, `dependsOn` and `unmanagedTables` from the call of
+  `defineDbSpace` in `space.ts`. Text in comments and strings does not count. A name that is not
+  written as a string is an error with the file and the option.
 - `db:generate` keeps the `[]` of array types in `snapshot.json`.
 - **Breaking:** Removed the overdue `0.0.8` deprecated plugin compatibility shims:
   `AUTH_API_DEFAULT_PORT`, `SAGAS_API_DEFAULT_PORT`, `TRIGGERS_API_DEFAULT_PORT`, internal

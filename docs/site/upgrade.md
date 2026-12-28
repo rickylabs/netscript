@@ -361,7 +361,13 @@ netscript db adopt
 ```
 
 `--dry-run` prints the SQL for the plugin tables, each model with its file and table, and each file
-that the command creates, replaces or removes. It changes nothing.
+that the command creates, replaces or removes. It changes no table, row or file.
+
+The user in the database URL must own the tables and have the `CREATE` privilege on the database,
+also for `--dry-run`: the command compares definitions in a temporary PostgreSQL schema, in a
+transaction that it rolls back. If the database has event triggers for DDL, they run for these
+statements. The plan names each trigger and its function. A value that a trigger takes from a
+sequence is not rolled back.
 
 The command does this:
 
@@ -370,22 +376,37 @@ The command does this:
    `database/postgres/spaces/public/`: `schema.ts`, `dto.ts`, a first migration and `space.ts` with
    `adoptPublic: true`. Tables, columns, defaults, indexes, foreign keys and their actions keep the
    names and definitions of the database. `schema.ts` also exports the relations of the models.
-2. It creates that schema in a temporary PostgreSQL schema, compares it with your tables and rolls
-   the transaction back. An index, a check or a default that only the database has goes into the
-   first migration. The plan names every other table, column, view, function and trigger that only
-   the database has. They stay as they are.
+2. It creates that schema in the temporary PostgreSQL schema and compares it with your tables. An
+   index, a check or a default that only the database has goes into the first migration. The plan
+   names every other table, column, view, function and trigger that only the database has. They stay
+   as they are.
 3. It moves the tables of the first-party plugins from `public` into `ns_auth`, `ns_sagas`,
-   `ns_workers` and `ns_triggers`. Each space moves in one transaction, which also gives the tables
-   the types, defaults, constraints and indexes of a new installation and records the migrations.
-   Your own indexes on these tables stay.
+   `ns_workers` and `ns_triggers`. Each migration of a plugin runs in one transaction. The first one
+   also moves the tables, gives them the types, defaults, constraints and indexes of a new
+   installation, and records itself in `__ns_migrations`. Your own indexes on these tables stay.
 4. It writes the files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`, `RoleScoped`, without
-   `prisma-studio`), records the first migration as applied and removes the `.prisma` files. Target
-   names and data paths stay the same, for example `postgres` and `.data/postgres`.
+   `prisma-studio`), records the first migration of the space `public` as applied and removes the
+   `.prisma` files that it converted. Target names and data paths stay the same, for example
+   `postgres` and `.data/postgres`.
 
-A model, type or attribute that the command cannot convert, a `.prisma` file outside the schema
-folder, a table that differs from its model, or a file that cannot be written stops the command
-before the first change. The message names the file and the model. If a run stops later, for example
-because the connection closes, run the command again. It skips the spaces that it adopted.
+The command checks the files, the definitions and the rows before its first change. It stops with
+the file and the model, or with the table and the column, when a part has no conversion or a value
+would get lost. [Adopt a Prisma database](/reference/cli/commands/#adopt-a-prisma-database) lists
+these cases.
+
+**Continue after an interruption.** If a run stops after its first change, for example because the
+connection closes, run the same command again:
+
+- A plugin migration that was not committed is rolled back. The next run starts with it.
+- `database/postgres/prisma-cleanup.json` lists the `.prisma` files that are converted, with their
+  SHA-256 hashes. The next run removes the files that are left, and then this list.
+- A `.prisma` file that changed after its conversion stays. The command names it and exits with code
+  `4`. Copy the change to `database/postgres/spaces/public/schema.ts`, delete the file and run the
+  command again.
+
+**A database that an earlier beta adopted.** Run `netscript db adopt` once more. It compares the
+plugin tables with a new installation, lists each difference and, after your confirmation, replaces
+the definitions that differ. Rows, recorded migrations and your own indexes stay.
 
 After adoption:
 
